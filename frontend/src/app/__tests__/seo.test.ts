@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import robots from '../robots'
 import sitemap from '../sitemap'
 
+// Drops the AI training opt-out rule (the first rule, ai-training-opt-out) so the assertions
+// below keep checking the site's own robots rules; the opt-out itself is tested at the end.
+function stripAiOptOut<T extends { rules?: unknown }>(result: T): T {
+  const rules = (Array.isArray(result.rules) ? result.rules : [result.rules]).slice(1);
+  return { ...result, rules: rules.length === 1 ? rules[0] : rules } as T;
+}
+
+
 // next/font/google only works inside a Next build; metadata needs none of it.
 vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'v' }), Sarabun: () => ({ variable: 'v' }), Noto_Sans_Thai: () => ({ variable: 'v' }) }))
 
@@ -15,7 +23,7 @@ describe('SEO basics', () => {
   })
 
   it('robots.txt keeps private areas out and points at the sitemap', () => {
-    const r = robots()
+    const r = stripAiOptOut(robots())
     expect(r.sitemap).toBe('https://bookreading.bookchaowalit.com/sitemap.xml')
     const rules = Array.isArray(r.rules) ? r.rules[0] : r.rules
     expect(rules.disallow).toEqual(expect.arrayContaining(['/admin', '/api']))
@@ -28,3 +36,16 @@ describe('SEO basics', () => {
     expect(urls.some((u) => u.includes('/admin'))).toBe(false)
   })
 })
+
+describe("AI training opt-out (ai-training-opt-out)", () => {
+  it("puts the training-crawler rule first and leaves search engines and AI assistants out of it", async () => {
+    const { default: robotsRoute } = await import("../robots");
+    const result = robotsRoute();
+    const first = (result.rules as { userAgent?: string | string[]; disallow?: string | string[] }[])[0];
+    expect(first.disallow).toBe("/");
+    expect(first.userAgent).toEqual(expect.arrayContaining(["GPTBot", "CCBot", "Google-Extended", "Applebot-Extended"]));
+    for (const bot of ["Googlebot", "Bingbot", "Applebot", "ChatGPT-User", "OAI-SearchBot", "Claude-User"]) {
+      expect(first.userAgent).not.toContain(bot);
+    }
+  });
+});
