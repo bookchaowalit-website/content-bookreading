@@ -46,6 +46,32 @@ other sites.
 - **Signature:** `.seal-title` puts a small vermilion chop (drawn in CSS, decorative, hidden in forced colours)
   after the `h1` of the landing, about, contact, privacy, terms, login, register and error pages.
 
+## Round 2 (2026-12-11): a novel, not a SaaS page
+
+The reviewer found the landing still a SaaS page in new colours (six icon boxes, a browser-window sample). The
+public pages now read like a Chinese web novel; all copy, anchors and routes are unchanged.
+
+- **The page is an unrolled hanging scroll:** the nav sits on a wooden top rod, the footer hangs from the bottom
+  rod (CSS gradients with round knobs).
+- **Hero:** mist and an ink-wash range of three hill layers (inline SVG, 5-12% ink, faded top and bottom), a
+  vertical line of the sample's own Chinese (望着远处的云海, `writing-mode: vertical-rl`, decorative) with a seal
+  under it on wide screens, the title up to 60px, a red seal button and an ink outline button.
+- **The translation sample is a mounted scroll:** rods top and bottom, a silk border, paper ruled in faint
+  columns. The traffic-light window bar and the blurred glow are gone.
+- **Chapter heads:** each section opens with a vertical vermilion seal label (卷一 to 卷四), the serif title and a
+  tapered brush stroke. Chinese numerals (一 to 六) also number the features, steps and FAQ (all aria-hidden).
+- **Features** are a novel's table of contents inside a double-ruled page frame (版框), two columns split by a
+  gutter rule on wide screens. **Steps** are page columns split by vertical rules, each under a red seal numeral
+  with its digit. **Plans** are thread-bound volumes (a spine with white threads, a stitch line, a title slip);
+  the popular one is bound in jade and stamped with a seal. **FAQ** entries are margin notes between ink rules.
+- **Closing band:** the range at dusk with a red sun; white text 13:1 or more.
+- **Fonts:** Noto Serif SC 700 (next/font, not preloaded; only the slices for the few glyphs are fetched) for the
+  Chinese glyphs via `--font-cjk`.
+- **About, contact, privacy, terms:** `main.novel-sheet` is a book page in a double-ruled frame with a vermilion
+  mark on the top rule; links in its text are underlined.
+- Contrast: vermilion-700 `#b22b0f` on the paper 6.0:1, white on it 6.5:1; `#e0826e` on ink 6.4:1; jade-700 on
+  the sheet 6.6:1; text keeps the ink scale. The signed-in `/app` pages are unchanged.
+
 **Dark mode: yes.** The toggle in `ThemeProvider` sets `data-theme` and the `dark` class on `<html>` (default
 from `prefers-color-scheme`). Tailwind `dark:` variants respond to either.
 

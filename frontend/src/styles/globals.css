@@ -145,3 +145,142 @@ h1, h2, h3 {
     .seal-mark::after { display: none; }
   }
 }
+
+/*
+ * Round 2 (2026-12-11): the landing reads like a Chinese web novel, not a SaaS page. The whole page is an
+ * unrolled hanging scroll: the nav sits on the top rod, the footer hangs from the bottom rod. The hero is an
+ * ink-wash range with a vertical line of the sample's Chinese; the sample is a mounted scroll; features are a
+ * novel's table of contents in a double-ruled page frame (版框); the steps are page columns split by vertical
+ * rules; the plans are thread-bound volumes; the FAQ is margin notes. Chapter heads use Chinese numerals in a
+ * vertical seal label (decorative, aria-hidden). Contrast (light / dark): vermilion-700 #b22b0f on the paper
+ * 6.0:1, white on it 6.5:1; vermilion #e0826e on ink #151916 6.4:1; jade-700 #06694f on #fbfdfb 6.6:1;
+ * text keeps the ink scale (gray-900/600 on the sheets 16:1 / 7.4:1; white / #d1d6d2 on #1d211e 16:1 / 11:1).
+ */
+:root { --font-cjk: var(--font-serif-sc), "Noto Serif SC", "Songti SC", "SimSun", serif; --br-sheet: #fbfdfb; --br-rule: #3d413e; --br-faint: #9fa4a0;
+  --br-rod: radial-gradient(circle at 8px 50%, #b48a55 0 6px, #6d4f2f 7px, transparent 8px), radial-gradient(circle at calc(100% - 8px) 50%, #b48a55 0 6px, #6d4f2f 7px, transparent 8px), linear-gradient(180deg, #6b5240 0%, #3a2b20 55%, #241a13 100%); }
+.dark { --br-sheet: #1d211e; --br-rule: #9fa4a0; --br-faint: #515552; }
+
+/* Top rod: the nav is a strip of paper on a wooden roller. */
+.br-nav { background: rgb(241 245 242 / 94%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.br-nav::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -8px; height: 14px; border-radius: 7px; background: var(--br-rod); pointer-events: none; }
+.dark .br-nav { background: rgb(21 25 22 / 94%); }
+.br-nav-sheet { margin-top: 10px; background: #f1f5f2; border-bottom: 1px solid var(--br-faint); }
+.dark .br-nav-sheet { background: #151916; }
+.br-logo-name { font-family: var(--font-serif); letter-spacing: .01em; }
+.br-seal { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 4px; background: var(--color-seal); color: #ffffff; font-family: var(--font-cjk); font-size: 20px; font-weight: 700; line-height: 1; box-shadow: inset 0 0 0 2px var(--color-seal), inset 0 0 0 3.5px rgb(255 255 255 / 85%); transform: rotate(-3deg); }
+
+/* Buttons: the main action is a red seal; the second an ink outline; the closing band uses paper. */
+.br-btn-seal { display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: #b22b0f; box-shadow: inset 0 0 0 2px #b22b0f, inset 0 0 0 3.5px rgb(255 255 255 / 55%); transition: background-color .2s; }
+.br-btn-seal:hover { background: #981e03; }
+.br-btn-ink { display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--br-rule); border-radius: 4px; transition: background-color .2s; }
+.br-btn-ink:hover { background: rgb(21 25 22 / 6%); }
+.dark .br-btn-ink:hover { background: rgb(255 255 255 / 8%); }
+.br-btn-paper { border-radius: 4px; background: #fbfdfb; color: #06694f; box-shadow: inset 0 0 0 2px #fbfdfb, inset 0 0 0 3.5px rgb(6 105 79 / 45%); }
+.br-btn-paper:hover { background: #e8f9f2; }
+.br-tag { border: 1px solid #127c5e; border-radius: 2px; background: rgb(255 255 255 / 70%); color: #06694f; }
+.dark .br-tag { border-color: #58b393; background: rgb(21 25 22 / 70%); color: #8acfb4; }
+
+/* Hero: mist at the top, an ink-wash range at the foot, a vertical line of Chinese at the edge. */
+.br-hero { background: linear-gradient(180deg, #e3ede7 0%, rgb(241 245 242 / 0%) 75%); }
+.dark .br-hero { background: linear-gradient(180deg, #19231e 0%, rgb(21 25 22 / 0%) 75%); }
+.br-mountains { position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(150px, 26vw, 330px); pointer-events: none; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 40%, #000 70%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 40%, #000 70%, transparent 100%); }
+.br-mountains-cta { -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 45%); mask-image: linear-gradient(180deg, transparent 0%, #000 45%); }
+.br-hill-far { fill: rgb(23 72 56 / 7%); }
+.br-hill-mid { fill: rgb(23 72 56 / 10%); }
+.br-hill-near { fill: rgb(21 25 22 / 12%); }
+.dark .br-hill-far { fill: rgb(138 207 180 / 5%); }
+.dark .br-hill-mid { fill: rgb(138 207 180 / 7%); }
+.dark .br-hill-near { fill: rgb(209 214 210 / 8%); }
+.br-vertical { display: none; }
+@media (min-width: 1024px) {
+  .br-vertical { position: absolute; top: 104px; left: clamp(16px, 2.5vw, 40px); display: block; margin: 0; color: rgb(21 25 22 / 22%); font-family: var(--font-cjk); font-size: 40px; font-weight: 700; letter-spacing: .28em; line-height: 1; writing-mode: vertical-rl; }
+  .br-vertical::after { content: ""; display: block; width: 26px; height: 26px; margin-top: 10px; margin-right: 7px; border-radius: 3px; background: var(--color-seal); opacity: .85; }
+  .dark .br-vertical { color: rgb(255 255 255 / 16%); }
+}
+.br-title { line-height: 1.3; }
+
+/* The sample is a mounted hanging scroll: rods top and bottom, a silk border, paper ruled in faint columns. */
+.br-scroll { padding: 0 4px; }
+.br-rod { position: relative; z-index: 1; height: 16px; border-radius: 8px; background: var(--br-rod); box-shadow: 0 2px 3px rgb(0 0 0 / 25%); }
+.br-scroll-paper { margin: -3px 12px; border-inline: 12px solid #d5e2d9; background: repeating-linear-gradient(90deg, transparent 0 31px, rgb(18 124 94 / 7%) 31px 32px), #fbfdfb; box-shadow: 0 24px 30px -24px rgb(21 25 22 / 45%); }
+.dark .br-scroll-paper { border-inline-color: #2c3630; background: repeating-linear-gradient(90deg, transparent 0 31px, rgb(138 207 180 / 6%) 31px 32px), #1d211e; }
+
+/* Chapter heads: a vertical seal label with the volume numeral, the title, a tapered brush stroke. */
+.br-chapter-head { display: grid; justify-items: center; gap: 12px; margin-bottom: 48px; text-align: center; }
+.br-chapter-head h2, .br-chapter-head p { margin: 0; }
+.br-chapter-num { padding: 8px 5px; border: 1.5px solid #b22b0f; border-radius: 3px; color: #b22b0f; font-family: var(--font-cjk); font-size: 18px; font-weight: 700; letter-spacing: .2em; line-height: 1; writing-mode: vertical-rl; }
+.dark .br-chapter-num { border-color: #e0826e; color: #e0826e; }
+.br-brush { display: block; width: 160px; height: 7px; margin-top: 4px; background: #151916; clip-path: polygon(0 55%, 8% 25%, 40% 10%, 92% 0, 100% 45%, 90% 100%, 45% 80%, 6% 85%); opacity: .8; }
+.dark .br-brush { background: #d1d6d2; }
+
+/* Features: the table of contents of a novel, inside a double-ruled page frame. */
+.br-toc { display: grid; margin: 0; padding: 24px 22px; list-style: none; border: 2px solid var(--br-rule); background: var(--br-sheet); box-shadow: inset 0 0 0 4px var(--br-sheet), inset 0 0 0 5px var(--br-rule); }
+.br-toc-entry { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; padding: 20px 4px; border-bottom: 1px dashed var(--br-faint); }
+.br-toc-entry:last-child { border-bottom: 0; }
+.br-toc-entry h3 { margin-bottom: 4px; }
+.br-toc-num { padding-top: 2px; color: #b22b0f; font-family: var(--font-cjk); font-size: 30px; font-weight: 700; line-height: 1.1; text-align: center; }
+.dark .br-toc-num { color: #e0826e; }
+@media (min-width: 1024px) {
+  .br-toc { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); column-gap: 72px; padding: 32px 48px;
+    background: linear-gradient(var(--br-rule), var(--br-rule)) 50% 32px / 1px calc(100% - 64px) no-repeat, var(--br-sheet); }
+  .br-toc-entry:nth-child(3) { border-bottom: 0; }
+}
+
+/* Steps: three page columns split by vertical rules; each opens with a red seal numeral. */
+.br-section-sheet { border-block: 1px solid var(--br-faint); background: rgb(255 255 255 / 55%); }
+.dark .br-section-sheet { background: rgb(38 41 38 / 45%); }
+.br-steps { margin: 0; padding: 0; list-style: none; }
+.br-step { padding: 28px 12px; text-align: center; }
+.br-step + .br-step { border-top: 1px dashed var(--br-faint); }
+@media (min-width: 768px) {
+  .br-step { padding: 8px 32px 16px; }
+  .br-step + .br-step { border-top: 0; border-left: 1px solid var(--br-faint); }
+}
+.br-step-seal { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%; background: #b22b0f; color: #ffffff; font-family: var(--font-cjk); font-size: 32px; font-weight: 700; line-height: 1; box-shadow: inset 0 0 0 3px #b22b0f, inset 0 0 0 5px rgb(255 255 255 / 70%); }
+.br-step-digit { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #151916; color: #ffffff; font-family: var(--font-sans); font-size: 14px; font-weight: 700; }
+.dark .br-step-digit { background: #f1f5f2; color: #151916; }
+
+/* Plans: thread-bound volumes. A spine with white threads, a stitch line, a title slip; the popular one is
+   bound in jade and stamped with a seal. */
+.br-volume { height: 100%; padding: 28px 24px 24px 56px; border: 1px solid var(--br-faint); border-radius: 2px 6px 6px 2px; background: var(--br-sheet); box-shadow: 5px 5px 0 rgb(21 25 22 / 7%); }
+.br-volume::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 30px; border-radius: 2px 0 0 2px; background: repeating-linear-gradient(180deg, transparent 0 26px, rgb(255 255 255 / 70%) 26px 28px), #3d413e; }
+.br-volume::after { content: ""; position: absolute; top: 10px; bottom: 10px; left: 38px; border-left: 2px dotted var(--br-faint); }
+.br-volume-popular { border: 2px solid #06694f; }
+.br-volume-popular::before { background: repeating-linear-gradient(180deg, transparent 0 26px, rgb(255 255 255 / 70%) 26px 28px), #06694f; }
+.dark .br-volume-popular { border-color: #58b393; }
+.br-volume-title { display: inline-block; padding: 2px 14px; border: 1px solid var(--br-rule); background: #ffffff; font-family: var(--font-serif); }
+.dark .br-volume-title { background: #262926; }
+.br-volume-stamp { position: absolute; top: -16px; right: 18px; padding: 6px 12px; border-radius: 3px; background: #b22b0f; color: #ffffff; font-family: var(--font-serif); font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 2px #b22b0f, inset 0 0 0 3.5px rgb(255 255 255 / 70%); transform: rotate(4deg); }
+
+/* FAQ: margin notes between ink rules. */
+.br-notes { border-block: 2px solid var(--br-rule); }
+.br-note { border-bottom: 1px dashed var(--br-faint); }
+.br-note:last-child { border-bottom: 0; }
+.br-note summary { list-style: none; }
+.br-note summary::-webkit-details-marker { display: none; }
+.br-note-num { display: inline-block; width: 28px; flex: none; color: #b22b0f; font-family: var(--font-cjk); font-size: 20px; font-weight: 700; text-align: center; }
+.dark .br-note-num { color: #e0826e; }
+
+/* Closing band: the range at dusk with a red sun, white text 13:1 or more. */
+.br-cta { background: linear-gradient(180deg, #0f3d32 0%, #0b2b24 100%); }
+.br-cta::before { content: ""; position: absolute; top: 18%; right: 9%; width: clamp(56px, 8vw, 96px); aspect-ratio: 1; border-radius: 50%; background: #b22b0f; opacity: .9; pointer-events: none; }
+.br-mountains-cta .br-hill-far { fill: rgb(255 255 255 / 5%); }
+.br-mountains-cta .br-hill-mid { fill: rgb(255 255 255 / 7%); }
+.br-mountains-cta .br-hill-near { fill: rgb(0 0 0 / 25%); }
+
+/* Footer: the bottom rod of the scroll, then a colophon on ink. */
+.br-footer { position: relative; margin-top: 7px; background: #151916; }
+.br-footer::before { content: ""; position: absolute; top: -8px; left: 6px; right: 6px; height: 16px; border-radius: 8px; background: var(--br-rod); }
+.br-footer-col h3 { color: #ffffff; font-family: var(--font-serif); }
+.br-colophon { border-top: 3px double rgb(255 255 255 / 30%); }
+@media (forced-colors: active) {
+  .br-nav::after, .br-footer::before, .br-rod, .br-volume::before, .br-volume::after, .br-cta::before, .br-mountains, .br-vertical { display: none; }
+  .br-seal, .br-step-seal, .br-volume-stamp, .br-btn-seal { border: 2px solid CanvasText; }
+}
+
+/* Public text pages (about, contact, privacy, terms): a page of a book in a double-ruled frame (版框), with a
+   small vermilion fish-tail mark on the top rule. Unlayered, so it wins over the main's spacing utilities. */
+.novel-sheet { position: relative; width: min(48rem, calc(100% - 24px)); margin-top: 32px; margin-bottom: 48px; padding: 40px clamp(20px, 5vw, 48px); border: 2px solid var(--br-rule); background: var(--br-sheet); box-shadow: inset 0 0 0 4px var(--br-sheet), inset 0 0 0 5px var(--br-rule), 6px 6px 0 rgb(21 25 22 / 6%); }
+.novel-sheet::before { content: ""; position: absolute; top: -8px; left: calc(50% - 7px); width: 14px; height: 14px; background: var(--color-seal); transform: rotate(45deg); }
+.novel-sheet p a, .novel-sheet li a { text-decoration: underline; text-underline-offset: 3px; }
+@media (forced-colors: active) { .novel-sheet::before { display: none; } }

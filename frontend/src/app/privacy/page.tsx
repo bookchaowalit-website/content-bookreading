@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 export default function PrivacyPage() {
   return (
-    <main id="main-content" tabIndex={-1} className="max-w-3xl mx-auto px-4 py-8">
+    <main id="main-content" tabIndex={-1} className="novel-sheet max-w-3xl mx-auto px-4 py-8">
       <h1 className="seal-title text-3xl font-bold text-gray-900 dark:text-white mb-6">นโยบายความเป็นส่วนตัว</h1>
       <p className="text-gray-500 dark:text-gray-400 mb-8">อัปเดตล่าสุด: เมษายน 2026</p>
 
