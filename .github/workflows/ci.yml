@@ -28,7 +28,7 @@ jobs:
   # ADR-0007 design floor (12 rules, 5 widths) on the Next.js app in frontend/, served by `next start`
   # from frontend/design-floor.json. Public repository: GitHub-hosted runners.
   design-floor:
-    uses: bookchaowalit/platform-ci-workflows/.github/workflows/design-floor.yml@df695c12bdc6822587877d5fe55d3af31d5f66db # v1.5.11
+    uses: bookchaowalit/platform-ci-workflows/.github/workflows/design-floor.yml@44f839d54c30b968234e0b030a9da414662d3dbe # v1.7.0
     with:
       working-directory: frontend
       build-command: NEXT_PUBLIC_BACKEND_URL=http://localhost:8080 npm run build
