@@ -11,7 +11,7 @@ function stripAiOptOut<T extends { rules?: unknown }>(result: T): T {
 
 
 // next/font/google only works inside a Next build; metadata needs none of it.
-vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'v' }), Sarabun: () => ({ variable: 'v' }), Noto_Sans_Thai: () => ({ variable: 'v' }) }))
+vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'v' }), Sarabun: () => ({ variable: 'v' }), Noto_Sans_Thai: () => ({ variable: 'v' }), Noto_Serif_Thai: () => ({ variable: 'v' }) }))
 
 // Interface coverage: SEO basics (Open Graph, robots.txt, sitemap) for the public pages.
 describe('SEO basics', () => {

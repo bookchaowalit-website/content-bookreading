@@ -10,7 +10,7 @@ export default function ContactPage() {
 
   return (
     <main id="main-content" tabIndex={-1} className="max-w-3xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-6">ติดต่อเรา</h1>
+      <h1 className="seal-title text-3xl font-bold text-gray-900 dark:text-white mb-6">ติดต่อเรา</h1>
       <p className="text-gray-500 dark:text-gray-400 mb-8">มีคำถามหรือข้อเสนอแนะ? เรายินดีรับฟัง!</p>
 
       <div className="grid md:grid-cols-2 gap-8">

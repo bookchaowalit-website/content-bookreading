@@ -15,37 +15,37 @@ export default function LandingPage() {
       icon: <BookOpen size={28} className="text-white" />,
       title: 'ดึงนิยายอัตโนมัติ',
       description: 'วางลิงก์แล้วอ่านได้เลย รองรับเว็บนิยายจีนหลากหลายแหล่ง',
-      color: 'from-blue-500 to-blue-600',
+      color: 'from-blue-600 to-blue-700',
     },
     {
       icon: <Sparkles size={28} className="text-white" />,
       title: 'แปลอัจฉริยะ',
       description: 'แปลจีนเป็นไทยด้วย AI พร้อมระบบจำคำศัพท์ตัวละคร',
-      color: 'from-purple-500 to-purple-600',
+      color: 'from-vermilion-600 to-vermilion-700',
     },
     {
       icon: <Library size={28} className="text-white" />,
       title: 'จัดการคำศัพท์',
       description: 'ชื่อตัวละครสอดคล้องตลอดเรื่อง ไม่เพี้ยน ปรับแก้ได้เอง',
-      color: 'from-green-500 to-green-600',
+      color: 'from-purple-600 to-purple-700',
     },
     {
       icon: <Database size={28} className="text-white" />,
       title: 'บันทึกและซิงค์',
       description: 'บันทึกนิยายโปรด ติดตามความคืบหน้าการอ่าน',
-      color: 'from-orange-500 to-orange-600',
+      color: 'from-gray-600 to-gray-700',
     },
     {
       icon: <Moon size={28} className="text-white" />,
       title: 'โหมดกลางคืน',
       description: 'อ่านสบายตาทั้งกลางวันและกลางคืน ปรับขนาดตัวอักษรได้',
-      color: 'from-indigo-500 to-indigo-600',
+      color: 'from-blue-700 to-blue-800',
     },
     {
       icon: <Smartphone size={28} className="text-white" />,
       title: 'รองรับทุกอุปกรณ์',
       description: 'ใช้งานได้บนมือถือ แท็บเล็ต และคอมพิวเตอร์',
-      color: 'from-pink-500 to-pink-600',
+      color: 'from-vermilion-700 to-vermilion-800',
     },
   ];
 
@@ -189,7 +189,7 @@ export default function LandingPage() {
 
       <main id="main-content" tabIndex={-1}>
       {/* Hero Section: headline and sample sit side by side on lg so the sample is in the first screen */}
-      <section className="pt-24 pb-12 md:pb-16 px-4 bg-gradient-to-b from-blue-50 via-white to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
+      <section className="pt-24 pb-12 md:pb-16 px-4 bg-gradient-to-b from-blue-100/70 to-transparent dark:from-blue-950/60 dark:to-transparent">
         <div className="max-w-7xl mx-auto grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
           <div className="text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-full text-sm mb-6">
@@ -197,10 +197,10 @@ export default function LandingPage() {
               <span>ใหม่! รองรับการแปลด้วย AI ที่แม่นยำขึ้น</span>
             </div>
 
-            <h1 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-6">
+            <h1 className="seal-title text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-6">
               อ่านนิยายจีนแปลไทย
               <br />
-              <span className="bg-gradient-to-r from-brand-from to-brand-to bg-clip-text text-transparent">
+              <span className="text-vermilion-700 dark:text-vermilion-400">
                 ง่าย สะดวก แม่นยำ
               </span>
             </h1>
@@ -213,7 +213,7 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
               <Link
                 href="/register"
-                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-brand-from to-brand-to text-white rounded-xl font-semibold hover:opacity-90 transition-opacity shadow-lg shadow-blue-500/25"
+                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-brand-from to-brand-to text-white rounded-xl font-semibold hover:opacity-90 transition-opacity "
               >
                 เริ่มอ่านฟรี
               </Link>
@@ -232,7 +232,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className="scroll-mt-20 py-20 px-4 bg-white dark:bg-gray-900">
+      <section id="features" className="scroll-mt-20 py-20 px-4">
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
@@ -247,7 +247,7 @@ export default function LandingPage() {
             {features.map((feature, index) => (
               <div
                 key={index}
-                className="group p-6 bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 hover:shadow-xl transition-all hover:-translate-y-1"
+                className="group p-6 bg-white dark:bg-gray-800 rounded-md border-t-4 border-blue-700 dark:border-blue-400 transition-transform hover:-translate-y-1 motion-reduce:transform-none"
               >
                 <div className={`w-14 h-14 bg-gradient-to-br ${feature.color} rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>
                   {feature.icon}
@@ -265,7 +265,7 @@ export default function LandingPage() {
       </section>
 
       {/* How it Works */}
-      <section className="py-20 px-4 bg-gray-50 dark:bg-gray-800">
+      <section className="py-20 px-4 bg-white dark:bg-gray-900 border-y border-gray-200 dark:border-gray-800">
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
@@ -302,7 +302,7 @@ export default function LandingPage() {
       </section>
 
       {/* Pricing Section */}
-      <section id="pricing" className="scroll-mt-20 py-20 px-4 bg-white dark:bg-gray-900">
+      <section id="pricing" className="scroll-mt-20 py-20 px-4">
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
@@ -364,7 +364,7 @@ export default function LandingPage() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="scroll-mt-20 py-20 px-4 bg-gray-50 dark:bg-gray-800">
+      <section id="faq" className="scroll-mt-20 py-20 px-4 bg-white dark:bg-gray-900 border-y border-gray-200 dark:border-gray-800">
         <div className="max-w-3xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
