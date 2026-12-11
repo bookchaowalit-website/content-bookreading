@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Library, Database, Smartphone, Moon, Sun, Sparkles, Check, ChevronDown, Menu, X } from 'lucide-react';
 import { useTheme } from '@/providers/ThemeProvider';
+import TranslationSample from '@/components/TranslationSample';
 
 export default function LandingPage() {
   const { darkMode, toggleDarkMode } = useTheme();
@@ -187,16 +188,16 @@ export default function LandingPage() {
       </nav>
 
       <main id="main-content" tabIndex={-1}>
-      {/* Hero Section */}
-      <section className="pt-24 pb-16 px-4 bg-gradient-to-b from-blue-50 via-white to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center py-8 md:py-24">
+      {/* Hero Section: headline and sample sit side by side on lg so the sample is in the first screen */}
+      <section className="pt-24 pb-12 md:pb-16 px-4 bg-gradient-to-b from-blue-50 via-white to-purple-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
+        <div className="max-w-7xl mx-auto grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
+          <div className="text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-full text-sm mb-6">
               <Sparkles size={14} />
               <span>ใหม่! รองรับการแปลด้วย AI ที่แม่นยำขึ้น</span>
             </div>
 
-            <h1 className="text-4xl md:text-6xl font-bold text-gray-900 dark:text-white mb-6">
+            <h1 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-6">
               อ่านนิยายจีนแปลไทย
               <br />
               <span className="bg-gradient-to-r from-brand-from to-brand-to bg-clip-text text-transparent">
@@ -204,12 +205,12 @@ export default function LandingPage() {
               </span>
             </h1>
 
-            <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-2xl mx-auto">
+            <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-2xl mx-auto lg:mx-0">
               แปลนิยายจีนเป็นไทยด้วย AI พร้อมระบบจัดการคำศัพท์
               ทำให้ชื่อตัวละครและคำศัพท์สอดคล้องตลอดเรื่อง
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
               <Link
                 href="/register"
                 className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-brand-from to-brand-to text-white rounded-xl font-semibold hover:opacity-90 transition-opacity shadow-lg shadow-blue-500/25"
@@ -225,39 +226,8 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Hero Image / Demo */}
-          <div className="relative max-w-5xl mx-auto">
-            <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-purple-500 rounded-2xl blur-3xl opacity-20"></div>
-            <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-                <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
-                <div className="w-3 h-3 rounded-full bg-green-500"></div>
-              </div>
-              <div className="p-6">
-                <p className="mb-4 text-sm font-medium text-gray-600 dark:text-gray-300">
-                  ตัวอย่างการแปล · ข้อความสาธิตที่เราเขียนขึ้น ไม่ใช่ผลงานของผู้ใช้
-                </p>
-                <div className="grid md:grid-cols-2 gap-6 text-left">
-                  <div>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">ต้นฉบับ (จีน)</div>
-                    <p lang="zh-Hans" className="font-['PingFang_SC','Hiragino_Sans_GB','Microsoft_YaHei','Noto_Sans_CJK_SC','Noto_Sans_SC',sans-serif] text-gray-800 dark:text-gray-100">
-                      <mark className="rounded bg-blue-100 px-1 text-gray-900 dark:bg-blue-900/50 dark:text-white">林凡</mark>站在山巅，望着远处的云海，心中默念<mark className="rounded bg-purple-100 px-1 text-gray-900 dark:bg-purple-900/50 dark:text-white">师父</mark>留下的口诀。
-                    </p>
-                  </div>
-                  <div>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">คำแปล (ไทย)</div>
-                    <p className="text-gray-800 dark:text-gray-100">
-                      <mark className="rounded bg-blue-100 px-1 text-gray-900 dark:bg-blue-900/50 dark:text-white">หลินฟาน</mark>ยืนอยู่บนยอดเขา มองทะเลเมฆที่ทอดไกลออกไป ในใจท่องเคล็ดวิชาที่<mark className="rounded bg-purple-100 px-1 text-gray-900 dark:bg-purple-900/50 dark:text-white">อาจารย์</mark>ทิ้งไว้ให้
-                    </p>
-                  </div>
-                </div>
-                <p className="mt-4 text-sm text-gray-600 dark:text-gray-300">
-                  คำที่ไฮไลต์มาจากคลังคำศัพท์ของเรื่อง จึงแปลเหมือนเดิมทุกตอน
-                </p>
-              </div>
-            </div>
-          </div>
+          {/* Translation sample with glossary on/off toggle */}
+          <TranslationSample />
         </div>
       </section>
 
@@ -461,7 +431,7 @@ export default function LandingPage() {
             </div>
 
             <div>
-              <h4 className="font-semibold mb-4">ผลิตภัณฑ์</h4>
+              <h3 className="font-semibold mb-4">ผลิตภัณฑ์</h3>
               <ul className="text-gray-400">
                 <li><a href="#features" className="inline-flex min-h-11 items-center hover:text-white">คุณสมบัติ</a></li>
                 <li><a href="#pricing" className="inline-flex min-h-11 items-center hover:text-white">ราคา</a></li>
@@ -470,7 +440,7 @@ export default function LandingPage() {
             </div>
 
             <div>
-              <h4 className="font-semibold mb-4">บริษัท</h4>
+              <h3 className="font-semibold mb-4">บริษัท</h3>
               <ul className="text-gray-400">
                 <li><Link href="/about" className="inline-flex min-h-11 items-center hover:text-white">เกี่ยวกับเรา</Link></li>
                 <li><a href="#pricing" className="inline-flex min-h-11 items-center hover:text-white">ราคาและแผน</a></li>
@@ -480,7 +450,7 @@ export default function LandingPage() {
             </div>
 
             <div>
-              <h4 className="font-semibold mb-4">กฎหมาย</h4>
+              <h3 className="font-semibold mb-4">กฎหมาย</h3>
               <ul className="text-gray-400">
                 <li><Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-white">นโยบายความเป็นส่วนตัว</Link></li>
                 <li><Link href="/terms" className="inline-flex min-h-11 items-center hover:text-white">ข้อกำหนดการใช้งาน</Link></li>

@@ -30,4 +30,13 @@ describe('landing page', () => {
     hub.forEach((a) => expect(a).toHaveAttribute('href', 'https://bookchaowalit.com'))
     expect(container.textContent).toContain(`© ${new Date().getFullYear()} BookReading`)
   })
+
+  it('does not skip heading levels', () => {
+    const { container } = render(<LandingPage />)
+    const levels = Array.from(container.querySelectorAll('h1,h2,h3,h4,h5,h6')).map((h) => Number(h.tagName[1]))
+    expect(levels[0]).toBe(1)
+    levels.forEach((level, i) => {
+      if (i > 0) expect(level - levels[i - 1]).toBeLessThanOrEqual(1)
+    })
+  })
 })
