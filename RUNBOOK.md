@@ -17,11 +17,12 @@ checks CI runs. Secret values live only in `.env` (git-ignored) or a private sec
 
 ```bash
 cp .env.example .env            # then edit .env
-bash scripts/validate-secrets.sh # fails on default or short POSTGRES_PASSWORD / JWT_SECRET
+bash scripts/validate-secrets.sh # fails on a short or old default POSTGRES_PASSWORD / JWT_SECRET
 ```
 
 `docker compose` refuses to start without `POSTGRES_PASSWORD` and `JWT_SECRET`. The validation script wants
-`POSTGRES_PASSWORD` of 16+ characters and `JWT_SECRET` of 32+ (`openssl rand -hex 32`).
+`POSTGRES_PASSWORD` of 16+ characters and `JWT_SECRET` of 32+ (`openssl rand -hex 32`). It does not
+know every placeholder of `.env.example`, so replace both values yourself; a pass is not proof of that.
 
 | Variable | Needed for |
 |---|---|
@@ -120,8 +121,9 @@ The first run needs `npx playwright install chromium`.
 docker compose --profile backup run --rm backup # the same dump from a one-off container
 ```
 
-Both exit non-zero when `pg_dump` fails. The one-off container writes `*.sql.gz.part` and renames it
-only when the dump is complete; a leftover `.part` file is not a backup.
+The script exits non-zero when `pg_dump` fails. The one-off container does not: it can exit 0 and
+leave an empty or cut-off file, so check its dump before relying on it (`gunzip -t backups/<file>.sql.gz`
+passes, and `gunzip -c backups/<file>.sql.gz | tail -n 3` shows `PostgreSQL database dump complete`).
 
 Restore into a new, empty database, never over the live one (a plain dump loaded over existing tables
 mixes old and new rows). `ON_ERROR_STOP=1` makes `psql` stop and exit non-zero at the first error;
