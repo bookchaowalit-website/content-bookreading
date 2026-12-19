@@ -17,7 +17,7 @@ checks CI runs. Secret values live only in `.env` (git-ignored) or a private sec
 
 ```bash
 cp .env.example .env            # then edit .env
-./scripts/validate-secrets.sh   # fails on default or short POSTGRES_PASSWORD / JWT_SECRET
+bash scripts/validate-secrets.sh # fails on default or short POSTGRES_PASSWORD / JWT_SECRET
 ```
 
 `docker compose` refuses to start without `POSTGRES_PASSWORD` and `JWT_SECRET`. The validation script wants
@@ -95,9 +95,19 @@ Each line runs from the repository root:
 ```bash
 (cd frontend && npm ci && npm run lint && npm run typecheck && npm test)
 (cd frontend && npm run build && npx playwright test)    # e2e; CI serves the build with `next start`
-(cd backend && go test -race ./...)                      # repository tests need DATABASE_URL of a test database
+(cd backend && go test -race ./...)                      # skips the repository tests, see below
 (cd ai-service && python -m pytest -q)
 scripts/check-migrations.sh '<url of an EMPTY throwaway database>'   # up, down, up; drops tables
+```
+
+The backend repository tests run only when `BOOKREADING_TEST_DATABASE_URL` points at a test database
+whose schema was built from the migrations; without it they are skipped, not failed. CI builds that
+database with `scripts/check-migrations.sh` first and then sets both `DATABASE_URL` and
+`BOOKREADING_TEST_DATABASE_URL` to it:
+
+```bash
+scripts/check-migrations.sh '<url of an EMPTY throwaway database>'
+(cd backend && BOOKREADING_TEST_DATABASE_URL='<the same url>' DATABASE_URL='<the same url>' go test -race ./...)
 ```
 
 Locally Playwright starts `next dev` itself; with `CI=1` it starts `next start`, so build first.
@@ -125,13 +135,14 @@ Only when that finished without an error and the tables look right, stop the bac
 (`docker compose stop backend ai-service`), swap the databases, and start them again:
 
 ```bash
-docker exec bookreading-db psql -U bookreading -d postgres \
+docker exec bookreading-db psql --single-transaction -v ON_ERROR_STOP=1 -U bookreading -d postgres \
   -c 'ALTER DATABASE bookreading RENAME TO bookreading_old' \
-  -c 'ALTER DATABASE bookreading_restore RENAME TO bookreading'
-docker compose start backend ai-service
+  -c 'ALTER DATABASE bookreading_restore RENAME TO bookreading' \
+  && docker compose start backend ai-service
 ```
 
-Keep `bookreading_old` until the health check passes. Take a backup before any schema change.
+Both renames happen in one transaction: if either fails, neither is kept and the services are not
+started. Keep `bookreading_old` until the health check passes. Take a backup before any schema change.
 
 ## Rollback
 
