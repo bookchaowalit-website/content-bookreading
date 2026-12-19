@@ -123,7 +123,8 @@ docker compose --profile backup run --rm backup # the same dump from a one-off c
 
 The script exits non-zero when `pg_dump` fails. The one-off container does not: it can exit 0 and
 leave an empty or cut-off file, so check its dump before relying on it (`gunzip -t backups/<file>.sql.gz`
-passes, and `gunzip -c backups/<file>.sql.gz | tail -n 3` shows `PostgreSQL database dump complete`).
+passes, and `gunzip -c backups/<file>.sql.gz | tail -n 10 | grep 'PostgreSQL database dump complete'`
+prints that line).
 
 Restore into a new, empty database, never over the live one (a plain dump loaded over existing tables
 mixes old and new rows). `ON_ERROR_STOP=1` makes `psql` stop and exit non-zero at the first error;
