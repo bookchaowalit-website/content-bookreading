@@ -25,6 +25,29 @@ jobs:
       require-tests: true
       build-command: NEXT_PUBLIC_BACKEND_URL=http://localhost:8080 npm run build
 
+  # Playwright specs in frontend/e2e (landing, login) against the production build: with CI set,
+  # playwright.config.ts serves it with `next start`. No backend: the specs only read public pages.
+  frontend-e2e:
+    name: frontend (Playwright e2e)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Uses the Node.js that ships on the runner image (no setup action to pin).
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build
+        run: NEXT_PUBLIC_BACKEND_URL=http://localhost:8080 npm run build
+      - name: Run e2e specs against next start
+        run: npm run test:e2e
+
   # ADR-0007 design floor (12 rules, 5 widths) on the Next.js app in frontend/, served by `next start`
   # from frontend/design-floor.json. Public repository: GitHub-hosted runners.
   design-floor:
