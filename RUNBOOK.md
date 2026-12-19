@@ -44,14 +44,22 @@ docker compose logs -f backend  # or ai-service, frontend, postgres
 docker compose down             # stop; the postgres_data volume is kept
 ```
 
-On the first start with an empty `postgres_data` volume, postgres loads `database/init.sql`.
-Later schema changes are the versioned files in `database/migrations/` (golang-migrate, see
-`database/README.md`):
+On the first start with an empty `postgres_data` volume, postgres loads `database/init.sql`. That is
+the schema the compose stack runs on.
+
+The versioned files in `database/migrations/` (golang-migrate, `database/README.md`) build a schema
+from an **empty** database; CI checks that chain (up, down, up) with `scripts/check-migrations.sh`:
 
 ```bash
-make migrate-up   DB_URL='postgres://bookreading:<password>@localhost:5432/bookreading?sslmode=disable'
+make migrate-up   DB_URL='postgres://bookreading:<password>@localhost:5432/<empty database>?sslmode=disable'
 make migrate-down DB_URL='...'   # rolls back the last one
 ```
+
+Do not run `make migrate-up` against a database that `init.sql` built: it has no migration version
+recorded, so the run starts at 001 and stops at 002 (`idx_chapters_novel_id` already exists). The two
+schemas also still differ (`docs/UPGRADE-PLAN.md`, "Schema drift"), so there is no supported way yet
+to move an `init.sql` database onto the migrations. Until that is settled, change the schema of a
+compose database with reviewed SQL, after a backup.
 
 ## Health check
 
@@ -82,11 +90,13 @@ bash scripts/deploy-smoke.sh https://bookreading.bookchaowalit.com
 
 ## Tests (what CI runs, `.github/workflows/ci.yml`)
 
+Each line runs from the repository root:
+
 ```bash
-cd frontend && npm ci && npm run lint && npm run typecheck && npm test
-cd frontend && npm run build && npx playwright test    # e2e; CI serves the build with `next start`
-cd backend && go test -race ./...                      # repository tests need DATABASE_URL of a test database
-cd ai-service && python -m pytest -q
+(cd frontend && npm ci && npm run lint && npm run typecheck && npm test)
+(cd frontend && npm run build && npx playwright test)    # e2e; CI serves the build with `next start`
+(cd backend && go test -race ./...)                      # repository tests need DATABASE_URL of a test database
+(cd ai-service && python -m pytest -q)
 scripts/check-migrations.sh '<url of an EMPTY throwaway database>'   # up, down, up; drops tables
 ```
 
@@ -98,17 +108,37 @@ The first run needs `npx playwright install chromium`.
 ```bash
 ./scripts/backup-db.sh                          # pg_dump of the running bookreading-db to backups/*.sql.gz
 docker compose --profile backup run --rm backup # the same dump from a one-off container
-gunzip -c backups/<file>.sql.gz | docker exec -i bookreading-db psql -U bookreading -d bookreading   # restore
 ```
 
-Take a backup before `make migrate-up` on data you care about.
+Restore into a new, empty database, never over the live one (a plain dump loaded over existing tables
+mixes old and new rows). `ON_ERROR_STOP=1` makes `psql` stop and exit non-zero at the first error:
+
+```bash
+set -o pipefail
+docker exec bookreading-db createdb -U bookreading bookreading_restore
+gunzip -c backups/<file>.sql.gz \
+  | docker exec -i bookreading-db psql -v ON_ERROR_STOP=1 -U bookreading -d bookreading_restore
+docker exec bookreading-db psql -U bookreading -d bookreading_restore -c '\dt'   # look at the result
+```
+
+Only when that finished without an error and the tables look right, stop the backend and ai-service
+(`docker compose stop backend ai-service`), swap the databases, and start them again:
+
+```bash
+docker exec bookreading-db psql -U bookreading -d postgres \
+  -c 'ALTER DATABASE bookreading RENAME TO bookreading_old' \
+  -c 'ALTER DATABASE bookreading_restore RENAME TO bookreading'
+docker compose start backend ai-service
+```
+
+Keep `bookreading_old` until the health check passes. Take a backup before any schema change.
 
 ## Rollback
 
 1. Code: check out the previous commit or tag, then `docker compose build && docker compose up -d`, and
    repeat the health check. The Vercel frontend is rolled back by promoting the previous deployment.
-2. Schema: `make migrate-down` reverts the last migration. A down migration can drop columns or tables,
-   so restore from the backup when data was lost.
+2. Schema or data: restore the backup taken before the change (steps above). On a database built from
+   the migrations, `make migrate-down` reverts the last one; a down migration can drop columns or tables.
 
 ## Owner
 
