@@ -118,7 +118,13 @@ services:
       - sh
       - -c
       - |
-        mkdir -p /backups && pg_dump -h postgres -U bookreading -d bookreading | gzip > /backups/bookreading_$$(date +%Y%m%d_%H%M%S).sql.gz
+        # pipefail: a failed pg_dump fails the run; the dump gets its final
+        # name only when it is complete.
+        set -eo pipefail
+        mkdir -p /backups
+        out=/backups/bookreading_$$(date +%Y%m%d_%H%M%S).sql.gz
+        pg_dump -h postgres -U bookreading -d bookreading | gzip > "$$out.part"
+        mv "$$out.part" "$$out"
     volumes:
       - ./backups:/backups
     environment:

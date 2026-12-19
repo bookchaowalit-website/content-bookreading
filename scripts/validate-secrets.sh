@@ -20,7 +20,8 @@ source .env
 ERRORS=0
 
 # Validate POSTGRES_PASSWORD
-if [ "$POSTGRES_PASSWORD" = "bookreading123" ] || [ "$POSTGRES_PASSWORD" = "CHANGE_ME_TO_SECURE_PASSWORD" ]; then
+if [ "$POSTGRES_PASSWORD" = "bookreading123" ] || [ "$POSTGRES_PASSWORD" = "CHANGE_ME_TO_SECURE_PASSWORD" ] \
+    || [ "$POSTGRES_PASSWORD" = "your-secure-password-here" ]; then
     echo "❌ POSTGRES_PASSWORD is using default value! Please change it."
     ERRORS=$((ERRORS + 1))
 fi
