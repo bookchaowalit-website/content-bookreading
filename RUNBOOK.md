@@ -120,15 +120,19 @@ The first run needs `npx playwright install chromium`.
 docker compose --profile backup run --rm backup # the same dump from a one-off container
 ```
 
+Both exit non-zero when `pg_dump` fails. The one-off container writes `*.sql.gz.part` and renames it
+only when the dump is complete; a leftover `.part` file is not a backup.
+
 Restore into a new, empty database, never over the live one (a plain dump loaded over existing tables
-mixes old and new rows). `ON_ERROR_STOP=1` makes `psql` stop and exit non-zero at the first error:
+mixes old and new rows). `ON_ERROR_STOP=1` makes `psql` stop and exit non-zero at the first error;
+with `pipefail` and `&&` the table list is printed only when every step before it succeeded:
 
 ```bash
 set -o pipefail
-docker exec bookreading-db createdb -U bookreading bookreading_restore
-gunzip -c backups/<file>.sql.gz \
-  | docker exec -i bookreading-db psql -v ON_ERROR_STOP=1 -U bookreading -d bookreading_restore
-docker exec bookreading-db psql -U bookreading -d bookreading_restore -c '\dt'   # look at the result
+docker exec bookreading-db createdb -U bookreading bookreading_restore \
+  && gunzip -c backups/<file>.sql.gz \
+  | docker exec -i bookreading-db psql -v ON_ERROR_STOP=1 -U bookreading -d bookreading_restore \
+  && docker exec bookreading-db psql -U bookreading -d bookreading_restore -c '\dt'   # look at the result
 ```
 
 Only when that finished without an error and the tables look right, stop the backend and ai-service
