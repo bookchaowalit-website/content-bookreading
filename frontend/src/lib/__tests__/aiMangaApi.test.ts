@@ -48,10 +48,17 @@ vi.mock('axios', () => {
 
 type ApiModule = typeof import('@/lib/api');
 
-async function loadApi(): Promise<ApiModule> {
+type CreateConfig = { baseURL?: string; withCredentials?: boolean };
+
+/**
+ * Imports a fresh copy of the real module. `create` decides which client
+ * axios.create() hands back for a given config; by default every call gets
+ * the backend mock.
+ */
+async function loadApi(create: (config?: CreateConfig) => unknown = () => mockInstance): Promise<ApiModule> {
   vi.resetModules();
-  mockCreate.mockClear();
-  mockCreate.mockReturnValue(mockInstance);
+  mockCreate.mockReset();
+  mockCreate.mockImplementation(create as () => typeof mockInstance);
   mockInstance.get.mockReset();
   mockInstance.post.mockReset();
   mockInstance.put.mockReset();
@@ -471,20 +478,41 @@ describe('@/lib/api AI and manga calls', () => {
   describe('local-only direct URL', () => {
     it('drops the /api/ai prefix for manga calls and uses a client without cookies', async () => {
       process.env.NEXT_PUBLIC_AI_DIRECT_URL = 'http://127.0.0.1:8000';
-      const { mangaApi, AI_PROXY_PATH } = await loadApi();
-      mockInstance.get.mockResolvedValue({ data: { status: 'ok' } });
-      mockInstance.post.mockResolvedValue({ data: { regions: [], extracted_text: '' } });
+      // A second client for the direct URL, so a call that went through the
+      // cookie-carrying backend client instead would be caught.
+      const directInstance = { get: vi.fn(), post: vi.fn() };
+      const { mangaApi, AI_PROXY_PATH } = await loadApi((config) =>
+        config?.withCredentials ? mockInstance : directInstance
+      );
+      directInstance.get.mockResolvedValue({ data: { status: 'ok' } });
+      directInstance.post.mockResolvedValue({ data: { regions: [], extracted_text: '' } });
 
       await mangaApi.healthCheck();
       await mangaApi.extractText('aW1n', 'ja');
 
       expect(AI_PROXY_PATH).toBe('');
       expect(mockCreate).toHaveBeenCalledWith({ baseURL: 'http://127.0.0.1:8000' });
-      expect(mockInstance.get).toHaveBeenCalledWith('/manga/health');
-      expect(mockInstance.post).toHaveBeenCalledWith('/manga/extract-text', {
-        image_base64: 'aW1n',
-        source_lang: 'ja',
-      });
+      expect(directInstance.get.mock.calls).toEqual([['/manga/health']]);
+      expect(directInstance.post.mock.calls).toEqual([
+        ['/manga/extract-text', { image_base64: 'aW1n', source_lang: 'ja' }],
+      ]);
+      expect(mockInstance.get).not.toHaveBeenCalled();
+      expect(mockInstance.post).not.toHaveBeenCalled();
+    });
+
+    it('keeps manga calls on the backend client when the direct URL is not set', async () => {
+      const directInstance = { get: vi.fn(), post: vi.fn() };
+      const { mangaApi } = await loadApi((config) =>
+        config?.withCredentials ? mockInstance : directInstance
+      );
+      mockInstance.get.mockResolvedValue({ data: { status: 'ok' } });
+
+      await mangaApi.healthCheck();
+
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ withCredentials: true }));
+      expect(mockInstance.get.mock.calls).toEqual([['/api/ai/manga/health']]);
+      expect(directInstance.get).not.toHaveBeenCalled();
     });
   });
 });
