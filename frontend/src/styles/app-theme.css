@@ -3,48 +3,50 @@
  * then record them in frontend/DESIGN.md "Tokens". Text contrast must stay at 4.5:1 or more
  * against --color-bg and --color-surface.
  *
- * Values follow the Tailwind palette the components already use (gray-900 text, blue-600 accent),
- * so adopting the floor does not restyle any page.
+ * Ink-wash identity (2026-12-11): the values follow tailwind.config.js, where blue is re-pointed to
+ * jade, purple to ink teal and gray to a green-grey ink, each step at the luminance of the Tailwind
+ * step it replaces (so contrast ratios are unchanged).
  */
 :root {
   --color-bg: #ffffff;
-  --color-surface: #f9fafb;
-  --color-fg: #111827;
-  --color-fg-muted: #4b5563;
-  --color-accent: #2563eb;
+  --color-surface: #f7fbf8;
+  --color-fg: #151916;
+  --color-fg-muted: #515552;
+  --color-accent: #127c5e;
   --color-accent-fg: #ffffff;
-  --color-border: #d1d5db;
-  --color-focus: #2563eb;
+  --color-border: #d1d6d2;
+  --color-focus: #127c5e;
   --color-danger: #b42318;
   --color-success: #15803d;
 
-  /* Landing brand (src/app/page.tsx): the blue-to-purple gradient on the logo, hero, CTAs and the
-   * CTA band, plus a control border that reaches 3:1 on white (Tailwind blue-600, purple-600, gray-500). */
-  --color-brand-from: #2563eb;
-  --color-brand-to: #9333ea;
-  --color-border-strong: #6b7280;
+  /* Landing brand (src/app/page.tsx): a jade-to-ink-teal wash on the logo, CTAs and the CTA band (white
+   * text on it 6.7:1 to 8.6:1), plus a control border that reaches 3:1 on white (ink-500, 4.8:1). */
+  --color-brand-from: #06694f;
+  --color-brand-to: #0e5357;
+  --color-border-strong: #6e736f;
 
-  /* next/font exposes Inter (Latin) and Noto Sans Thai as these variables on <html> (src/app/layout.tsx).
-   * Latin-first stack: Inter for Latin, Noto Sans Thai for Thai. */
-  --font-sans: var(--font-inter), var(--font-noto), system-ui, sans-serif;
-  --font-serif: var(--font-noto), Georgia, serif;
+  /* next/font variables on <html> (src/app/layout.tsx): Noto Sans Thai (Thai and Latin) for body text,
+   * Noto Serif Thai for headings (globals.css). Inter stays loaded only for the reader's font choice. */
+  --font-sans: var(--font-noto), system-ui, sans-serif;
+  --font-serif: var(--font-serif-thai), var(--font-noto), Georgia, serif;
+  --color-seal: #b22b0f;
 }
 
 /* Dark values: the app's dark toggle sets data-theme="dark" on <html> (src/providers/ThemeProvider.tsx). */
 :root[data-theme="dark"] {
-  --color-bg: #111827;
-  --color-surface: #1f2937;
+  --color-bg: #151916;
+  --color-surface: #262926;
   --color-fg: #ffffff;
-  --color-fg-muted: #d1d5db;
-  --color-accent: #60a5fa;
-  --color-accent-fg: #111827;
-  --color-border: #4b5563;
-  --color-focus: #60a5fa;
+  --color-fg-muted: #d1d6d2;
+  --color-accent: #58b393;
+  --color-accent-fg: #151916;
+  --color-border: #515552;
+  --color-focus: #58b393;
   --color-danger: #fca5a5;
   --color-success: #86efac;
 
   /* The gradient keeps its light values (white text on it stays at 4.5:1 or more). */
-  --color-brand-from: #2563eb;
-  --color-brand-to: #9333ea;
-  --color-border-strong: #6b7280;
+  --color-brand-from: #06694f;
+  --color-brand-to: #0e5357;
+  --color-border-strong: #6e736f;
 }

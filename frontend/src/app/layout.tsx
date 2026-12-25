@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Inter, Sarabun, Noto_Sans_Thai } from 'next/font/google'
+import { Inter, Sarabun, Noto_Sans_Thai, Noto_Serif_Thai, Noto_Serif_SC } from 'next/font/google'
 import '@/styles/globals.css'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { ToastProvider } from '@/providers/ToastProvider'
@@ -17,6 +17,22 @@ const notoSansThai = Noto_Sans_Thai({
   subsets: ['thai', 'latin'],
   weight: ['300', '400', '600', '700'],
   variable: '--font-noto',
+})
+
+// Headings (ink-wash identity, frontend/DESIGN.md).
+const notoSerifThai = Noto_Serif_Thai({
+  subsets: ['thai', 'latin'],
+  weight: ['600', '700'],
+  variable: '--font-serif-thai',
+})
+
+// The few Chinese glyphs on the landing (the seal mark, chapter numerals, the vertical line in the hero).
+// Not preloaded: the browser fetches only the unicode-range slices those glyphs need.
+const notoSerifSC = Noto_Serif_SC({
+  weight: ['700'],
+  variable: '--font-serif-sc',
+  preload: false,
+  display: 'swap',
 })
 
 export const metadata: Metadata = {
@@ -39,8 +55,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable}`}>
-      <body className="font-sans">
+    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable} ${notoSerifThai.variable} ${notoSerifSC.variable}`}>
+      <body className="font-sans rice-paper">
         {/* Skip Navigation */}
         <a
           href="#main-content"

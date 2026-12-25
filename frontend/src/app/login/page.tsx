@@ -85,7 +85,7 @@ export default function LoginPage() {
 
         {/* Login Card */}
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-8">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white text-center mb-2">
+          <h1 className="seal-title text-2xl font-bold text-gray-900 dark:text-white text-center mb-2">
             เข้าสู่ระบบ
           </h1>
           <p className="text-gray-500 dark:text-gray-400 text-center mb-6">
