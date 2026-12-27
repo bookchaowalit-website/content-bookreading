@@ -15,6 +15,7 @@ import re
 import json
 import logging
 from typing import List, Dict, Optional, Tuple
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
 from io import BytesIO
@@ -99,6 +100,17 @@ class MangaTranslationResult:
     model_used: str
     provider: str
     tokens_used: int = 0
+
+
+# What the model calls of the page in work used. Per task, because one translator serves many requests.
+_tokens: ContextVar[int] = ContextVar("manga_tokens", default=0)
+
+
+async def _create(client, **request):
+    response = await client.chat.completions.create(**request)
+    if response.usage:
+        _tokens.set(_tokens.get() + response.usage.total_tokens)
+    return response
 
 
 class MangaOCRExtractor:
@@ -351,7 +363,7 @@ class MangaTranslator:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = await _create(client,
             model=self.model,
             messages=[
                 {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
@@ -416,7 +428,7 @@ Return only a JSON array of translations:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = await _create(client,
             model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
@@ -510,7 +522,7 @@ Return only a JSON array:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = await _create(client,
             model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
@@ -800,6 +812,7 @@ class MangaTranslationPipeline:
         regions = self.ocr.extract_text(image)
         
         # Step 2: Translate
+        _tokens.set(0)
         regions = await self.translator.translate_regions(
             regions, context, source_lang
         )
@@ -822,6 +835,7 @@ class MangaTranslationPipeline:
             regions=regions,
             model_used=self.translator.model,
             provider="openai",
+            tokens_used=_tokens.get(),
         )
     
     async def translate_image_file(

@@ -23,7 +23,6 @@ export default function SettingsPage() {
 
   // New: Notification settings
   const [autoUpdateNotifications, setAutoUpdateNotifications] = useState(true);
-  const [emailNotifications, setEmailNotifications] = useState(false);
   const [updateCheckInterval, setUpdateCheckInterval] = useState(6);
 
   // API Keys
@@ -141,7 +140,6 @@ export default function SettingsPage() {
       setOpenaiApiKey(parsed.openaiApiKey || '');
       setGeminiApiKey(parsed.geminiApiKey || '');
       setAutoUpdateNotifications(parsed.autoUpdateNotifications !== false);
-      setEmailNotifications(parsed.emailNotifications || false);
       setUpdateCheckInterval(parsed.updateCheckInterval || 6);
     }
   }, []);
@@ -158,7 +156,6 @@ export default function SettingsPage() {
       defaultGenre,
       defaultTone,
       autoUpdateNotifications,
-      emailNotifications,
       updateCheckInterval,
     }));
 
@@ -508,20 +505,6 @@ export default function SettingsPage() {
               className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
             >
               เปิดใช้งาน
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium text-gray-900 dark:text-white">แจ้งเตือนทางอีเมล</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">ส่งการแจ้งเตือนไปยังอีเมล (กำลังมาเร็วๆ นี้)</p>
-            </div>
-            <button
-              onClick={() => setEmailNotifications(!emailNotifications)}
-              disabled
-              className={`w-12 h-6 rounded-full transition-colors ${emailNotifications ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'} opacity-50 cursor-not-allowed`}
-            >
-              <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${emailNotifications ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
           </div>
 

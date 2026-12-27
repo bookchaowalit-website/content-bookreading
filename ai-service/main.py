@@ -1206,7 +1206,7 @@ async def translate_content(request: TranslateRequest):
         return TranslateResponse(
             translated_text=translated,
             model_used="google-translate",
-            tokens_used=len(request.text)
+            tokens_used=0
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Translation failed: {str(e)}")
@@ -1335,7 +1335,7 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 translated_text=translated,
                 model_used="google-translate",
                 provider="google_translate",
-                tokens_used=len(request.text),
+                tokens_used=0,
             )
         except Exception as fallback_error:
             raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")
@@ -2122,7 +2122,7 @@ async def translate_manga_image(request: MangaTranslateRequest):
             regions=regions_response,
             model_used=result.model_used,
             provider=result.provider,
-            tokens_used=0,  # TODO: track actual token usage
+            tokens_used=result.tokens_used,
         )
 
     except Exception as e:
@@ -2261,8 +2261,9 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                     regions=regions_response,
                     model_used=result.model_used,
                     provider=result.provider,
-                    tokens_used=0,
+                    tokens_used=result.tokens_used,
                 ))
+                total_tokens += result.tokens_used
                 successful += 1
 
             except Exception as e:
