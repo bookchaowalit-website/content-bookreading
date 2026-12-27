@@ -243,7 +243,7 @@ export default function DashboardPage() {
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">อ่านล่าสุด</h2>
-          <Link href="/app/library" className="text-sm text-blue-600 hover:underline">
+          <Link href="/app/library" className="text-sm text-blue-600 dark:text-blue-400 hover:underline">
             ดูทั้งหมด
           </Link>
         </div>

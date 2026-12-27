@@ -38,7 +38,7 @@ export default function SubscriptionsPage() {
       <div className="max-w-4xl mx-auto p-6">
         <div className="text-center py-12">
           <p className="text-gray-500 dark:text-gray-400">กรุณาเข้าสู่ระบบเพื่อดูการติดตาม</p>
-          <Link href="/login" className="text-blue-600 hover:underline mt-2 inline-block">
+          <Link href="/login" className="text-blue-600 dark:text-blue-400 hover:underline mt-2 inline-block">
             เข้าสู่ระบบ
           </Link>
         </div>

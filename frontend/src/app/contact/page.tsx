@@ -103,7 +103,7 @@ export default function ContactPage() {
       </div>
 
       <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
-        <Link href="/" className="inline-flex min-h-[24px] items-center text-blue-600 hover:underline">← กลับหน้าแรก</Link>
+        <Link href="/" className="inline-flex min-h-[24px] items-center text-blue-600 dark:text-blue-400 hover:underline">← กลับหน้าแรก</Link>
       </div>
     </main>
   );

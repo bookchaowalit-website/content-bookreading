@@ -52,13 +52,13 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">6. ติดต่อ</h2>
           <p className="text-gray-600 dark:text-gray-300">
-            คำถามเกี่ยวกับความเป็นส่วนตัว ติดต่อได้ที่ <a href="/contact" className="text-blue-600 hover:underline">หน้าติดต่อเรา</a>
+            คำถามเกี่ยวกับความเป็นส่วนตัว ติดต่อได้ที่ <a href="/contact" className="text-blue-600 dark:text-blue-400 hover:underline">หน้าติดต่อเรา</a>
           </p>
         </section>
       </div>
 
       <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
-        <Link href="/" className="inline-flex min-h-[24px] items-center text-blue-600 hover:underline">← กลับหน้าแรก</Link>
+        <Link href="/" className="inline-flex min-h-[24px] items-center text-blue-600 dark:text-blue-400 hover:underline">← กลับหน้าแรก</Link>
       </div>
     </main>
   );
