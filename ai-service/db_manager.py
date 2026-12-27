@@ -6,61 +6,9 @@ Handles PostgreSQL persistence for review queue, quality scores, and pipeline re
 import os
 import json
 from typing import List, Dict, Optional
-from datetime import datetime
-from dataclasses import dataclass
 
 import asyncpg
 from asyncpg import Pool
-
-
-# ==================== DATABASE MODELS ====================
-
-@dataclass
-class ReviewQueueDB:
-    """Review queue database model"""
-    id: str
-    novel_id: str
-    chapter_number: int
-    original_text: str
-    translated_text: str
-    grade: str
-    overall_score: float
-    issues: List[str]
-    strengths: List[str]
-    status: str
-    priority: int
-    notes: str
-    edited_text: Optional[str]
-    reviewed_by: Optional[str]
-    reviewed_at: Optional[datetime]
-    created_at: datetime
-
-
-@dataclass
-class QualityScoreDB:
-    """Quality score database model"""
-    id: str
-    chapter_id: str
-    grade: str
-    overall_score: float
-    terminology_score: float
-    flow_score: float
-    accuracy_score: float
-    dialogue_score: float
-    issues: List[str]
-    strengths: List[str]
-
-
-@dataclass
-class CharacterProfileDB:
-    """Character profile database model"""
-    id: str
-    novel_id: str
-    original_name: str
-    thai_name: str
-    personality: str
-    role: str
-    dialogue_style: str
 
 
 # ==================== DATABASE MANAGER ====================
@@ -429,11 +377,3 @@ async def get_db_manager() -> DatabaseManager:
     if db_manager is None:
         db_manager = DatabaseManager()
     return db_manager
-
-
-async def close_db():
-    """Close database connections"""
-    global db_manager
-    if db_manager:
-        await db_manager.close()
-        db_manager = None
