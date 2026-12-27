@@ -14,7 +14,7 @@ import os
 import re
 import json
 import logging
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
 from io import BytesIO
@@ -67,16 +67,6 @@ class TextRegion:
     font_size: int = 12              # Estimated font size
     is_vertical: bool = False        # Vertical text (Japanese/Chinese)
     color: str = "#000000"           # Text color
-
-
-@dataclass
-class MangaPanel:
-    """A single manga panel/page"""
-    image_path: str
-    image_data: Optional[bytes] = None
-    regions: List[TextRegion] = field(default_factory=list)
-    width: int = 0
-    height: int = 0
 
 
 @dataclass

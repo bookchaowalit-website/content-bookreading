@@ -21,7 +21,6 @@ from agentic_translator import (
     TerminologyTerm,
     NovelContext,
     ChapterContext,
-    create_translator,
 )
 
 # Import multi-agent translator
@@ -223,25 +222,6 @@ class UpdateTerminologyRequest(BaseModel):
 # Initialize global managers
 terminology_manager = TerminologyManager()
 context_manager = ContextManager(max_context_chapters=10)
-
-# Default translator (will be created based on config)
-_default_translator: Optional[AgenticTranslator] = None
-
-
-def get_default_translator() -> AgenticTranslator:
-    """Get or create default translator based on environment config"""
-    global _default_translator
-    
-    if _default_translator is None:
-        provider = os.getenv("LLM_PROVIDER", "openai").lower()
-        model = os.getenv("LLM_MODEL", None)
-        
-        if provider == "gemini":
-            _default_translator = create_translator("gemini", model)
-        else:
-            _default_translator = create_translator("openai", model)
-    
-    return _default_translator
 
 
 # Translation functions
@@ -448,11 +428,11 @@ async def fetch_piaotia_page(client: httpx.AsyncClient, url: str) -> str:
     # Rate limiting - wait if we made a request recently
     domain = "piaotia.com"
     if domain in last_request_time:
-        elapsed = asyncio.get_event_loop().time() - last_request_time[domain]
+        elapsed = asyncio.get_running_loop().time() - last_request_time[domain]
         if elapsed < RATE_LIMIT_DELAY:
             await asyncio.sleep(RATE_LIMIT_DELAY - elapsed)
     
-    last_request_time[domain] = asyncio.get_event_loop().time()
+    last_request_time[domain] = asyncio.get_running_loop().time()
     
     response = await safe_get(client, url, headers=PIAOTIA_HEADERS)
     # Try to decode with GBK encoding (common for Chinese sites)
