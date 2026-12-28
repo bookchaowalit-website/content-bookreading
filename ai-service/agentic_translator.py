@@ -19,7 +19,13 @@ from google import genai
 # Fallback: Google Translate
 from deep_translator import GoogleTranslator
 
-from llm_models import openai_chat_params, resolve_gemini_model, resolve_openai_model
+from llm_models import (
+    GEMINI_THINKING_ROOM,
+    gemini_text,
+    openai_chat_params,
+    resolve_gemini_model,
+    resolve_openai_model,
+)
 
 
 class LLMProvider(Enum):
@@ -385,16 +391,16 @@ class AgenticTranslator:
             model=self.gemini_model,
             contents=prompt,
             config=genai.types.GenerateContentConfig(
-                # Thinking counts as output, so leave room for it beside the translation.
-                max_output_tokens=max_tokens * 2,
+                max_output_tokens=max_tokens + GEMINI_THINKING_ROOM,
                 temperature=0.3,
             )
         )
 
+        text = gemini_text(response)
         # Gemini doesn't provide token count directly, estimate
-        estimated_tokens = len(prompt) // 4 + len(response.text) // 4
+        estimated_tokens = len(prompt) // 4 + len(text) // 4
 
-        return response.text, estimated_tokens
+        return text, estimated_tokens
 
     async def translate_with_google_translate(
         self,

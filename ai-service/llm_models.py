@@ -29,12 +29,22 @@ def openai_chat_params(model: Optional[str], max_tokens: int, temperature: float
     """Parameters of one Chat Completions call.
 
     GPT-6 rejects `max_tokens`, and accepts `temperature` only with reasoning off. Reasoning off also keeps
-    hidden reasoning tokens from using up the output limit. A model set with OPENAI_MODEL must therefore
-    support `reasoning_effort: none`.
+    hidden reasoning tokens from using up the output limit. Not every model can turn it off, so a model set
+    with OPENAI_MODEL gets neither parameter and runs with its own defaults.
     """
-    return {
-        "model": resolve_openai_model(model),
-        "max_completion_tokens": max_tokens,
-        "temperature": temperature,
-        "reasoning_effort": "none",
-    }
+    params: Dict[str, Any] = {"model": resolve_openai_model(model), "max_completion_tokens": max_tokens}
+    if params["model"].startswith(DEFAULT_OPENAI_MODEL):
+        params.update(temperature=temperature, reasoning_effort="none")
+    return params
+
+
+# Thinking counts as Gemini output, so a call gets this much room on top of the text it asks for.
+GEMINI_THINKING_ROOM = 16000
+
+
+def gemini_text(response: Any) -> str:
+    """The text of a Gemini answer; an answer cut off at the token limit is an error, not a translation."""
+    for candidate in response.candidates or []:
+        if "MAX_TOKENS" in str(candidate.finish_reason):
+            raise RuntimeError("Gemini stopped at the token limit before the text was complete")
+    return response.text or ""

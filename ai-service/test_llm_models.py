@@ -50,6 +50,20 @@ def assert_gpt6_parameters(call):
     assert "max_tokens" not in call
 
 
+def test_a_model_of_the_owner_gets_no_parameter_it_may_refuse(monkeypatch):
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.3-astra")
+    assert llm_models.openai_chat_params(None, 100, 0.3) == {"model": "gpt-6.3-astra", "max_completion_tokens": 100}
+
+
+def test_a_gemini_answer_cut_at_the_limit_is_an_error():
+    def answer(reason):
+        return SimpleNamespace(text="ครึ่งบท", candidates=[SimpleNamespace(finish_reason=reason)])
+
+    assert llm_models.gemini_text(answer("STOP")) == "ครึ่งบท"
+    with pytest.raises(RuntimeError):
+        llm_models.gemini_text(answer("MAX_TOKENS"))
+
+
 async def test_agentic_translator_sends_accepted_parameters():
     translator = AgenticTranslator()
     translator._openai_client, calls = fake_client("แปลแล้ว")
