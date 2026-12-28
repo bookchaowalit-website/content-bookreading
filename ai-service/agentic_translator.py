@@ -1,11 +1,10 @@
 """
 Agentic AI Translation System for Novel Translation
-Supports: OpenAI (GPT-4o/GPT-5) and Google Gemini (1.5/3.1 Pro)
+Supports: OpenAI and Google Gemini (models: llm_models.py)
 Features: Two-step translation, full context, terminology consistency, literary prompts
 ENFORCED TERMINOLOGY: Uses placeholder replacement to prevent inconsistent name translations
 """
 
-import os
 import re
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
@@ -19,6 +18,8 @@ from google import genai
 
 # Fallback: Google Translate
 from deep_translator import GoogleTranslator
+
+from llm_models import openai_chat_params, resolve_gemini_model, resolve_openai_model
 
 
 class LLMProvider(Enum):
@@ -96,8 +97,8 @@ class AgenticTranslator:
         self.gemini_api_key = gemini_api_key
 
         # Model names
-        self.openai_model = model_name or os.getenv("OPENAI_MODEL", "gpt-4o")
-        self.gemini_model = model_name or os.getenv("GEMINI_MODEL", "gemini-1.5-pro")
+        self.openai_model = resolve_openai_model(model_name)
+        self.gemini_model = resolve_gemini_model(model_name)
 
         # Initialize clients
         self._openai_client = None
@@ -363,13 +364,11 @@ class AgenticTranslator:
         client = self._get_openai_client()
 
         response = await client.chat.completions.create(
-            model=self.openai_model,
             messages=[
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพจากจีนเป็นไทย มีประสบการณ์กว่า 20 ปี คุณเข้าใจว่าชื่อตัวละครและสถานที่ต้องแปลให้สอดคล้องและไม่ใช้ภาษาอังกฤษผสม"},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=max_tokens,
-            temperature=0.3,  # Lower temperature for consistency
+            **openai_chat_params(self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
         )
 
         return response.choices[0].message.content, response.usage.total_tokens
@@ -386,7 +385,8 @@ class AgenticTranslator:
             model=self.gemini_model,
             contents=prompt,
             config=genai.types.GenerateContentConfig(
-                max_output_tokens=max_tokens,
+                # Thinking counts as output, so leave room for it beside the translation.
+                max_output_tokens=max_tokens * 2,
                 temperature=0.3,
             )
         )

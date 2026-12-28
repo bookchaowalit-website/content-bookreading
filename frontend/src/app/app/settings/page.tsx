@@ -288,7 +288,7 @@ export default function SettingsPage() {
               onChange={(e) => setTranslationProvider(e.target.value as 'openai' | 'gemini' | 'google')}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
             >
-              <option value="openai">OpenAI (GPT-4o/GPT-5) - ดีเรื่องตรรกะและศัพท์เฉพาะ</option>
+              <option value="openai">OpenAI (GPT) - ดีเรื่องตรรกะและศัพท์เฉพาะ</option>
               <option value="gemini">Google Gemini - ดีเรื่อง context ยาวและหลายภาษา</option>
               <option value="google">Google Translate - ฟรี แต่คุณภาพต่ำกว่า</option>
             </select>
@@ -334,7 +334,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              ใช้สำหรับ GPT-4o / GPT-5 models
+              ใช้สำหรับโมเดล OpenAI GPT
             </p>
           </div>
 
@@ -375,7 +375,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              ใช้สำหรับ Gemini 1.5 Pro / Gemini 3.1
+              ใช้สำหรับโมเดล Google Gemini
             </p>
           </div>
 

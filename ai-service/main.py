@@ -1522,7 +1522,7 @@ class PipelineTranslateRequest(BaseModel):
     skip_polish: Optional[bool] = False          # Skip style agent for speed
     add_to_review_queue: Optional[bool] = True   # Add to human review queue
     openai_api_key: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
 
 
 class PipelineTranslateResponse(BaseModel):
@@ -1579,7 +1579,7 @@ class ReviewStatsResponse(BaseModel):
 _pipeline: Optional[TranslationPipeline] = None
 
 
-def get_pipeline(model: str = "gpt-4o", target_quality: str = "B") -> TranslationPipeline:
+def get_pipeline(model: Optional[str] = None, target_quality: str = "B") -> TranslationPipeline:
     """Get or create pipeline instance"""
     global _pipeline
     if _pipeline is None:
@@ -1939,7 +1939,7 @@ class MangaTranslateRequest(BaseModel):
     tone: str = "casual"                 # casual, serious, comedy, action
     setting: str = ""                    # modern, fantasy, historical, sci-fi
     provider: Optional[str] = None       # openai or gemini
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -1991,7 +1991,7 @@ class MangaBatchTranslateRequest(BaseModel):
     tone: str = "casual"
     setting: str = ""
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2011,7 +2011,7 @@ _manga_translator: Optional[MangaTranslationPipeline] = None
 def get_manga_translator(
     source_lang: str = "ko",
     provider: str = "openai",
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     openai_key: str = None,
     gemini_key: str = None
 ) -> MangaTranslationPipeline:
@@ -2350,7 +2350,7 @@ class MangaTranslateURLRequest(BaseModel):
     series_title: Optional[str] = ""
     tone: str = "casual"
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 

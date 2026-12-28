@@ -227,7 +227,7 @@ CREATE TABLE translation_sessions (
     total_time FLOAT DEFAULT 0,
     needs_review BOOLEAN DEFAULT FALSE,
     review_queue_id VARCHAR(100) REFERENCES review_queue(id) ON DELETE SET NULL,
-    model_used VARCHAR(100) DEFAULT 'gpt-4o',
+    model_used VARCHAR(100),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

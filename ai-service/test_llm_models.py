@@ -1,0 +1,75 @@
+"""The model names live in llm_models.py, and every OpenAI call uses parameters GPT-6 accepts."""
+
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+import llm_models
+from agentic_translator import AgenticTranslator
+from multi_agent_translator import QualityAgent
+
+
+@pytest.fixture(autouse=True)
+def no_model_env(monkeypatch):
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+
+
+@pytest.mark.parametrize("name", [None, "", "gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4.1", "gpt-3.5-turbo"])
+def test_missing_or_retired_names_become_the_default(name):
+    assert llm_models.resolve_openai_model(name) == llm_models.DEFAULT_OPENAI_MODEL
+
+
+def test_a_current_name_and_the_environment_are_respected(monkeypatch):
+    assert llm_models.resolve_openai_model("gpt-6.1-terra") == "gpt-6.1-terra"
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.1-terra")
+    assert llm_models.resolve_openai_model("gpt-4o") == "gpt-6.1-terra"
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-4o")
+    assert llm_models.resolve_openai_model() == llm_models.DEFAULT_OPENAI_MODEL
+
+
+def fake_client(content):
+    calls = []
+
+    async def create(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+            usage=SimpleNamespace(total_tokens=7),
+        )
+
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))), calls
+
+
+def assert_gpt6_parameters(call):
+    assert call["model"] == llm_models.DEFAULT_OPENAI_MODEL
+    assert call["reasoning_effort"] == "none"
+    assert call["max_completion_tokens"] > 0
+    assert "max_tokens" not in call
+
+
+async def test_agentic_translator_sends_accepted_parameters():
+    translator = AgenticTranslator()
+    translator._openai_client, calls = fake_client("แปลแล้ว")
+    assert await translator.translate_with_openai("prompt") == ("แปลแล้ว", 7)
+    assert_gpt6_parameters(calls[0])
+
+
+async def test_pipeline_agent_replaces_a_retired_model_from_an_old_client():
+    agent = QualityAgent(model="gpt-4o")
+    agent._client, calls = fake_client('{"grade": "A"}')
+    agent._build_scoring_prompt = lambda *args: "prompt"
+    assert (await agent.score("a", "b", None)).grade.value == "A"
+    assert_gpt6_parameters(calls[0])
+    assert calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_no_other_module_names_a_model_or_sends_max_tokens_to_openai():
+    for path in Path(__file__).parent.glob("*.py"):
+        if path.name in {"llm_models.py", Path(__file__).name}:
+            continue
+        source = path.read_text(encoding="utf-8")
+        assert not re.search(r"[\"'](gpt|gemini)-\d", source), path.name
+        assert source.count("chat.completions.create(") == source.count("**openai_chat_params("), path.name

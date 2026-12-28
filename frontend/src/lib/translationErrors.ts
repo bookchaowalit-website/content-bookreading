@@ -83,7 +83,7 @@ export const translationErrors: Record<string, TranslationError> = {
     code: 'TIMEOUT',
     title: 'หมดเวลา',
     message: 'การแปลใช้เวลานานเกินไป',
-    suggestion: 'ลองใหม่หรือใช้โมเดลที่เร็วกว่า (GPT-4o Mini หรือ Gemini Flash)',
+    suggestion: 'ลองใหม่ หรือเปลี่ยนไปใช้ AI อีกเจ้า (OpenAI หรือ Gemini)',
     retryable: true,
   },
 
