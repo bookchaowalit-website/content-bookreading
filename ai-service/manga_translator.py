@@ -14,7 +14,7 @@ import os
 import re
 import json
 import logging
-from typing import List, Dict, Tuple
+from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
 from io import BytesIO
@@ -33,6 +33,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 # OpenAI for translation
 from openai import AsyncOpenAI
+
+from llm_models import openai_chat_params, resolve_openai_model
 
 # Google Gemini (new SDK - import removed as not actively used in this module)
 # Note: If Gemini support is needed, use: from google import genai
@@ -220,11 +222,11 @@ class MangaTranslator:
         self,
         openai_api_key: str = None,
         gemini_api_key: str = None,
-        model: str = "gpt-4o",
+        model: Optional[str] = None,
     ):
         self.openai_api_key = openai_api_key
         self.gemini_api_key = gemini_api_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         
         self._openai_client = None
         self._gemini_client = None
@@ -342,13 +344,11 @@ class MangaTranslator:
 """
         
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=2000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
         )
         
         # Parse response
@@ -407,13 +407,11 @@ Return only a JSON array of translations:
 """
         
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=1000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
         )
         
         try:
@@ -501,13 +499,11 @@ Return only a JSON array:
 """
         
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=1000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
         )
         
         try:
@@ -753,7 +749,7 @@ class MangaTranslationPipeline:
         self,
         openai_api_key: str = None,
         gemini_api_key: str = None,
-        model: str = "gpt-4o",
+        model: Optional[str] = None,
         languages: List[str] = None,
     ):
         self.ocr = MangaOCRExtractor(languages=languages)
@@ -837,7 +833,7 @@ class MangaTranslationPipeline:
 def create_manga_translator(
     openai_api_key: str = None,
     gemini_api_key: str = None,
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     source_lang: str = "ko"
 ) -> MangaTranslationPipeline:
     """Factory function to create manga translator"""

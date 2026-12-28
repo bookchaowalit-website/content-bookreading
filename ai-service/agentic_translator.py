@@ -1,11 +1,10 @@
 """
 Agentic AI Translation System for Novel Translation
-Supports: OpenAI (GPT-4o/GPT-5) and Google Gemini (1.5/3.1 Pro)
+Supports: OpenAI and Google Gemini (models: llm_models.py)
 Features: Two-step translation, full context, terminology consistency, literary prompts
 ENFORCED TERMINOLOGY: Uses placeholder replacement to prevent inconsistent name translations
 """
 
-import os
 import re
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
@@ -19,6 +18,15 @@ from google import genai
 
 # Fallback: Google Translate
 from deep_translator import GoogleTranslator
+
+from llm_models import (
+    GEMINI_THINKING_ROOM,
+    IncompleteAnswer,
+    gemini_text,
+    openai_chat_params,
+    resolve_gemini_model,
+    resolve_openai_model,
+)
 
 
 class LLMProvider(Enum):
@@ -96,8 +104,8 @@ class AgenticTranslator:
         self.gemini_api_key = gemini_api_key
 
         # Model names
-        self.openai_model = model_name or os.getenv("OPENAI_MODEL", "gpt-4o")
-        self.gemini_model = model_name or os.getenv("GEMINI_MODEL", "gemini-1.5-pro")
+        self.openai_model = resolve_openai_model(model_name)
+        self.gemini_model = resolve_gemini_model(model_name)
 
         # Initialize clients
         self._openai_client = None
@@ -363,13 +371,11 @@ class AgenticTranslator:
         client = self._get_openai_client()
 
         response = await client.chat.completions.create(
-            model=self.openai_model,
             messages=[
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพจากจีนเป็นไทย มีประสบการณ์กว่า 20 ปี คุณเข้าใจว่าชื่อตัวละครและสถานที่ต้องแปลให้สอดคล้องและไม่ใช้ภาษาอังกฤษผสม"},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=max_tokens,
-            temperature=0.3,  # Lower temperature for consistency
+            **openai_chat_params(self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
         )
 
         return response.choices[0].message.content, response.usage.total_tokens
@@ -386,15 +392,16 @@ class AgenticTranslator:
             model=self.gemini_model,
             contents=prompt,
             config=genai.types.GenerateContentConfig(
-                max_output_tokens=max_tokens,
+                max_output_tokens=max_tokens + GEMINI_THINKING_ROOM,
                 temperature=0.3,
             )
         )
 
+        text = gemini_text(response)
         # Gemini doesn't provide token count directly, estimate
-        estimated_tokens = len(prompt) // 4 + len(response.text) // 4
+        estimated_tokens = len(prompt) // 4 + len(text) // 4
 
-        return response.text, estimated_tokens
+        return text, estimated_tokens
 
     async def translate_with_google_translate(
         self,
@@ -515,10 +522,15 @@ class AgenticTranslator:
                         literal_result, context, chunk, placeholders
                     )
 
-                    if self.provider == LLMProvider.OPENAI:
-                        polished_result, tokens = await self.translate_with_openai(polish_prompt)
-                    else:
-                        polished_result, tokens = await self.translate_with_gemini(polish_prompt)
+                    try:
+                        if self.provider == LLMProvider.OPENAI:
+                            polished_result, tokens = await self.translate_with_openai(polish_prompt)
+                        else:
+                            polished_result, tokens = await self.translate_with_gemini(polish_prompt)
+                    except IncompleteAnswer as e:
+                        # The literal translation is complete: keep it instead of starting over.
+                        print(f"Polishing failed: {e}, keeping the literal translation")
+                        polished_result, tokens = literal_result, 0
 
                     total_tokens += tokens
                     

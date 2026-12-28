@@ -10,6 +10,8 @@ from typing import List, Dict, Optional
 import asyncpg
 from asyncpg import Pool
 
+from llm_models import DEFAULT_OPENAI_MODEL
+
 
 # ==================== DATABASE MANAGER ====================
 
@@ -279,7 +281,7 @@ class DatabaseManager:
         total_time: float,
         needs_review: bool,
         review_queue_id: str = None,
-        model_used: str = "gpt-4o",
+        model_used: str = DEFAULT_OPENAI_MODEL,
     ) -> str:
         """Save translation session"""
         pool = await self.get_pool()

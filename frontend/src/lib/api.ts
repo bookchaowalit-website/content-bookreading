@@ -549,7 +549,7 @@ export const mangaApi = {
       tone: options.tone || 'casual',
       setting: options.setting || '',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });
@@ -597,7 +597,7 @@ export const mangaApi = {
       tone: options.tone || 'casual',
       setting: options.setting || '',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });
@@ -657,7 +657,7 @@ export const mangaApi = {
       series_title: options.seriesTitle || '',
       tone: options.tone || 'casual',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });

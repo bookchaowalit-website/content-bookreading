@@ -36,7 +36,8 @@ type ViewMode = 'original' | 'translated' | 'sideBySide';
 type FontSize = 'small' | 'medium' | 'large' | 'xlarge';
 type FontFamily = 'sarabun' | 'noto' | 'inter' | 'system';
 type LineSpacing = 'tight' | 'normal' | 'relaxed' | 'loose';
-type AIModel = 'gpt-4o' | 'gpt-4o-mini' | 'gpt-4-turbo' | 'gemini-1.5-pro' | 'gemini-2.0-flash';
+// The server picks the model (ai-service/llm_models.py); the reader only picks the provider.
+type AIProvider = 'openai' | 'gemini';
 
 interface Chapter {
   chapter_number: number;
@@ -175,7 +176,7 @@ export default function ReaderPage() {
   // backend allows it for admins only, so readers skip those calls.
   const { isAdmin } = useIsAdmin();
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<AIModel>('gpt-4o');
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
   const [translationStats, setTranslationStats] = useState<{
@@ -530,7 +531,7 @@ export default function ReaderPage() {
           chapterTitle: currentChapter.title,
           genre: settings.defaultGenre || 'fantasy',
           tone: settings.defaultTone || 'dark',
-          provider: selectedModel.includes('gemini') ? 'gemini' : 'openai',
+          provider: selectedProvider,
           twoStep: settings.twoStepTranslation !== false,
           pronounStyle: settings.pronounStyle || 'traditional',
           openaiApiKey: settings.openaiApiKey,
@@ -635,7 +636,7 @@ export default function ReaderPage() {
   };
 
   const handleRefine = async (options: {
-    model?: AIModel;
+    provider?: AIProvider;
     improveStyle?: boolean;
     fixIssues?: boolean;
   }) => {
@@ -649,8 +650,8 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const modelToUse = options.model || selectedModel;
-      setSelectedModel(modelToUse);
+      const providerToUse = options.provider || selectedProvider;
+      setSelectedProvider(providerToUse);
 
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
@@ -661,7 +662,7 @@ export default function ReaderPage() {
         chapterTitle: currentChapter.title,
         genre: settings.defaultGenre || 'fantasy',
         tone: settings.defaultTone || 'dark',
-        provider: modelToUse.includes('gemini') ? 'gemini' : 'openai',
+        provider: providerToUse,
         twoStep: true, // Always use two-step for refinement
         pronounStyle: settings.pronounStyle || 'traditional',
         openaiApiKey: settings.openaiApiKey,
@@ -1313,14 +1314,12 @@ export default function ReaderPage() {
                 <div className="flex items-center justify-center gap-3">
                   <span className="text-sm text-gray-500 dark:text-gray-400">โมเดล AI:</span>
                   <select
-                    value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                    value={selectedProvider}
+                    onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                     className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
                   >
-                    <option value="gpt-4o">GPT-4o (แนะนำ)</option>
-                    <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                    <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                    <option value="openai">OpenAI GPT (แนะนำ)</option>
+                    <option value="gemini">Google Gemini</option>
                   </select>
                 </div>
 
@@ -1520,14 +1519,12 @@ export default function ReaderPage() {
                   เปลี่ยนโมเดล AI
                 </label>
                 <select
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                  value={selectedProvider}
+                  onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
                 >
-                  <option value="gpt-4o">GPT-4o (แนะนำ - คุณภาพสูง)</option>
-                  <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                  <option value="gemini-2.0-flash">Gemini 2.0 Flash (เร็วและดี)</option>
-                  <option value="gemini-1.5-pro">Gemini 1.5 Pro (คุณภาพสูง)</option>
+                  <option value="openai">OpenAI GPT (แนะนำ)</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
               </div>
 
@@ -1550,7 +1547,7 @@ export default function ReaderPage() {
               {/* Quick Options */}
               <div className="grid grid-cols-2 gap-3">
                 <button
-                  onClick={() => handleRefine({ model: selectedModel })}
+                  onClick={() => handleRefine({ provider: selectedProvider })}
                   className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-left"
                 >
                   <div className="font-medium text-blue-700 dark:text-blue-300">🔄 แปลใหม่</div>
@@ -1560,12 +1557,12 @@ export default function ReaderPage() {
                 </button>
 
                 <button
-                  onClick={() => handleRefine({ model: 'gpt-4o' })}
+                  onClick={() => handleRefine({ provider: 'openai' })}
                   className="p-3 bg-purple-50 dark:bg-purple-900/30 rounded-lg border border-purple-200 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors text-left"
                 >
-                  <div className="font-medium text-purple-700 dark:text-purple-300">⬆️ อัปเกรด</div>
+                  <div className="font-medium text-purple-700 dark:text-purple-300">✨ แปลด้วย GPT</div>
                   <div className="text-xs text-purple-600 dark:text-purple-400 mt-1">
-                    ใช้ GPT-4o เพื่อคุณภาพสูงสุด
+                    ใช้ OpenAI GPT แปลใหม่ทั้งหมด
                   </div>
                 </button>
               </div>
@@ -1579,7 +1576,7 @@ export default function ReaderPage() {
                 ยกเลิก
               </button>
               <button
-                onClick={() => handleRefine({ model: selectedModel })}
+                onClick={() => handleRefine({ provider: selectedProvider })}
                 className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 ✨ เริ่มปรับปรุง
