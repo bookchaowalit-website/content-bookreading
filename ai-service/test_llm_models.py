@@ -60,9 +60,9 @@ def test_a_gemini_answer_cut_at_the_limit_is_an_error():
         return SimpleNamespace(text="ครึ่งบท", candidates=[SimpleNamespace(finish_reason=reason)])
 
     assert llm_models.gemini_text(answer("STOP")) == "ครึ่งบท"
-    with pytest.raises(RuntimeError):
+    with pytest.raises(llm_models.IncompleteAnswer):
         llm_models.gemini_text(answer("MAX_TOKENS"))
-    with pytest.raises(RuntimeError):
+    with pytest.raises(llm_models.IncompleteAnswer):
         llm_models.gemini_text(SimpleNamespace(text=None, candidates=None))
 
 
@@ -74,7 +74,7 @@ async def test_a_failed_polish_keeps_the_literal_translation(monkeypatch):
         try:
             return next(answers), 5
         except StopIteration:
-            raise RuntimeError("Gemini stopped at the token limit before the text was complete") from None
+            raise llm_models.IncompleteAnswer("Gemini stopped at the token limit before the text was complete") from None
 
     monkeypatch.setattr(translator, "translate_with_gemini", gemini)
     result = await translator.translate_text("少年走进山门。")
