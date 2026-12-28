@@ -43,8 +43,10 @@ GEMINI_THINKING_ROOM = 16000
 
 
 def gemini_text(response: Any) -> str:
-    """The text of a Gemini answer; an answer cut off at the token limit is an error, not a translation."""
+    """The text of a Gemini answer; a blocked or cut-off answer is an error, not a translation."""
     for candidate in response.candidates or []:
         if "MAX_TOKENS" in str(candidate.finish_reason):
             raise RuntimeError("Gemini stopped at the token limit before the text was complete")
-    return response.text or ""
+    if not response.text:
+        raise RuntimeError("Gemini returned no text")
+    return response.text

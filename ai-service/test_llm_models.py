@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import llm_models
-from agentic_translator import AgenticTranslator
+from agentic_translator import AgenticTranslator, LLMProvider
 from multi_agent_translator import QualityAgent
 
 
@@ -62,6 +62,24 @@ def test_a_gemini_answer_cut_at_the_limit_is_an_error():
     assert llm_models.gemini_text(answer("STOP")) == "ครึ่งบท"
     with pytest.raises(RuntimeError):
         llm_models.gemini_text(answer("MAX_TOKENS"))
+    with pytest.raises(RuntimeError):
+        llm_models.gemini_text(SimpleNamespace(text=None, candidates=None))
+
+
+async def test_a_failed_polish_keeps_the_literal_translation(monkeypatch):
+    translator = AgenticTranslator(provider=LLMProvider.GEMINI)
+    answers = iter(["แปลตรงตัวครบทั้งบท"])
+
+    async def gemini(prompt, max_tokens=4000):
+        try:
+            return next(answers), 5
+        except StopIteration:
+            raise RuntimeError("Gemini stopped at the token limit before the text was complete") from None
+
+    monkeypatch.setattr(translator, "translate_with_gemini", gemini)
+    result = await translator.translate_text("少年走进山门。")
+    assert "แปลตรงตัวครบทั้งบท" in result.translated_text
+    assert result.literal_translation == "แปลตรงตัวครบทั้งบท"
 
 
 async def test_agentic_translator_sends_accepted_parameters():

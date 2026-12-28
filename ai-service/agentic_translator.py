@@ -521,10 +521,15 @@ class AgenticTranslator:
                         literal_result, context, chunk, placeholders
                     )
 
-                    if self.provider == LLMProvider.OPENAI:
-                        polished_result, tokens = await self.translate_with_openai(polish_prompt)
-                    else:
-                        polished_result, tokens = await self.translate_with_gemini(polish_prompt)
+                    try:
+                        if self.provider == LLMProvider.OPENAI:
+                            polished_result, tokens = await self.translate_with_openai(polish_prompt)
+                        else:
+                            polished_result, tokens = await self.translate_with_gemini(polish_prompt)
+                    except Exception as e:
+                        # The literal translation is complete: keep it instead of starting over.
+                        print(f"Polishing failed: {e}, keeping the literal translation")
+                        polished_result, tokens = literal_result, 0
 
                     total_tokens += tokens
                     
