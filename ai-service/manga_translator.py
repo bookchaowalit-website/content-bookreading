@@ -95,8 +95,8 @@ class MangaTranslationResult:
 _tokens: ContextVar[int] = ContextVar("manga_tokens", default=0)
 
 
-async def _create(client, **request):
-    response = await client.chat.completions.create(**request)
+def _counted(response):
+    """Add a model answer's tokens to the page in work."""
     if response.usage:
         _tokens.set(_tokens.get() + response.usage.total_tokens)
     return response
@@ -354,13 +354,13 @@ class MangaTranslator:
 ```
 """
         
-        response = await _create(client,
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
-        )
+        ))
         
         # Parse response
         try:
@@ -417,13 +417,13 @@ Return only a JSON array of translations:
 ```
 """
         
-        response = await _create(client,
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        )
+        ))
         
         try:
             content = response.choices[0].message.content
@@ -509,13 +509,13 @@ Return only a JSON array:
 ```
 """
         
-        response = await _create(client,
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        )
+        ))
         
         try:
             content = response.choices[0].message.content

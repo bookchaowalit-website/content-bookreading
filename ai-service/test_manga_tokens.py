@@ -18,7 +18,7 @@ class Client:
 async def page(tokens, calls):
     mt._tokens.set(0)
     for _ in range(calls):
-        await mt._create(Client(tokens), model="m")
+        mt._counted(await Client(tokens).create(model="m"))
     return mt._tokens.get()
 
 
