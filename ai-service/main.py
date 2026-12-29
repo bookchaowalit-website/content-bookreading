@@ -9,8 +9,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 import re
 from collections import Counter
-from deep_translator import GoogleTranslator
-from translatepy import Translator as TranslatePyTranslator
+from google_translate import translate_passage
 
 # Import agentic translator
 from agentic_translator import (
@@ -111,7 +110,8 @@ class Term(BaseModel):
 
 
 class TranslationContext(BaseModel):
-    chapter_id: str
+    chapter_id: str = ""
+    chapter_number: Optional[int] = None
     source_text: str
     translated_text: str
 
@@ -187,7 +187,14 @@ class AgenticTranslateResponse(BaseModel):
     provider: str
     tokens_used: int = 0
     terms_applied: List[str] = []
-    quality_score: float = 0.0
+    quality_score: Optional[float] = None  # 0-100, see quality_checks
+    grade: Optional[str] = None
+    issues: List[str] = []
+    incomplete: bool = False  # Part of the source is probably missing
+    unpolished: bool = False  # The second pass failed for some part
+    total_chunks: int = 0
+    fallback_chunks: int = 0  # Parts Google Translate did because the model failed
+    fallback_reason: Optional[str] = None
 
 
 class InitializeContextRequest(BaseModel):
@@ -330,27 +337,6 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
 
-    def translate_chunk(chunk: str) -> str:
-        """Translate a single chunk using multiple methods"""
-        # Method 1: Try translatepy (uses multiple providers)
-        try:
-            translator = TranslatePyTranslator()
-            result = translator.translate(chunk, source_language=src, destination_language=tgt)
-            return result.result
-        except Exception as e:
-            print(f"translatepy failed: {e}")
-
-        # Method 2: Try deep_translator as fallback
-        try:
-            deep_translator = GoogleTranslator(source=src, target=tgt)
-            return deep_translator.translate(chunk)
-        except Exception as e:
-            print(f"deep_translator failed: {e}")
-
-        # Return original if all methods fail
-        print("All translation methods failed for chunk")
-        return chunk
-
     if len(processed_text) > max_chars:
         chunks = []
         current_chunk = ""
@@ -366,11 +352,11 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
 
         translated_chunks = []
         for chunk in chunks:
-            translated_chunks.append(translate_chunk(chunk))
+            translated_chunks.append(translate_passage(chunk, src, tgt))
 
         translated = '\n\n'.join(translated_chunks)
     else:
-        translated = translate_chunk(processed_text)
+        translated = translate_passage(processed_text, src, tgt)
 
     # Post-process: replace placeholders with actual translations
     translated = postprocess_terminology(translated, placeholders)
@@ -1169,7 +1155,8 @@ async def translate_content(request: TranslateRequest):
     """Translate content with terminology consistency using Google Translate (fallback)"""
     try:
         # First, translate the main text
-        translated = translate_with_google(
+        translated = await asyncio.to_thread(
+            translate_with_google,
             request.text,
             request.source_lang,
             request.target_lang
@@ -1260,13 +1247,17 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 terminology=terms,
                 previous_chapters=[
                     ChapterContext(
-                        chapter_number=ctx.chapter_number,
+                        chapter_number=ctx.chapter_number or number,
                         chapter_title="",
                         source_text=ctx.source_text,
                         translated_text=ctx.translated_text,
                         key_events=[],
                     )
-                    for ctx in request.translation_context
+                    # Without a number they are taken for the chapters just before this one
+                    for number, ctx in enumerate(
+                        request.translation_context,
+                        start=max(1, (request.chapter_number or 0) - len(request.translation_context)),
+                    )
                 ],
                 pronoun_style=request.pronoun_style,
             )
@@ -1298,27 +1289,25 @@ async def translate_agentic(request: AgenticTranslateRequest):
             tokens_used=result.tokens_used,
             terms_applied=result.terms_applied,
             quality_score=result.quality_score,
+            grade=result.grade,
+            issues=result.issues,
+            incomplete=result.incomplete,
+            unpolished=result.unpolished,
+            total_chunks=result.total_chunks,
+            fallback_chunks=result.fallback_chunks,
+            fallback_reason=result.fallback_reason or None,
         )
-        
+
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
-        # Fallback to Google Translate on error
-        print(f"Agentic translation failed: {e}, falling back to Google Translate")
-        try:
-            translated = translate_with_google(
-                request.text,
-                request.source_lang,
-                request.target_lang
-            )
-            return AgenticTranslateResponse(
-                translated_text=translated,
-                model_used="google-translate",
-                provider="google_translate",
-                tokens_used=len(request.text),
-            )
-        except Exception as fallback_error:
-            raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")
+        # Each part already tried the free translators, so a second round would only use up the site's time limit.
+        print(f"Agentic translation failed: {e!r}")
+        raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
 
 
 @app.post("/context/initialize")

@@ -600,10 +600,11 @@ func (h *Handler) TranslateChapter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var input struct {
-		TargetLang     string `json:"target_lang"`
-		UseContext     bool   `json:"use_context"`
-		TranslatedText string `json:"translated_text"`
-		ModelUsed      string `json:"model_used"`
+		TargetLang     string                    `json:"target_lang"`
+		UseContext     bool                      `json:"use_context"`
+		TranslatedText string                    `json:"translated_text"`
+		ModelUsed      string                    `json:"model_used"`
+		Report         *domain.TranslationReport `json:"report"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
@@ -633,7 +634,11 @@ func (h *Handler) TranslateChapter(w http.ResponseWriter, r *http.Request) {
 		// Save the translated text directly
 		chapter.Content = input.TranslatedText
 		chapter.IsTranslated = true
-		if err := h.chapterUsecase.SaveTranslatedContent(r.Context(), chapterID, input.TranslatedText); err != nil {
+		chapter.TranslationReport = input.Report
+		if input.Report == nil && input.ModelUsed != "" {
+			chapter.TranslationReport = &domain.TranslationReport{ModelUsed: input.ModelUsed}
+		}
+		if err := h.chapterUsecase.SaveTranslatedContent(r.Context(), chapterID, input.TranslatedText, input.TargetLang, chapter.TranslationReport); err != nil {
 			h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to save translation"})
 			return
 		}

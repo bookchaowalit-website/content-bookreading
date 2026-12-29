@@ -43,14 +43,52 @@ GEMINI_THINKING_ROOM = 16000
 
 
 class IncompleteAnswer(RuntimeError):
-    """The model answered, but not with a whole text."""
+    """The model answered, but not with a whole text. The tokens it used are still paid for."""
+
+    def __init__(self, message: str, tokens: int = 0):
+        super().__init__(message)
+        self.tokens = tokens
+
+
+def _used(response: Any, usage: str, field: str) -> int:
+    return getattr(getattr(response, usage, None), field, None) or 0
 
 
 def gemini_text(response: Any) -> str:
     """The text of a Gemini answer; a blocked or cut-off answer is an error, not a translation."""
+    tokens = _used(response, "usage_metadata", "total_token_count")
     for candidate in response.candidates or []:
         if "MAX_TOKENS" in str(candidate.finish_reason):
-            raise IncompleteAnswer("Gemini stopped at the token limit before the text was complete")
+            raise IncompleteAnswer("Gemini stopped at the token limit before the text was complete", tokens)
     if not response.text:
-        raise IncompleteAnswer("Gemini returned no text")
+        raise IncompleteAnswer("Gemini returned no text", tokens)
     return response.text
+
+
+def openai_text(response: Any) -> str:
+    """The text of an OpenAI answer; a cut-off, filtered or empty answer is an error, not a translation."""
+    tokens = _used(response, "usage", "total_tokens")
+    choice = response.choices[0]
+    reason = getattr(choice, "finish_reason", None)
+    if reason in ("length", "content_filter"):
+        raise IncompleteAnswer(f"OpenAI stopped before the text was complete ({reason})", tokens)
+    if not choice.message.content:
+        raise IncompleteAnswer("OpenAI returned no text", tokens)
+    return choice.message.content
+
+
+def failure_code(error: BaseException) -> str:
+    """Why a model call failed, as one of the codes in frontend/src/lib/translationErrors.ts."""
+    message = str(error).lower()
+    status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    if isinstance(error, IncompleteAnswer):
+        return "INCOMPLETE_ANSWER"
+    if "insufficient_quota" in message or "billing" in message:
+        return "QUOTA_EXCEEDED"
+    if status in (401, 403) or "api key not valid" in message or "api_key_invalid" in message:
+        return "API_KEY_INVALID"
+    if status == 429:
+        return "RATE_LIMITED"
+    if "timeout" in type(error).__name__.lower() or "timed out" in message:
+        return "TIMEOUT"
+    return "SERVER_ERROR"

@@ -21,7 +21,7 @@ from datetime import datetime
 # OpenAI
 from openai import AsyncOpenAI
 
-from llm_models import openai_chat_params, resolve_openai_model
+from llm_models import IncompleteAnswer, openai_chat_params, openai_text, resolve_openai_model
 
 # Google Gemini (new SDK - import removed as not actively used in this module)
 # Note: If Gemini support is needed, use: from google import genai
@@ -281,7 +281,7 @@ class TranslationAgent:
             **openai_chat_params(self.model, max_tokens=4000, temperature=0.3),
         )
         
-        result = response.choices[0].message.content
+        result = openai_text(response)
         tokens = response.usage.total_tokens
         
         # Postprocess
@@ -368,7 +368,10 @@ class TerminologyAgent:
                 **openai_chat_params(self.model, max_tokens=4000, temperature=0.2),
             )
             
-            fixed_text = response.choices[0].message.content
+            try:
+                fixed_text = openai_text(response)
+            except IncompleteAnswer:
+                fixed_text = translated_text  # Whole, only not corrected
             tokens = response.usage.total_tokens
         else:
             fixed_text = translated_text
@@ -464,7 +467,10 @@ class StyleAgent:
             **openai_chat_params(self.model, max_tokens=4000, temperature=0.5),  # Higher for creative polish
         )
         
-        result = response.choices[0].message.content
+        try:
+            result = openai_text(response)
+        except IncompleteAnswer:
+            result = translated_text  # Whole, only not polished
         tokens = response.usage.total_tokens
         
         return AgentResult(
@@ -569,11 +575,9 @@ class QualityAgent:
             response_format={"type": "json_object"},
         )
         
-        result_text = response.choices[0].message.content
-        
         # Parse JSON
         try:
-            data = json.loads(result_text)
+            data = json.loads(openai_text(response))
             
             grade_map = {"A": QualityGrade.A, "B": QualityGrade.B, "C": QualityGrade.C, "D": QualityGrade.D}
             grade = grade_map.get(data.get("grade", "C"), QualityGrade.C)
@@ -590,7 +594,7 @@ class QualityAgent:
                 needs_review=data.get("needs_review", grade.value in ["C", "D"]),
                 review_priority=data.get("review_priority", 3),
             )
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, IncompleteAnswer):
             # Fallback scoring
             return QualityScore(
                 grade=QualityGrade.C,

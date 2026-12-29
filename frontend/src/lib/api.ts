@@ -1,3 +1,4 @@
+import type { AgenticReport } from './translationResult';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
@@ -88,6 +89,7 @@ export interface Chapter {
   is_scraped: boolean;
   created_at: string;
   updated_at: string;
+  translation_report?: AgenticReport; // how `content` was made; absent when nothing is known
 }
 
 export interface Terminology {
@@ -270,6 +272,17 @@ export const chapterApi = {
     });
     return response.data.data;
   },
+
+  // Save a translation made in the browser as the chapter text every reader sees (admin only).
+  async saveTranslation(id: string, translatedText: string, report: AgenticReport): Promise<Chapter> {
+    const response = await apiClient.post(`/api/chapters/translate?id=${id}`, {
+      target_lang: 'th',
+      translated_text: translatedText,
+      model_used: report.model_used,
+      report,
+    });
+    return response.data.data;
+  },
 };
 
 // Translation History API
@@ -298,16 +311,6 @@ export const translationApi = {
     if (options.offset) params.append('offset', options.offset.toString());
     const response = await apiClient.get(`/api/translations/history?${params.toString()}`);
     return response.data.data;
-  },
-
-  // Get cached translation for a chapter
-  async getCachedTranslation(chapterId: string): Promise<TranslationHistoryItem | null> {
-    try {
-      const response = await apiClient.get(`/api/translations/cached?chapter_id=${chapterId}`);
-      return response.data.data;
-    } catch (error) {
-      return null;
-    }
   },
 };
 
@@ -392,11 +395,14 @@ export const aiApi = {
     provider: string;
     tokens_used: number;
     terms_applied: string[];
-    quality_score: number;
-    grade?: string;
-    overall_score?: number;
+    quality_score?: number | null; // 0-100
+    grade?: string | null;
     issues?: string[];
-    strengths?: string[];
+    incomplete?: boolean; // part of the source is probably missing
+    unpolished?: boolean; // the second pass failed for some part
+    total_chunks?: number;
+    fallback_chunks?: number; // parts Google Translate did because the model failed
+    fallback_reason?: string | null;
   }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate/agentic`, {
       text,

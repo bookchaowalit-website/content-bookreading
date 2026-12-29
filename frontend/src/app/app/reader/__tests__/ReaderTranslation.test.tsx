@@ -1,0 +1,237 @@
+/**
+ * Translating and refining on the reader page: what is saved is the text on screen,
+ * and a chapter that Google Translate did instead of the AI model says so.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const mocks = vi.hoisted(() => ({
+  getMe: vi.fn(),
+  listChapters: vi.fn(),
+  getChapter: vi.fn(),
+  saveTranslation: vi.fn(),
+  translateAgentic: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('novel=against-the-gods'),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/app/reader',
+}));
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return {
+    ...actual,
+    default: { get: vi.fn().mockRejectedValue(new Error('offline')), post: vi.fn().mockRejectedValue(new Error('offline')) },
+    authApi: { ...actual.authApi, getMe: mocks.getMe },
+    novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
+    chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, getChapter: mocks.getChapter, saveTranslation: mocks.saveTranslation },
+    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic },
+  };
+});
+
+import ReaderPage from '../page';
+
+const store = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+    clear: () => store.clear(),
+  },
+});
+
+const answer = {
+  translated_text: 'คำแปลใหม่',
+  model_used: 'model-a',
+  provider: 'openai',
+  tokens_used: 5,
+  terms_applied: [],
+  quality_score: 100,
+  grade: 'A',
+  issues: [],
+  total_chunks: 1,
+  fallback_chunks: 0,
+  fallback_reason: null,
+};
+
+// What is saved with the text: the answer without the text itself.
+const report = expect.objectContaining({ model_used: 'model-a', grade: 'A', fallback_chunks: 0 });
+
+const second = {
+  id: 'c2',
+  chapter_number: 2,
+  title: 'บทที่ 2',
+  original_title: '第二章',
+  source_url: 'https://example.test/2',
+  original_content: '山门之后。',
+  content: 'บทสองเดิม',
+  is_translated: true,
+};
+
+function openChapter(content: string, report?: object) {
+  mocks.listChapters.mockResolvedValue({
+    chapters: [
+      {
+        id: 'c1',
+        chapter_number: 1,
+        title: 'บทที่ 1',
+        original_title: '第一章',
+        source_url: 'https://example.test/1',
+        original_content: '少年走进山门。',
+        content,
+        is_translated: Boolean(content),
+        translation_report: report,
+      },
+      second,
+    ],
+    total: 2,
+  });
+  render(<ReaderPage />);
+}
+
+async function refine() {
+  fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+  fireEvent.click(await screen.findByRole('button', { name: /ปรับปรุงการแปล/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /เริ่มปรับปรุง/ }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.setItem('appSettings', JSON.stringify({ openaiApiKey: 'test-value' }));
+  mocks.getMe.mockResolvedValue({ id: 'u1', role: 'admin' });
+  mocks.saveTranslation.mockResolvedValue({});
+  mocks.getChapter.mockResolvedValue({ is_translated: false, content: '' });
+  mocks.translateAgentic.mockResolvedValue(answer);
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+describe('reader translation', () => {
+  it('saves the refined text, not the old one', async () => {
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report));
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    expect(screen.getByText(/เกรด A/)).toBeTruthy();
+  });
+
+  it('shows a refined text to a reader without saving it for everyone', async () => {
+    mocks.getMe.mockResolvedValue({ id: 'u2', role: 'user' });
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old text when Google Translate answered instead of the AI model', async () => {
+    mocks.translateAgentic.mockResolvedValue({ ...answer, fallback_chunks: 1, fallback_reason: 'RATE_LIMITED' });
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    expect(await screen.findByText(/เก็บคำแปลเดิมไว้/)).toBeTruthy();
+    expect(screen.getByText('คำแปลเดิม')).toBeTruthy();
+    expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
+  it('says when a first translation came from Google Translate', async () => {
+    mocks.translateAgentic.mockResolvedValue({
+      ...answer,
+      model_used: 'google-translate',
+      grade: 'C',
+      quality_score: 70,
+      fallback_chunks: 1,
+      fallback_reason: 'API_KEY_INVALID',
+    });
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('ใช้ Google Translate แทนทั้งบท');
+    expect(screen.getByText(/ใช้: google-translate/)).toBeTruthy();
+  });
+
+  it.each(['incomplete', 'unpolished'])('keeps the old text when the new one is %s', async fault => {
+    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'B', quality_score: 80, [fault]: true, issues: ['บทพูดน้อยกว่าต้นฉบับ 1 ช่วง'] });
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    expect(await screen.findByText(/เก็บคำแปลเดิมไว้/)).toBeTruthy();
+    expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
+  it('refines one at a time, and puts the answer in the chapter it was made for', async () => {
+    let finish: (value: typeof answer) => void = () => {};
+    mocks.translateAgentic.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    const busy = await screen.findByRole('button', { name: /กำลังปรับปรุง/ });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    finish(answer);
+
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report));
+    expect(screen.getByText('บทสองเดิม')).toBeTruthy();
+    expect(screen.queryByText(/เกรด A/)).toBeNull();
+
+    // The report comes back with its chapter.
+    fireEvent.click(screen.getAllByRole('button', { name: /บทก่อน/ })[0]);
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    expect(screen.getByText(/เกรด A/)).toBeTruthy();
+  });
+
+  it('starts with the provider that has a key, and never swaps an explicit choice', async () => {
+    localStorage.setItem('appSettings', JSON.stringify({ geminiApiKey: 'test-value' }));
+    openChapter('คำแปลเดิม');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+    fireEvent.click(await screen.findByRole('button', { name: /ปรับปรุงการแปล/ }));
+    expect(screen.getByDisplayValue('Google Gemini')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /แปลด้วย GPT/ }));
+
+    await waitFor(() => expect(mocks.translateAgentic.mock.calls[0][1].provider).toBe('openai'));
+  });
+
+  it('says when the save failed', async () => {
+    mocks.saveTranslation.mockRejectedValue(new Error('offline'));
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    expect(await screen.findByText(/บันทึกไม่สำเร็จ/)).toBeTruthy();
+
+    // The button saves the text again; it does not load the novel again and lose it.
+    mocks.saveTranslation.mockResolvedValue({});
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกอีกครั้ง' }));
+    await waitFor(() => expect(screen.queryByText(/บันทึกไม่สำเร็จ/)).toBeNull());
+    expect(mocks.saveTranslation).toHaveBeenCalledTimes(2);
+    expect(mocks.saveTranslation.mock.calls[1]).toEqual(mocks.saveTranslation.mock.calls[0]);
+    expect(mocks.listChapters).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('คำแปลใหม่')).toBeTruthy();
+  });
+
+  it('uses a translation saved since the page was opened, with its warnings, instead of making another', async () => {
+    mocks.getChapter.mockResolvedValue({ is_translated: true, content: 'คำแปลของแอดมิน', translation_report: { model_used: 'google-translate', tokens_used: 0, total_chunks: 1, fallback_chunks: 1 } });
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect(await screen.findByText('คำแปลของแอดมิน')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('ใช้ Google Translate แทนทั้งบท');
+    expect(mocks.translateAgentic).not.toHaveBeenCalled();
+  });
+
+  it('shows the warnings of a saved translation when the chapter is opened again', async () => {
+    openChapter('คำแปลเดิม', { model_used: 'google-translate', tokens_used: 0, grade: 'C', quality_score: 70, total_chunks: 2, fallback_chunks: 1 });
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('ใช้ Google Translate แทน 1 จาก 2 ช่วง');
+    expect(screen.getByText(/เกรด C/)).toBeTruthy();
+  });
+});
