@@ -798,30 +798,35 @@ class MangaTranslationPipeline:
         
         # Step 2: Translate
         _tokens.set(0)
-        regions = await self.translator.translate_regions(
-            regions, context, source_lang
-        )
+        try:
+            regions = await self.translator.translate_regions(
+                regions, context, source_lang
+            )
         
-        # Step 3: Render
-        translated_image = self.renderer.render_translation(
-            image, regions, style=render_style
-        )
+            # Step 3: Render
+            translated_image = self.renderer.render_translation(
+                image, regions, style=render_style
+            )
         
-        # Convert to bytes
-        original_bytes = BytesIO()
-        image.save(original_bytes, format='PNG')
+            # Convert to bytes
+            original_bytes = BytesIO()
+            image.save(original_bytes, format='PNG')
         
-        translated_bytes = BytesIO()
-        translated_image.save(translated_bytes, format='PNG')
+            translated_bytes = BytesIO()
+            translated_image.save(translated_bytes, format='PNG')
         
-        return MangaTranslationResult(
-            original_image=original_bytes.getvalue(),
-            translated_image=translated_bytes.getvalue(),
-            regions=regions,
-            model_used=self.translator.model,
-            provider="openai",
-            tokens_used=_tokens.get(),
-        )
+            return MangaTranslationResult(
+                original_image=original_bytes.getvalue(),
+                translated_image=translated_bytes.getvalue(),
+                regions=regions,
+                model_used=self.translator.model,
+                provider="openai",
+                tokens_used=_tokens.get(),
+            )
+        except Exception as e:
+            # The calls already made are paid for; a batch counts them for the failed page.
+            e.tokens_used = _tokens.get()
+            raise
     
     async def translate_image_file(
         self,

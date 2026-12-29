@@ -2184,6 +2184,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
         source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
 
         for idx, image_base64 in enumerate(request.images):
+            page_tokens = 0
             try:
                 # Decode image
                 image_data = base64.b64decode(image_base64)
@@ -2199,6 +2200,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                     context=context,
                     render_style=request.render_style,
                 )
+                page_tokens = result.tokens_used
 
                 # Update context with dialogues from this page
                 for region in result.regions:
@@ -2230,22 +2232,23 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                     regions=regions_response,
                     model_used=result.model_used,
                     provider=result.provider,
-                    tokens_used=result.tokens_used,
+                    tokens_used=page_tokens,
                 ))
-                total_tokens += result.tokens_used
                 successful += 1
 
             except Exception as e:
                 # Log error but continue with other images
                 print(f"Failed to translate image {idx}: {e}")
+                page_tokens = page_tokens or getattr(e, "tokens_used", 0)
                 results.append(MangaTranslateResponse(
                     translated_image_base64=image_base64,  # Return original
                     original_image_base64=image_base64,
                     regions=[],
                     model_used="error",
                     provider="error",
-                    tokens_used=0,
+                    tokens_used=page_tokens,
                 ))
+            total_tokens += page_tokens
 
         return MangaBatchTranslateResponse(
             results=results,
