@@ -77,7 +77,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from llm_models import failure_code
 from name_protect import protect_text, restore_text
 from terminology import KNOWN_TERMINOLOGY
 
@@ -1299,29 +1298,11 @@ async def translate_agentic(request: AgenticTranslateRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except TimeoutError:
-        # Out of time, Google Translate included: another try would only run into the site's own limit.
         raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
-        # Fallback to Google Translate on error
-        print(f"Agentic translation failed: {e}, falling back to Google Translate")
-        try:
-            translated = await asyncio.to_thread(
-                translate_with_google,
-                request.text,
-                request.source_lang,
-                request.target_lang
-            )
-            return AgenticTranslateResponse(
-                translated_text=translated,
-                model_used="google-translate",
-                provider="google_translate",
-                tokens_used=len(request.text),
-                total_chunks=1,
-                fallback_chunks=1,
-                fallback_reason=failure_code(e),
-            )
-        except Exception as fallback_error:
-            raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")
+        # Each part already tried the free translators, so a second round would only use up the site's time limit.
+        print(f"Agentic translation failed: {e!r}")
+        raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
 
 
 @app.post("/context/initialize")

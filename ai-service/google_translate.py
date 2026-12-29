@@ -42,7 +42,7 @@ google.requests = types.SimpleNamespace(
 def translate_passage(text: str, source_lang: str, target_lang: str) -> str:
     """Translate one passage of at most 5,000 characters. Raises when every service failed."""
     try:
-        translator = Translator(request=_LimitedRequest(time.monotonic() + PASSAGE_TIMEOUT_SECONDS))
+        translator = Translator(request=_LimitedRequest(time.monotonic() + PASSAGE_TIMEOUT_SECONDS - REQUEST_TIMEOUT_SECONDS))
         result = translator.translate(text, source_language=source_lang, destination_language=target_lang).result
         if result:
             return result
