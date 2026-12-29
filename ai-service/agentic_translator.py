@@ -21,6 +21,7 @@ from google import genai
 from google_translate import translate_passage
 
 import quality_checks
+from name_protect import replace_name
 from llm_models import (
     GEMINI_THINKING_ROOM,
     IncompleteAnswer,
@@ -210,11 +211,10 @@ class AgenticTranslator:
         # Replace each term with a placeholder containing the Thai translation
         # Format: [[หยุนเช่อ]] - LLMs typically preserve bracketed content
         for original, translation in sorted_terms:
-            if original in result:
-                # Use a placeholder that includes the target translation
-                placeholder = f"[[{translation}]]"
+            replaced = replace_name(result, original, f"[[{translation}]]")
+            if replaced != result:
                 placeholders[original] = translation
-                result = result.replace(original, placeholder)
+                result = replaced
 
         return result, placeholders
 
@@ -307,7 +307,7 @@ class AgenticTranslator:
 2. **สิ่งที่อยู่ในวงเล็บ [[ ]] เป็นชื่อตัวละคร/สถานที่ที่ถูกกำหนดไว้แล้ว - ห้ามแปลหรือเปลี่ยนแปลง!**
    - เช่น [[หยุนเช่อ]] ให้เขียนเป็น หยุนเช่อ (เอาวงเล็บ [[ ]] ออก)
    - ห้ามเปลี่ยนเป็นภาษาอังกฤษหรือชื่ออื่น
-3. **ห้ามใช้ภาษาอังกฤษผสมในข้อความไทย** - ชื่อทุกอย่างต้องเป็นภาษาไทย
+3. **ห้ามใช้ภาษาอังกฤษหรืออักษรจีนผสมในข้อความไทย** - ชื่อและคำที่ไม่อยู่ในวงเล็บ [[ ]] ก็ต้องแปลเป็นไทยให้ครบ
 4. รักษาโทนและอารมณ์ของเรื่อง
 5. แยกบทสนทนาออกจากบรรยายอย่างชัดเจน
 6. หากมีคำที่ไม่แน่ใจ ใส่คำแปลที่เหมาะสมที่สุดและใส่ [?] กำกับ
@@ -356,7 +356,7 @@ class AgenticTranslator:
 4. ถ่ายทอดอารมณ์เท่าที่ต้นฉบับมี ห้ามตัดเนื้อหาออกหรือแต่งเพิ่ม
 5. ทำให้บทสนทนามีชีวิตชีวา เหมาะกับบุคลิกตัวละคร
 6. ใช้คำเชื่อมที่เหมาะสม เช่น "จึง", "ก็", "แล้ว", "เมื่อ"
-7. **ห้ามใช้ภาษาอังกฤษผสมในข้อความไทย**
+7. **ห้ามใช้ภาษาอังกฤษหรืออักษรจีนผสมในข้อความไทย** - ถ้าการแปลคร่าวยังมีอักษรจีน ให้แปลเป็นไทย
 8. จัดรูปแบบย่อหน้าให้อ่านง่าย
 
 **ผลลัพธ์:** ขัดเกลาการแปลให้เป็นภาษานิยายที่สวยงาม (ไม่ต้องมีคำอธิบาย):
@@ -370,7 +370,7 @@ class AgenticTranslator:
 
         lines = []
         for term in terminology:
-            lines.append(f"- {term.original} → {term.translation} ({term.term_type})")
+            lines.append(f"- {term.original} → {term.translation}" + (f" ({term.term_type})" if term.term_type else ""))
             if term.description:
                 lines.append(f"  หมายเหตุ: {term.description}")
 
@@ -577,6 +577,9 @@ class AgenticTranslator:
     ) -> _Chunk:
         # A slot is taken for each step of the model, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+        # A novel may have hundreds of terms: the prompt gets those of this chunk, each with the one spelling in use.
+        used = {term.original: term for term in terminology if names.get(term.original) == term.translation}
+        terminology = list(used.values())
 
         def result(literal: str, polished: str, **details) -> _Chunk:
             return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)

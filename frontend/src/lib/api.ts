@@ -197,6 +197,40 @@ export const libraryApi = {
   },
 };
 
+// The names and terms every chapter of a novel is translated with. Changing them is admin only.
+export interface GlossaryTerm {
+  original: string;
+  translation: string;
+  type?: string;
+  description?: string;
+}
+
+export const novelTermsApi = {
+  async list(novelId: string): Promise<Terminology[]> {
+    const response = await apiClient.get('/api/novels/terms', { params: { novel_id: novelId } });
+    return response.data.data;
+  },
+
+  // `suggested`: found by the AI, so it never replaces a term the novel already has. Answers with the whole glossary.
+  async save(novelId: string, terms: GlossaryTerm[], suggested = false): Promise<Terminology[]> {
+    const response = await apiClient.post('/api/novels/terms', {
+      novel_id: novelId,
+      terms: terms.map(term => ({
+        original_term: term.original,
+        translation: term.translation,
+        term_type: term.type,
+        description: term.description,
+      })),
+      suggested,
+    });
+    return response.data.data;
+  },
+
+  async remove(id: string): Promise<void> {
+    await apiClient.delete('/api/novels/terms', { params: { id } });
+  },
+};
+
 // Terminology API
 export const terminologyApi = {
   async getTerminology(): Promise<UserTerminology[]> {
@@ -337,12 +371,31 @@ export const aiApi = {
   async translateContent(
     text: string,
     sourceLang = 'zh',
-    targetLang = 'th'
+    targetLang = 'th',
+    terminology: GlossaryTerm[] = []
   ): Promise<{ translated_text: string; model_used: string }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate`, {
       text,
       source_lang: sourceLang,
       target_lang: targetLang,
+      terminology,
+    });
+    return response.data;
+  },
+
+  // Names in a chapter that the glossary does not have, each with one Thai spelling
+  async findNames(
+    text: string,
+    terminology: GlossaryTerm[],
+    options: { novelId?: string; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+  ): Promise<{ names: GlossaryTerm[]; tokens_used: number; failed_reason?: string | null }> {
+    const response = await aiClient.post(`${AI_PROXY_PATH}/names/find`, {
+      text,
+      novel_id: options.novelId,
+      terminology,
+      provider: options.provider,
+      openai_api_key: options.openaiApiKey,
+      gemini_api_key: options.geminiApiKey,
     });
     return response.data;
   },
@@ -379,7 +432,7 @@ export const aiApi = {
       tone?: string;
       chapterNumber?: number;
       chapterTitle?: string;
-      terminology?: ExtractedTerm[];
+      terminology?: GlossaryTerm[];
       translationContext?: { chapter_number: number; source_text: string; translated_text: string }[];
       provider?: 'openai' | 'gemini';
       twoStep?: boolean;

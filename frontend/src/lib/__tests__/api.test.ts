@@ -236,6 +236,7 @@ describe('API Client (@/lib/api)', () => {
         text: '你好',
         source_lang: 'zh',
         target_lang: 'th',
+        terminology: [],
       });
       expect(mockAxiosPost).not.toHaveBeenCalled();
       expect(result.translated_text).toBe('สวัสดี');

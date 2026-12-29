@@ -50,10 +50,13 @@ type ChapterRepository interface {
 }
 
 type TerminologyRepository interface {
-	Create(ctx context.Context, term *Terminology) error
+	// Save stores all the terms or none. A term the novel already has is replaced, or kept as it is when replace is false.
+	Save(ctx context.Context, terms []*Terminology, replace bool) error
 	GetByNovelID(ctx context.Context, novelID string) ([]*Terminology, error)
 	Update(ctx context.Context, term *Terminology) error
 	GetByID(ctx context.Context, id string) (*Terminology, error)
+	// Delete returns ErrNotFound when there is no such term.
+	Delete(ctx context.Context, id string) error
 }
 
 type TranslationHistoryRepository interface {

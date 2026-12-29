@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   getChapter: vi.fn(),
   saveTranslation: vi.fn(),
   translateAgentic: vi.fn(),
+  findNames: vi.fn(),
+  listTerms: vi.fn(),
+  saveTerms: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -27,7 +30,8 @@ vi.mock('@/lib/api', async () => {
     authApi: { ...actual.authApi, getMe: mocks.getMe },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
     chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, getChapter: mocks.getChapter, saveTranslation: mocks.saveTranslation },
-    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic },
+    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic, findNames: mocks.findNames },
+    novelTermsApi: { ...actual.novelTermsApi, list: mocks.listTerms, save: mocks.saveTerms },
   };
 });
 
@@ -67,7 +71,7 @@ const second = {
   title: 'บทที่ 2',
   original_title: '第二章',
   source_url: 'https://example.test/2',
-  original_content: '山门之后。',
+  original_content: '青云门之后。',
   content: 'บทสองเดิม',
   is_translated: true,
 };
@@ -81,7 +85,7 @@ function openChapter(content: string, report?: object) {
         title: 'บทที่ 1',
         original_title: '第一章',
         source_url: 'https://example.test/1',
-        original_content: '少年走进山门。',
+        original_content: '林\u200b远走进青云门。',
         content,
         is_translated: Boolean(content),
         translation_report: report,
@@ -106,6 +110,8 @@ beforeEach(() => {
   mocks.saveTranslation.mockResolvedValue({});
   mocks.getChapter.mockResolvedValue({ is_translated: false, content: '' });
   mocks.translateAgentic.mockResolvedValue(answer);
+  mocks.findNames.mockResolvedValue({ names: [], tokens_used: 0 });
+  mocks.listTerms.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -198,6 +204,58 @@ describe('reader translation', () => {
     fireEvent.click(screen.getByRole('button', { name: /แปลด้วย GPT/ }));
 
     await waitFor(() => expect(mocks.translateAgentic.mock.calls[0][1].provider).toBe('openai'));
+  });
+
+  it('translates every chapter with the glossary of the novel, new names included', async () => {
+    const stored = { original_term: '林远', translation: 'หลินหย่วน', term_type: 'character', description: 'ชาย' };
+    const name = { original: '青云门', translation: 'สำนักชิงอวิ๋น', type: 'organization', description: '' };
+    // The second term is not in this chapter, so it is not sent.
+    mocks.listTerms.mockResolvedValue([stored, { ...stored, original_term: '苏晚晴', translation: 'ซูหว่านฉิง' }]);
+    mocks.findNames.mockResolvedValue({ names: [name], tokens_used: 7 });
+    // Another admin stored this name first, spelled another way: that spelling counts.
+    mocks.saveTerms.mockResolvedValue([stored, { original_term: '青云门', translation: 'พรรคเมฆคราม', term_type: 'organization', description: '' }]);
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    expect(mocks.saveTerms).toHaveBeenCalledWith('against-the-gods', [name], true);
+    const sent = mocks.translateAgentic.mock.calls[0][1].terminology;
+    expect(Object.fromEntries(sent.map((t: { original: string; translation: string }) => [t.original, t.translation]))).toEqual({ 林远: 'หลินหย่วน', 青云门: 'พรรคเมฆคราม' });
+    expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', expect.objectContaining({ tokens_used: 12 }));
+  });
+
+  it('keeps the names a reader found for the next chapter, without storing them for everyone', async () => {
+    const name = { original: '青云门', translation: 'สำนักชิงอวิ๋น' };
+    mocks.getMe.mockResolvedValue({ id: 'u2', role: 'user' });
+    mocks.findNames.mockResolvedValueOnce({ names: [name], tokens_used: 7 });
+    openChapter('คำแปลเดิม');
+    await refine();
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    await refine();
+
+    await waitFor(() => expect(mocks.translateAgentic).toHaveBeenCalledTimes(2));
+    expect(mocks.translateAgentic.mock.calls[1][1].terminology).toEqual([name]);
+    expect(mocks.saveTerms).not.toHaveBeenCalled();
+  });
+
+  it('says when new names could not be found, and translates with the ones there are', async () => {
+    mocks.findNames.mockResolvedValue({ names: [], tokens_used: 0, failed_reason: 'TIMEOUT' });
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('หาชื่อใหม่ในบทนี้ไม่สำเร็จ');
+  });
+
+  it.each(['listTerms', 'saveTerms'] as const)('does not translate when the glossary fails at %s', async step => {
+    mocks.findNames.mockResolvedValue({ names: [{ original: '青云门', translation: 'สำนักชิงอวิ๋น' }], tokens_used: 7 });
+    mocks[step].mockRejectedValue(new Error('offline'));
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect(await screen.findByRole('button', { name: 'ลองอีกครั้ง' })).toBeTruthy();
+    expect(mocks.translateAgentic).not.toHaveBeenCalled();
   });
 
   it('says when the save failed', async () => {

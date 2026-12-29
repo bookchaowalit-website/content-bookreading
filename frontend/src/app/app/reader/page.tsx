@@ -5,11 +5,12 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
+import api, { authHeader, aiApi, novelApi, chapterApi, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
 import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
+import { chapterGlossary } from '@/lib/glossary';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
@@ -157,7 +158,8 @@ export default function ReaderPage() {
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateProgress, setTranslateProgress] = useState(0);
-  const [terminology, setTerminology] = useState<ExtractedTerm[]>([]);
+  // Names found on this page, by novel: readers cannot store them.
+  const foundNames = useRef<Record<string, GlossaryTerm[]>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('original');
   const [fontSize, setFontSize] = useState<FontSize>('medium');
   const [fontFamily, setFontFamily] = useState<FontFamily>('sarabun');
@@ -364,26 +366,10 @@ export default function ReaderPage() {
               };
               return { ...prev, chapters: updatedChapters };
             });
-
-            // Extract terminology from first chapter
-            const terms = await aiApi.extractTerminology(
-              chapterResult.content.substring(0, 2000),
-              'zh',
-              'th'
-            );
-            setTerminology(terms);
           } catch (err) {
             console.error('Failed to fetch initial chapter:', err);
           }
         }
-      } else if (result.chapters.length > 0 && result.chapters[initialChapterIndex]?.content) {
-        // Extract terminology from first chapter
-        const terms = await aiApi.extractTerminology(
-          result.chapters[initialChapterIndex].content.substring(0, 2000),
-          'zh',
-          'th'
-        );
-        setTerminology(terms);
       }
 
       // Load saved progress
@@ -491,6 +477,20 @@ export default function ReaderPage() {
       chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
     });
 
+  // The names to translate a chapter with; new ones are found (and stored by an admin) first.
+  const glossaryFor = async (chapter: Chapter, ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string }) => {
+    const novelId = novelData?.novelId || '';
+    const glossary = await chapterGlossary({
+      text: chapter.content,
+      novelId,
+      canSave: isAdmin && Boolean(chapter.id),
+      found: foundNames.current[novelId] ?? [],
+      ai,
+    });
+    foundNames.current[novelId] = glossary.found;
+    return glossary;
+  };
+
   const handleTranslate = async () => {
     if (!novelData || novelData.chapters.length === 0) return;
 
@@ -527,6 +527,11 @@ export default function ReaderPage() {
 
       if (settings.openaiApiKey || settings.geminiApiKey) {
         // Use agentic translation with user's API keys
+        const glossary = await glossaryFor(currentChapter, {
+          provider: selectedProvider,
+          openaiApiKey: settings.openaiApiKey,
+          geminiApiKey: settings.geminiApiKey,
+        });
         const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
           novelId: novelData.novelId,
           novelTitle: novelData.original_title,
@@ -538,15 +543,17 @@ export default function ReaderPage() {
           tone: settings.defaultTone || 'dark',
           provider: selectedProvider,
           twoStep: settings.twoStepTranslation !== false,
+          terminology: glossary.terms,
           pronounStyle: settings.pronounStyle || 'traditional',
           openaiApiKey: settings.openaiApiKey,
           geminiApiKey: settings.geminiApiKey,
         });
         translatedText = agenticResult.translated_text;
-        report = toReport(agenticResult);
+        report = toReport(agenticResult, glossary);
       } else {
         // Fallback to Google Translate
-        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th');
+        const glossary = await glossaryFor(currentChapter);
+        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th', glossary.terms);
         translatedText = googleResult.translated_text;
         report = { model_used: 'google-translate', tokens_used: 0 };
       }
@@ -589,6 +596,11 @@ export default function ReaderPage() {
       const providerToUse = options.provider || selectedProvider;
       setSelectedProvider(providerToUse);
 
+      const glossary = await glossaryFor(currentChapter, {
+        provider: providerToUse,
+        openaiApiKey: settings.openaiApiKey,
+        geminiApiKey: settings.geminiApiKey,
+      });
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
         novelTitle: novelData.original_title,
@@ -600,6 +612,7 @@ export default function ReaderPage() {
         tone: settings.defaultTone || 'dark',
         provider: providerToUse,
         twoStep: true, // Always use two-step for refinement
+        terminology: glossary.terms,
         pronounStyle: settings.pronounStyle || 'traditional',
         openaiApiKey: settings.openaiApiKey,
         geminiApiKey: settings.geminiApiKey,
@@ -611,7 +624,7 @@ export default function ReaderPage() {
         return;
       }
 
-      const report = toReport(agenticResult);
+      const report = toReport(agenticResult, glossary);
       showTranslation(currentChapter, agenticResult.translated_text, report);
       await saveTranslation(currentChapter, agenticResult.translated_text, report);
     } catch (err) {
@@ -769,7 +782,6 @@ export default function ReaderPage() {
       chapterNumber: currentChapter.chapter_number,
       content: currentChapter.content,
       translatedContent: currentChapter.translated || '',
-      terminology: terminology,
       savedAt: Date.now(),
       lastReadAt: Date.now(),
       readingProgress: readingProgress,
@@ -981,6 +993,14 @@ export default function ReaderPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                   {novelData.chapters.length} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
+                {currentChapter.id && (
+                  <Link
+                    href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
+                    className="inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+                  >
+                    คลังคำของเรื่องนี้
+                  </Link>
+                )}
               </div>
               <button
                 onClick={() => {

@@ -66,6 +66,7 @@ var routeAccess = map[string]map[string]accessLevel{
 	// Shared catalog: public reads, admin-only writes.
 	"/api/novels":             {http.MethodGet: levelPublic, http.MethodPost: levelAdmin},
 	"/api/novels/detail":      {http.MethodGet: levelPublic},
+	"/api/novels/terms":       {http.MethodGet: levelPublic, http.MethodPost: levelAdmin, http.MethodDelete: levelAdmin},
 	"/api/chapters":           {http.MethodGet: levelPublic},
 	"/api/chapters/detail":    {http.MethodGet: levelPublic},
 	"/api/chapters/by-number": {http.MethodGet: levelPublic},

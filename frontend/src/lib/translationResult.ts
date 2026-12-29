@@ -17,14 +17,14 @@ export interface AgenticReport {
   fallback_reason?: string | null;
 }
 
-// Only the report: the service answers with the text and the terms as well.
-export function toReport(answer: AgenticReport): AgenticReport {
+// Only the report: the service answers with the text and the terms as well. `glossary` is what preparing the names took.
+export function toReport(answer: AgenticReport, glossary: { tokens: number; warnings: string[] } = { tokens: 0, warnings: [] }): AgenticReport {
   return {
     model_used: answer.model_used,
-    tokens_used: answer.tokens_used,
+    tokens_used: answer.tokens_used + glossary.tokens,
     quality_score: answer.quality_score,
     grade: answer.grade,
-    issues: answer.issues,
+    issues: [...(answer.issues ?? []), ...glossary.warnings],
     incomplete: answer.incomplete,
     unpolished: answer.unpolished,
     total_chunks: answer.total_chunks,
