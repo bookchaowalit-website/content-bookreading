@@ -370,7 +370,7 @@ class AgenticTranslator:
 
         lines = []
         for term in terminology:
-            lines.append(f"- {term.original} → {term.translation} ({term.term_type})")
+            lines.append(f"- {term.original} → {term.translation}" + (f" ({term.term_type})" if term.term_type else ""))
             if term.description:
                 lines.append(f"  หมายเหตุ: {term.description}")
 
@@ -577,6 +577,9 @@ class AgenticTranslator:
     ) -> _Chunk:
         # A slot is taken for each step of the model, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+        # A novel may have hundreds of terms: the prompt gets those of this chunk, each with the one spelling in use.
+        used = {term.original: term for term in terminology if names.get(term.original) == term.translation}
+        terminology = list(used.values())
 
         def result(literal: str, polished: str, **details) -> _Chunk:
             return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)

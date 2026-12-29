@@ -1,7 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional, Dict
+from typing import Dict, List, Optional, Sequence
 import asyncio
 import httpx
 import os
@@ -78,6 +78,8 @@ app.add_middleware(
 )
 
 from name_protect import protect_text, restore_text
+from llm_models import failure_code
+from name_finder import find_names
 from terminology import KNOWN_TERMINOLOGY
 
 
@@ -107,6 +109,8 @@ class ScrapeResponse(BaseModel):
 class Term(BaseModel):
     original: str
     translation: str
+    type: str = ""
+    description: str = ""
 
 
 class TranslationContext(BaseModel):
@@ -197,6 +201,21 @@ class AgenticTranslateResponse(BaseModel):
     fallback_reason: Optional[str] = None
 
 
+class FindNamesRequest(BaseModel):
+    """Request for the names in a chapter that the glossary does not have"""
+    text: str
+    terminology: List[Term] = []
+    provider: str = "openai"
+    openai_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+
+
+class FindNamesResponse(BaseModel):
+    names: List[Term]
+    tokens_used: int = 0
+    failed_reason: Optional[str] = None  # A code from llm_models.failure_code; no names were found then
+
+
 class InitializeContextRequest(BaseModel):
     """Request to initialize novel context"""
     novel_id: str
@@ -232,9 +251,10 @@ context_manager = ContextManager(max_context_chapters=10)
 
 
 # Translation functions
-def preprocess_terminology(text: str) -> tuple[str, dict]:
-    """Replace glossary and remaining place/title spans before machine translation."""
-    return protect_text(text, KNOWN_TERMINOLOGY)
+def preprocess_terminology(text: str, terminology: Sequence["Term"] = ()) -> tuple[str, dict]:
+    """Replace glossary and remaining place/title spans before machine translation. The novel's own terms win."""
+    own = {term.original: {"translation": term.translation} for term in terminology if term.original and term.translation}
+    return protect_text(text, {**KNOWN_TERMINOLOGY, **own})
 
 
 def postprocess_terminology(text: str, placeholders: dict) -> str:
@@ -316,7 +336,7 @@ def clean_source_text(text: str) -> str:
     return result.strip()
 
 
-def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
+def translate_with_google(text: str, source_lang: str, target_lang: str, terminology: Sequence[Term] = ()) -> str:
     """Translate text using multiple translation services"""
     # Map language codes
     lang_map = {
@@ -332,7 +352,7 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
     cleaned_text = clean_source_text(text)
 
     # Pre-process: replace known terms with placeholders
-    processed_text, placeholders = preprocess_terminology(cleaned_text)
+    processed_text, placeholders = preprocess_terminology(cleaned_text, terminology)
 
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
@@ -1159,7 +1179,8 @@ async def translate_content(request: TranslateRequest):
             translate_with_google,
             request.text,
             request.source_lang,
-            request.target_lang
+            request.target_lang,
+            request.terminology,
         )
 
         # Apply terminology replacements
@@ -1179,6 +1200,46 @@ async def translate_content(request: TranslateRequest):
         raise HTTPException(status_code=500, detail=f"Translation failed: {str(e)}")
 
 
+def user_translator(provider: Optional[str], openai_key: Optional[str], gemini_key: Optional[str]) -> AgenticTranslator:
+    """A translator that runs on the user's own key; the service has none to fall back on."""
+    provider = (provider or os.getenv("LLM_PROVIDER") or "openai").lower()
+    if not openai_key and not gemini_key:
+        raise HTTPException(status_code=400, detail="API key required. Please add your OpenAI or Gemini API key in Settings.")
+    if provider == "openai" and not openai_key:
+        raise HTTPException(status_code=400, detail="OpenAI API key required for OpenAI provider.")
+    if provider == "gemini" and not gemini_key:
+        raise HTTPException(status_code=400, detail="Gemini API key required for Gemini provider.")
+    return AgenticTranslator(
+        provider=LLMProvider.OPENAI if provider == "openai" else LLMProvider.GEMINI,
+        openai_api_key=openai_key,
+        gemini_api_key=gemini_key,
+    )
+
+
+def glossary_terms(terms: List[Term]) -> List[TerminologyTerm]:
+    return [
+        TerminologyTerm(term.original, term.translation, term.type, term.description)
+        for term in terms
+        if term.original and term.translation
+    ]
+
+
+@app.post("/names/find", response_model=FindNamesResponse)
+async def find_new_names(request: FindNamesRequest):
+    """Names in a chapter that the glossary does not have, each with the one Thai spelling to use from now on."""
+    translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+    try:
+        names, tokens = await find_names(translator, request.text, glossary_terms(request.terminology))
+    except Exception as e:
+        # The chapter can still be translated with the names the glossary has, so the caller gets the reason, not an error.
+        print(f"Finding names failed: {type(e).__name__}")
+        return FindNamesResponse(names=[], tokens_used=getattr(e, "tokens", 0), failed_reason=failure_code(e))
+    return FindNamesResponse(
+        names=[Term(original=n.original, translation=n.translation, type=n.term_type, description=n.description) for n in names],
+        tokens_used=tokens,
+    )
+
+
 @app.post("/translate/agentic", response_model=AgenticTranslateResponse)
 async def translate_agentic(request: AgenticTranslateRequest):
     """
@@ -1188,48 +1249,12 @@ async def translate_agentic(request: AgenticTranslateRequest):
     API keys can be provided in request or use server defaults.
     """
     try:
-        # Determine provider
-        provider = request.provider or os.getenv("LLM_PROVIDER", "openai").lower()
-        
-        # Get API keys - prefer request keys over environment
-        openai_key = request.openai_api_key
-        gemini_key = request.gemini_api_key
-        
-        # Validate that at least one API key is provided (strict BYOK)
-        if not openai_key and not gemini_key:
-            raise HTTPException(status_code=400, detail="API key required. Please add your OpenAI or Gemini API key in Settings.")
-        
-        # Validate selected provider has a key
-        provider_lower = provider.lower() if provider else "openai"
-        if provider_lower == "openai" and not openai_key:
-            raise HTTPException(status_code=400, detail="OpenAI API key required for OpenAI provider.")
-        if provider_lower == "gemini" and not gemini_key:
-            raise HTTPException(status_code=400, detail="Gemini API key required for Gemini provider.")
-        
-        # Create translator with user-provided or server keys
-        provider_enum = LLMProvider.OPENAI if provider == "openai" else LLMProvider.GEMINI
-        translator = AgenticTranslator(
-            provider=provider_enum,
-            openai_api_key=openai_key,
-            gemini_api_key=gemini_key,
-        )
-        
-        # Build terminology list
-        terms = []
-        for term in request.terminology:
-            terms.append(TerminologyTerm(
-                original=term.original,
-                translation=term.translation,
-                term_type="unknown",
-                description="",
-                confidence=1.0,
-            ))
-        
-        # Add known terminology if novel_id is provided
-        if request.novel_id:
-            known_terms = terminology_manager.get_terminology(request.novel_id)
-            terms.extend(known_terms)
-        
+        translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+
+        # The built-in terms first: a later one wins, so the novel's own glossary has the last word.
+        terms = terminology_manager.get_terminology(request.novel_id) if request.novel_id else []
+        terms = terms + glossary_terms(request.terminology)
+
         # Build context
         context = None
         if request.novel_id:

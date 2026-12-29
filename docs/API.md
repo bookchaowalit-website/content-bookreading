@@ -110,6 +110,28 @@ Content-Type: application/json
 GET /api/novels/detail?id=novel_id
 ```
 
+**Glossary of a novel:** the names and terms every chapter is translated with. Reading is public,
+changing is admin only. `suggested: true` (names found by the AI) never replaces a term the novel
+already has. A save answers with the whole glossary.
+```http
+GET /api/novels/terms?novel_id=123
+
+POST /api/novels/terms
+Authorization: Bearer <admin token>
+Content-Type: application/json
+
+{
+  "novel_id": "123",
+  "terms": [
+    { "original_term": "林远", "translation": "หลินหย่วน", "term_type": "character", "description": "" }
+  ],
+  "suggested": false
+}
+
+DELETE /api/novels/terms?id=<term id>
+Authorization: Bearer <admin token>
+```
+
 ---
 
 #### Chapters

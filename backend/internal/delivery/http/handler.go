@@ -33,6 +33,7 @@ type Handler struct {
 	userUsecase                *usecase.UserUsecase
 	novelUsecase               domain.NovelUseCase
 	chapterUsecase             domain.ChapterUseCase
+	terminologyUseCase         domain.TerminologyUseCase
 	translationHistoryRepo     domain.TranslationHistoryRepository
 	novelUpdateUseCase         *usecase.NovelUpdateUseCase
 	readingProgressUseCase     *usecase.ReadingProgressUseCase
@@ -56,6 +57,7 @@ func NewHandlerWithDeps(deps *ServerDependencies) *Handler {
 		userUsecase:                deps.UserUsecase,
 		novelUsecase:               deps.NovelUsecase,
 		chapterUsecase:             deps.ChapterUsecase,
+		terminologyUseCase:         deps.TerminologyUseCase,
 		translationHistoryRepo:     deps.TranslationHistRepo,
 		novelUpdateUseCase:         deps.NovelUpdateUseCase,
 		readingProgressUseCase:     deps.ReadingProgressUseCase,

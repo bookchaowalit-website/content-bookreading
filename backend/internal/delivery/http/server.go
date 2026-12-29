@@ -37,6 +37,7 @@ type ServerDependencies struct {
 	UserUsecase                *usecase.UserUsecase
 	NovelUsecase               domain.NovelUseCase
 	ChapterUsecase             domain.ChapterUseCase
+	TerminologyUseCase         domain.TerminologyUseCase
 	NovelUpdateUseCase         *usecase.NovelUpdateUseCase
 	ReadingProgressUseCase     *usecase.ReadingProgressUseCase
 	BookmarkUseCase            *usecase.BookmarkUseCase
@@ -130,6 +131,7 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		UserUsecase:                userUsecase,
 		NovelUsecase:               novelUsecase,
 		ChapterUsecase:             chapterUsecase,
+		TerminologyUseCase:         usecase.NewTerminologyUseCase(terminologyRepo, novelRepo),
 		NovelUpdateUseCase:         novelUpdateUseCase,
 		ReadingProgressUseCase:     readingProgressUseCase,
 		BookmarkUseCase:            bookmarkUseCase,
@@ -251,6 +253,20 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 		}
 	})
 	mux.HandleFunc("/api/novels/detail", readOnly(h.GetNovel))
+	// The novel's glossary: every reader translates with the same names, so
+	// reading it is public like the catalog and changing it is admin-only.
+	mux.HandleFunc("/api/novels/terms", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetNovelTerms(w, r)
+		case http.MethodPost:
+			h.AdminMiddleware(h.SaveNovelTerms)(w, r)
+		case http.MethodDelete:
+			h.AdminMiddleware(h.DeleteNovelTerm)(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 
 	// Chapter routes: reads are public; chapter text is shared by every
 	// reader, so overwriting it is admin-only.

@@ -1,367 +1,251 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import TranslationFeedbackForm from '@/components/TranslationFeedbackForm';
-import StarRating from '@/components/StarRating';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { BookA, Pencil, Plus, Trash2 } from 'lucide-react';
 import Skeleton from '@/components/Skeleton';
-import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
-import { FileText, Trash2, BarChart3, User, Search, Plus, Inbox } from 'lucide-react';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { novelApi, novelTermsApi, type GlossaryTerm, type Novel, type Terminology } from '@/lib/api';
+import { TERM_TYPES, termTypeLabel } from '@/lib/glossary';
 
-interface Term {
-  original: string;
-  translation: string;
-  type: string;
-  description: string;
+const EMPTY: GlossaryTerm = { original: '', translation: '', type: 'character', description: '' };
+
+const FIELD = 'mt-1 w-full min-h-11 px-3 py-2 text-base border border-gray-500 rounded-lg bg-white text-gray-900 dark:bg-gray-800 dark:text-white';
+const PLAIN_BUTTON = 'min-h-11 px-4 border border-gray-500 rounded-lg text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800';
+
+function TermForm({ start, saving, onSave, onCancel }: {
+  start: GlossaryTerm;
+  saving: boolean;
+  onSave: (term: GlossaryTerm) => void;
+  onCancel: () => void;
+}) {
+  const [term, setTerm] = useState(start);
+  const set = (field: keyof GlossaryTerm) => (event: { target: { value: string } }) => setTerm({ ...term, [field]: event.target.value });
+  const isNew = !start.original;
+
+  return (
+    <form
+      onSubmit={event => {
+        event.preventDefault();
+        onSave(term);
+      }}
+      className="grid gap-4 sm:grid-cols-2 p-4 bg-gray-50 dark:bg-gray-800/50 text-sm text-gray-700 dark:text-gray-300"
+    >
+      <label>
+        คำต้นฉบับ
+        <input className={FIELD} value={term.original} onChange={set('original')} required maxLength={200} readOnly={!isNew} autoFocus={isNew} />
+      </label>
+      <label>
+        คำแปลไทย
+        <input className={FIELD} value={term.translation} onChange={set('translation')} required maxLength={200} autoFocus={!isNew} />
+      </label>
+      <label>
+        ประเภท
+        <select className={FIELD} value={term.type} onChange={set('type')}>
+          {TERM_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+        </select>
+      </label>
+      <label>
+        หมายเหตุให้ AI (ไม่บังคับ)
+        <input className={FIELD} value={term.description} onChange={set('description')} maxLength={1000} placeholder="เช่น หญิง ศิษย์พี่ของพระเอก" />
+      </label>
+      <div className="flex gap-3 sm:col-span-2">
+        <button type="submit" disabled={saving} className="min-h-11 px-4 bg-blue-700 text-white rounded-lg hover:bg-blue-800 disabled:opacity-60">
+          {saving ? 'กำลังบันทึก...' : 'บันทึก'}
+        </button>
+        <button type="button" onClick={onCancel} className={PLAIN_BUTTON}>ยกเลิก</button>
+      </div>
+    </form>
+  );
 }
 
 export default function TerminologyPage() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newTerm, setNewTerm] = useState<Term>({
-    original: '',
-    translation: '',
-    type: 'character',
-    description: '',
-  });
-
-  // New: Terminology quality feedback
-  const [showFeedbackSection, setShowFeedbackSection] = useState(false);
-  const [feedbackNovelId, setFeedbackNovelId] = useState('');
-  const [feedbackChapter, setFeedbackChapter] = useState(1);
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
-  const { feedbackList, qualityScore, submitFeedback } = useTranslationFeedback(feedbackNovelId, feedbackChapter);
-
-  const handleFeedbackSubmit = async (data: {
-    rating: number;
-    comment?: string;
-    has_errors?: boolean;
-    error_details?: Array<{ type: string; description: string; original_text?: string; corrected_text?: string }>;
-  }) => {
-    return submitFeedback(data);
-  };
+  const novelParam = useSearchParams().get('novel') || '';
+  const { isAdmin } = useIsAdmin();
+  const [novels, setNovels] = useState<Novel[] | null>(null);
+  const [novelId, setNovelId] = useState(novelParam);
+  const [terms, setTerms] = useState<Terminology[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<string | null>(null); // a term id, or 'new'
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    // Load terminology from localStorage
-    const savedTerms = localStorage.getItem('customTerminology');
-    if (savedTerms) {
-      setTerms(JSON.parse(savedTerms));
-    } else {
-      // Default terms
-      const defaultTerms: Term[] = [
-        { original: '云澈', translation: 'หยุนเช่อ', type: 'character', description: 'พระเอก — LC อสูรพลิกฟ้า' },
-        { original: '萧澈', translation: 'เซียวเช่อ', type: 'character', description: 'ชาติภพใหม่' },
-        { original: '夏倾月', translation: 'เซี่ยชิงเยว่', type: 'character', description: 'ภรรยาแต่งคนแรก' },
-        { original: '茉莉', translation: 'จัสมิน', type: 'character', description: 'เทพาดาราล้างสวรรค์' },
-        { original: '楚月婵', translation: 'ฉู่เยว่ฉาน', type: 'character', description: 'นางเซียนน้อย' },
-        { original: '萧灵曦', translation: 'เซียวหลิงซี', type: 'character', description: 'อาหญิงเล็ก' },
-        { original: '沐玄音', translation: 'มู่เซวียนยิน', type: 'character', description: 'อาจารย์' },
-        { original: '冰云仙宫', translation: 'วังเมฆาเยือกแข็ง', type: 'location', description: 'Frozen Cloud Asgard' },
-      ];
-      setTerms(defaultTerms);
-      localStorage.setItem('customTerminology', JSON.stringify(defaultTerms));
+    let current = true;
+    novelApi.listNovels(100)
+      .then(({ novels: found }) => {
+        if (!current) return;
+        setNovels(found ?? []);
+        setNovelId(id => id || found?.[0]?.id || '');
+      })
+      .catch(() => current && setError('โหลดรายชื่อนิยายไม่สำเร็จ'));
+    return () => { current = false; };
+  }, [attempt]);
+
+  useEffect(() => {
+    if (!novelId) return;
+    let current = true;
+    novelTermsApi.list(novelId)
+      .then(found => current && setTerms(found ?? []))
+      .catch(() => current && setError('โหลดคลังคำไม่สำเร็จ'));
+    return () => { current = false; };
+  }, [novelId, attempt]);
+
+  const chooseNovel = (id: string) => {
+    setNovelId(id);
+    setTerms(null);
+    setEditing(null);
+    setQuery('');
+    setError('');
+  };
+
+  const save = async (term: GlossaryTerm) => {
+    const original = term.original.trim();
+    if (editing === 'new' && terms?.some(existing => existing.original_term === original)) {
+      setError(`มี "${original}" ในคลังคำแล้ว กดแก้ไขที่คำนั้นแทน`);
+      return;
     }
-  }, []);
-
-  const saveTerms = (newTerms: Term[]) => {
-    setTerms(newTerms);
-    localStorage.setItem('customTerminology', JSON.stringify(newTerms));
+    setSaving(true);
+    setError('');
+    try {
+      setTerms(await novelTermsApi.save(novelId, [term]));
+      setEditing(null);
+    } catch {
+      setError('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง (คำและคำแปลห้ามมีวงเล็บเหลี่ยม)');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleAddTerm = () => {
-    if (!newTerm.original || !newTerm.translation) return;
-
-    const updatedTerms = [...terms, newTerm];
-    saveTerms(updatedTerms);
-    setNewTerm({ original: '', translation: '', type: 'character', description: '' });
-    setShowAddModal(false);
+  const remove = async (term: Terminology) => {
+    if (!confirm(`ลบ "${term.original_term} → ${term.translation}" ออกจากคลังคำ?`)) return;
+    setError('');
+    try {
+      await novelTermsApi.remove(term.id);
+      setTerms(list => list && list.filter(other => other.id !== term.id));
+    } catch {
+      setError('ลบไม่สำเร็จ ลองใหม่อีกครั้ง');
+    }
   };
 
-  const handleDeleteTerm = (index: number) => {
-    const updatedTerms = terms.filter((_, i) => i !== index);
-    saveTerms(updatedTerms);
-  };
-
-  const filteredTerms = terms.filter(term =>
-    term.original.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    term.translation.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const termTypes = [
-    { value: 'character', label: (<><User size={12} className="inline" /> ตัวละคร</>), color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
-    { value: 'location', label: '📍 สถานที่', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
-    { value: 'item', label: '⚔️ ไอเท็ม', color: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' },
-    { value: 'technique', label: '⚡ ท่าไม้ตาย', color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
-    { value: 'organization', label: '🏛️ องค์กร', color: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300' },
-    { value: 'other', label: (<><FileText size={12} className="inline" /> อื่นๆ</>), color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
-  ];
-
-  if (isLoading) {
-    return (
-      <div className="max-w-4xl mx-auto space-y-6">
-        <Skeleton variant="title" className="w-40" />
-        <Skeleton variant="text" className="w-full h-10" />
-        <Skeleton count={5} variant="table-row" className="h-16" />
-      </div>
-    );
-  }
+  const wanted = query.trim().toLowerCase();
+  const shown = terms?.filter(term => `${term.original_term} ${term.translation}`.toLowerCase().includes(wanted));
+  const loading = !error && (novels === null || (novelId !== '' && terms === null));
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white"><FileText size={24} className="inline" /> คำศัพท์</h1>
-          <p className="text-gray-500 dark:text-gray-400">จัดการคำศัพท์สำหรับการแปล {terms.length} คำ</p>
-        </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:opacity-90 transition-opacity"
-        >
-          <Plus size={18} />
-          เพิ่มคำศัพท์
-        </button>
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+          <BookA size={24} aria-hidden="true" /> คลังคำ
+        </h1>
+        <p className="mt-1 text-gray-600 dark:text-gray-300">
+          ชื่อและคำที่ใช้เหมือนกันทุกบท AI หาชื่อใหม่เพิ่มให้เองทุกครั้งที่แปล คำที่แก้มีผลกับบทที่แปลหลังจากนี้
+          บทที่แปลไว้แล้วให้กดปรับปรุงการแปลในหน้าอ่าน
+        </p>
       </div>
 
-      {/* Search */}
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-        <div className="relative">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาคำศัพท์..."
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-800 dark:text-white"
-          />
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 p-4 text-red-800 dark:text-red-200">
+          <p>{error}</p>
+          {(novels === null || (novelId !== '' && terms === null)) && (
+            <button onClick={() => { setError(''); setAttempt(n => n + 1); }} className="mt-2 min-h-11 px-4 border border-red-700 dark:border-red-300 rounded-lg">
+              ลองอีกครั้ง
+            </button>
+          )}
         </div>
-      </div>
+      )}
 
-      {/* Terms List */}
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-        {filteredTerms.length === 0 ? (
-          <div className="p-8 text-center">
-            <Inbox size={32} className="mx-auto text-gray-300 dark:text-gray-600 mb-4" />
-            <p className="text-gray-500 dark:text-gray-400">
-              {searchQuery ? 'ไม่พบคำศัพท์' : 'ยังไม่มีคำศัพท์'}
+      {novels && novels.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 text-sm text-gray-700 dark:text-gray-300">
+          <label>
+            นิยาย
+            <select className={FIELD} value={novelId} disabled={saving} onChange={event => chooseNovel(event.target.value)}>
+              {!novels.some(novel => novel.id === novelId) && <option value={novelId}>{novelId}</option>}
+              {novels.map(novel => <option key={novel.id} value={novel.id}>{novel.title}</option>)}
+            </select>
+          </label>
+          <label>
+            ค้นหา
+            <input type="search" className={FIELD} value={query} onChange={event => setQuery(event.target.value)} placeholder="คำต้นฉบับหรือคำแปล" />
+          </label>
+        </div>
+      )}
+
+      {loading && <Skeleton count={5} variant="table-row" className="h-16" />}
+
+      {novels?.length === 0 && (
+        <p className="rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center text-gray-600 dark:text-gray-300">
+          ยังไม่มีนิยายในระบบ เมื่อเพิ่มนิยายและแปลบทแรกแล้ว ชื่อในเรื่องจะมาอยู่ที่นี่{' '}
+          <Link href="/app/reader" className="inline-block py-3 text-blue-700 dark:text-blue-300 underline">ไปหน้าอ่าน</Link>
+        </p>
+      )}
+
+      {novels && novels.length > 0 && shown && (
+        <section className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+          <div className="flex items-center justify-between gap-4 p-4 border-b border-gray-200 dark:border-gray-700">
+            <h2 className="font-semibold text-gray-900 dark:text-white">{wanted ? `พบ ${shown.length} จาก ${terms?.length} คำ` : `${shown.length} คำ`}</h2>
+            {isAdmin && (
+              <button
+                onClick={() => { setError(''); setEditing('new'); }}
+                className="inline-flex items-center gap-2 min-h-11 px-4 bg-blue-700 text-white rounded-lg hover:bg-blue-800"
+              >
+                <Plus size={18} aria-hidden="true" /> เพิ่มคำ
+              </button>
+            )}
+          </div>
+
+          {editing === 'new' && <TermForm start={EMPTY} saving={saving} onSave={save} onCancel={() => setEditing(null)} />}
+
+          {shown.length === 0 && editing !== 'new' && (
+            <p className="p-8 text-center text-gray-600 dark:text-gray-300">
+              {wanted ? 'ไม่พบคำที่ค้นหา' : 'ยังไม่มีคำของเรื่องนี้ ระบบจะเพิ่มชื่อให้เองเมื่อแปลบทแรกด้วย AI'}
             </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-700">
-            {filteredTerms.map((term, index) => {
-              const typeInfo = termTypes.find(t => t.value === term.type) || termTypes[5];
-              return (
-                <div
-                  key={index}
-                  className="p-4 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-1">
-                        <span className="font-medium text-gray-900 dark:text-white">
-                          {term.original}
-                        </span>
-                        <span className="text-gray-400">→</span>
-                        <span className="text-blue-600 dark:text-blue-400 font-medium">
-                          {term.translation}
-                        </span>
-                      </div>
-                      {term.description && (
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {term.description}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs px-2 py-1 rounded-full ${typeInfo.color}`}>
-                        {typeInfo.label}
-                      </span>
-                      <button
-                        onClick={() => handleDeleteTerm(index)}
-                        className="p-1 text-gray-400 hover:text-red-500 transition-colors"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </div>
+          )}
+
+          <ul className="divide-y divide-gray-200 dark:divide-gray-700">
+            {shown.map(term => editing === term.id ? (
+              <li key={term.id}>
+                <TermForm
+                  start={{ original: term.original_term, translation: term.translation, type: term.term_type || 'other', description: term.description }}
+                  saving={saving}
+                  onSave={save}
+                  onCancel={() => setEditing(null)}
+                />
+              </li>
+            ) : (
+              <li key={term.id} className="flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-base break-words text-gray-900 dark:text-white">
+                    <span lang="zh">{term.original_term}</span> → <strong>{term.translation}</strong>
+                  </p>
+                  <p className="text-sm break-words text-gray-600 dark:text-gray-300">
+                    {[termTypeLabel(term.term_type), term.description, term.is_auto_generated && 'AI ตั้งให้ ยังไม่มีคนตรวจ'].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* New: Terminology Quality Feedback Section */}
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <button
-          onClick={() => setShowFeedbackSection(!showFeedbackSection)}
-          className="w-full p-4 text-left flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-        >
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white"><BarChart3 size={20} className="inline" /> คุณภาพคำศัพท์และคำแปล</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">ให้คะแนนและแสดงความคิดเห็นเกี่ยวกับคุณภาพการแปล</p>
-          </div>
-          <svg
-            className={`w-5 h-5 text-gray-400 transition-transform ${showFeedbackSection ? 'rotate-180' : ''}`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-
-        {showFeedbackSection && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-700 space-y-4">
-            {/* Novel and Chapter Selection */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  รหัสงานนิยาย (Novel ID)
-                </label>
-                <input
-                  type="text"
-                  value={feedbackNovelId}
-                  onChange={(e) => setFeedbackNovelId(e.target.value)}
-                  placeholder="เช่น novel-123"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  บทที่
-                </label>
-                <input
-                  type="number"
-                  value={feedbackChapter}
-                  onChange={(e) => setFeedbackChapter(Number(e.target.value))}
-                  min="1"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Quality Score Display */}
-            {qualityScore && (
-              <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-                <div className="flex items-center gap-3">
-                  <StarRating
-                    rating={Math.round(qualityScore.avg_rating)}
-                    onRate={() => { }}
-                    size="sm"
-                    disabled
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                      คะแนนเฉลี่ย: {qualityScore.avg_rating.toFixed(1)}/5
-                    </p>
-                    <p className="text-xs text-blue-600 dark:text-blue-400">
-                      จาก {qualityScore.feedback_count} คะแนน
-                    </p>
+                {isAdmin && (
+                  <div className="flex shrink-0">
+                    <button
+                      onClick={() => { setError(''); setEditing(term.id); }}
+                      aria-label={`แก้ไข ${term.original_term}`}
+                      className="grid place-items-center size-11 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                    >
+                      <Pencil size={18} aria-hidden="true" />
+                    </button>
+                    <button
+                      onClick={() => remove(term)}
+                      aria-label={`ลบ ${term.original_term}`}
+                      className="grid place-items-center size-11 rounded-lg text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950"
+                    >
+                      <Trash2 size={18} aria-hidden="true" />
+                    </button>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* Feedback Form */}
-            {feedbackNovelId && (
-              <TranslationFeedbackForm
-                novelId={feedbackNovelId}
-                chapterNumber={feedbackChapter}
-                onSubmit={handleFeedbackSubmit}
-              />
-            )}
-
-            {!feedbackNovelId && (
-              <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">
-                กรุณาระบุ Novel ID เพื่อเริ่มให้คะแนน
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Add Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md mx-4">
-            <h3 className="text-lg font-semibold mb-4 text-gray-900 dark:text-white">
-              เพิ่มคำศัพท์ใหม่
-            </h3>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  คำต้นฉบับ (จีน)
-                </label>
-                <input
-                  type="text"
-                  value={newTerm.original}
-                  onChange={(e) => setNewTerm({ ...newTerm, original: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                  placeholder="例: 萧炎"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  คำแปล (ไทย)
-                </label>
-                <input
-                  type="text"
-                  value={newTerm.translation}
-                  onChange={(e) => setNewTerm({ ...newTerm, translation: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                  placeholder="例: เซียวเหยียน"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  ประเภท
-                </label>
-                <select
-                  value={newTerm.type}
-                  onChange={(e) => setNewTerm({ ...newTerm, type: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                >
-                  {termTypes.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                  คำอธิบาย (ไม่บังคับ)
-                </label>
-                <input
-                  type="text"
-                  value={newTerm.description}
-                  onChange={(e) => setNewTerm({ ...newTerm, description: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                  placeholder="คำอธิบายเพิ่มเติม"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="flex-1 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-              >
-                ยกเลิก
-              </button>
-              <button
-                onClick={handleAddTerm}
-                className="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-              >
-                บันทึก
-              </button>
-            </div>
-          </div>
-        </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

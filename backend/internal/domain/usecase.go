@@ -24,5 +24,9 @@ type ChapterUseCase interface {
 type TerminologyUseCase interface {
 	GetTerminology(ctx context.Context, novelID string) ([]*Terminology, error)
 	AddTerminology(ctx context.Context, term *Terminology) error
+	// SaveNovelTerms adds terms to the novel's glossary and returns the whole glossary. Terms a person entered
+	// replace what is there; suggested ones (found by the AI) never change a term the novel already has.
+	SaveNovelTerms(ctx context.Context, novelID string, terms []*Terminology, suggested bool) ([]*Terminology, error)
+	DeleteTerminology(ctx context.Context, id string) error
 	UpdateTerminology(ctx context.Context, term *Terminology) error
 }

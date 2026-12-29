@@ -104,8 +104,22 @@ const aiCases: Case[] = [
     name: 'translateContent',
     method: 'post',
     url: '/api/ai/translate',
-    body: { text: '你好', source_lang: 'zh', target_lang: 'th' },
+    body: { text: '你好', source_lang: 'zh', target_lang: 'th', terminology: [] },
     call: ({ aiApi }) => aiApi.translateContent('你好'),
+  },
+  {
+    name: 'findNames',
+    method: 'post',
+    url: '/api/ai/names/find',
+    body: {
+      text: '你好',
+      terminology: [{ original: '林远', translation: 'หลินหย่วน' }],
+      provider: 'gemini',
+      openai_api_key: undefined,
+      gemini_api_key: 'test-value',
+    },
+    call: ({ aiApi }) =>
+      aiApi.findNames('你好', [{ original: '林远', translation: 'หลินหย่วน' }], { provider: 'gemini', geminiApiKey: 'test-value' }),
   },
   {
     name: 'extractTerminology',
