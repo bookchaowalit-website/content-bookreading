@@ -115,6 +115,18 @@ def test_a_number_in_the_glossary_leaves_placeholders_alone():
     assert main.postprocess_terminology(text, placeholders) == "หยุนเช่อ来了。"
 
 
+def test_a_latin_name_is_not_replaced_inside_another():
+    text, placeholders = main.preprocess_terminology("Ann met Anna.", [main.Term(original="Ann", translation="แอน")])
+    assert main.postprocess_terminology(text, placeholders) == "แอน met Anna."
+
+
+def test_the_thai_glossary_is_not_put_into_another_language(client, monkeypatch):
+    monkeypatch.setattr(main, "translate_passage", lambda text, *_: text)
+    glossary = [{"original": "林远", "translation": "หลินหย่วน"}]
+    body = {"text": "林远来了。", "source_lang": "zh", "target_lang": "en", "terminology": glossary}
+    assert "หลินหย่วน" not in client.post("/translate", json=body).json()["translated_text"]
+
+
 def test_google_translate_uses_the_glossary_too(client, monkeypatch):
     sent = []
     monkeypatch.setattr(main, "translate_passage", lambda text, *langs: sent.append(text) or text.replace("来了。", "มาแล้ว"))

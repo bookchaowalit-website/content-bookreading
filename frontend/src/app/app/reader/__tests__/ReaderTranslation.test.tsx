@@ -85,7 +85,7 @@ function openChapter(content: string, report?: object) {
         title: 'บทที่ 1',
         original_title: '第一章',
         source_url: 'https://example.test/1',
-        original_content: '林远走进青云门。',
+        original_content: '林\u200b远走进青云门。',
         content,
         is_translated: Boolean(content),
         translation_report: report,

@@ -111,11 +111,15 @@ def protect_text(text: str, glossary: Dict[str, Dict]) -> Tuple[str, Dict[str, s
 
     def _put(span: str, thai: str) -> None:
         nonlocal result, idx
-        if not span or span not in result:
+        # A name in Latin letters must stand alone: "Ann" is not a part of "Anna"
+        before = r"(?<![A-Za-z0-9])" if re.match(r"[A-Za-z0-9]", span) else ""
+        after = r"(?![A-Za-z0-9])" if re.search(r"[A-Za-z0-9]\Z", span) else ""
+        pattern = before + re.escape(span) + after
+        if not span or not re.search(pattern, result):
             return
         token = f"#{idx}#"
         placeholders[token] = thai
-        result = result.replace(span, token)
+        result = re.sub(pattern, token, result)
         idx += 1
 
     for original, info in terms_longest_first(glossary):

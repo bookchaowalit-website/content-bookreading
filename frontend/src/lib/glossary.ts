@@ -48,7 +48,10 @@ export async function chapterGlossary(options: {
   const stored = AI_PROXY_PATH ? (await novelTermsApi.list(novelId)).map(toGlossaryTerm) : [];
   const terms = merge(options.found, stored);
   // A long novel has thousands of terms; all of them would be too much for one request.
-  const inText = (names: GlossaryTerm[]) => names.filter(term => text.includes(term.original));
+  // Only letters count: the page may have invisible characters or line breaks inside a name.
+  const letters = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, '');
+  const chapter = letters(text);
+  const inText = (names: GlossaryTerm[]) => names.filter(term => chapter.includes(letters(term.original)));
   const missing = (names: GlossaryTerm[]) => names.filter(name => !stored.some(term => term.original === name.original));
   if (!ai) return { terms: inText(terms), found: missing(options.found), tokens: 0, warnings: [] };
 
