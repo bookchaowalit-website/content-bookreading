@@ -1,5 +1,6 @@
 """A translation that lost text, or came from Google Translate, says so."""
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -43,6 +44,8 @@ def test_untranslated_text_a_lost_name_and_lost_dialogue_are_found():
     lost = quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {})
     assert lost.lost_dialogue == 1 and lost.incomplete
     assert quality_checks.check_passage(talk, '"ไป" เขาว่า "ไปไหน" นางถาม "กลับบ้าน" เขาตอบ', {}).lost_dialogue == 0
+    skills = "他会「御剑术」「火球术」「冰封术」。"
+    assert quality_checks.check_passage(skills, "เขาใช้วิชาบังคับกระบี่ ลูกไฟ และผนึกน้ำแข็งได้", {}).lost_dialogue == 0
     assert quality_checks.check_passage(talk, "‘ไป’ ‘ไปไหน’ ‘กลับบ้าน’", {}).lost_dialogue == 0
     assert quality_checks.check_passage(talk, "— ไป\n— ไปไหน\n— กลับบ้าน", {}).lost_dialogue == 0
 
@@ -64,7 +67,7 @@ def test_every_chunk_fits_and_no_text_is_lost(separator):
 @pytest.mark.parametrize("before", range(2996, 3001))
 def test_a_name_is_never_cut_in_two(before, name):
     text = "云" * before + name + "云" * 3500
-    chunks = AgenticTranslator()._split_into_chunks(text, names=["地", name])
+    chunks = AgenticTranslator()._split_into_chunks(text, max_chars=3000, names=["地", name])
     assert "".join(chunks) == text
     assert len(chunks) == 3
     assert sum(name in chunk for chunk in chunks) == 1
@@ -114,7 +117,7 @@ def scripted(monkeypatch, translator, reply):
         return reply(prompt), 5
 
     async def google(text, source_lang="zh-CN", target_lang="th"):
-        return "กูเกิล" * 1400
+        return "กูเกิล" * (len(text) // 2)
 
     monkeypatch.setattr(translator, "translate_with_openai", model)
     monkeypatch.setattr(translator, "translate_with_google_translate", google)
@@ -146,10 +149,10 @@ async def test_google_translate_is_reported(monkeypatch):
     def reply(prompt):
         if "山来了" in prompt:
             raise ApiError("slow down", 429)
-        return "เมฆมาแล้วนะ" * 700
+        return "เมฆมาแล้วนะ" * 300
 
     scripted(monkeypatch, translator, reply)
-    result = await translator.translate_text("云来了。" * 700 + "\n\n" + "山来了。" * 700)
+    result = await translator.translate_text("云来了。" * 300 + "\n\n" + "山来了。" * 300)
     assert (result.total_chunks, result.fallback_chunks, result.fallback_reason) == (2, 1, "RATE_LIMITED")
     assert result.model_used == f"{translator.openai_model} + google-translate"
     assert result.quality_score == 70
@@ -251,3 +254,42 @@ def test_the_endpoint_passes_the_checks_on(client, monkeypatch):
     assert data["model_used"] == "google-translate"
     assert (data["fallback_chunks"], data["fallback_reason"]) == (1, "API_KEY_INVALID")
     assert (data["quality_score"], data["grade"]) == (70, "C")
+
+
+async def test_chunks_are_translated_side_by_side_and_stay_in_order(monkeypatch):
+    translator = AgenticTranslator()
+    waiting = 0
+    most = 0
+
+    async def model(prompt, max_tokens=0):
+        nonlocal waiting, most
+        waiting += 1
+        most = max(most, waiting)
+        # The first chunk answers last
+        await asyncio.sleep(0.05 if "甲" in prompt else 0.01)
+        waiting -= 1
+        return ("หนึ่ง" if "甲" in prompt else "สอง" if "乙" in prompt else "สาม"), 5
+
+    monkeypatch.setattr(translator, "translate_with_openai", model)
+    text = "\n\n".join(mark + "云" * (agentic_translator.MAX_CHUNK_CHARS - 10) for mark in "甲乙丙")
+    result = await translator.translate_text(text)
+    assert most == 3
+    assert result.polished_translation == "หนึ่ง\n\nสอง\n\nสาม"
+    assert result.tokens_used == 30
+
+
+@pytest.mark.parametrize(("slow_step", "fallbacks", "unpolished"), [("literal", 1, False), ("polish", 0, True)])
+async def test_a_slow_model_does_not_hold_the_chapter_past_the_sites_limit(monkeypatch, slow_step, fallbacks, unpolished):
+    monkeypatch.setattr(agentic_translator, "TRANSLATE_BY_SECONDS", 0.05)
+    monkeypatch.setattr(agentic_translator, "POLISH_BY_SECONDS", 0.1)
+    translator = AgenticTranslator()
+    scripted(monkeypatch, translator, lambda prompt: THAI)
+
+    async def model(prompt, max_tokens=0):
+        if is_polish(prompt) == (slow_step == "polish"):
+            await asyncio.sleep(5)
+        return THAI, 5
+
+    monkeypatch.setattr(translator, "translate_with_openai", model)
+    result = await asyncio.wait_for(translator.translate_text(SOURCE), 2)
+    assert (result.fallback_chunks, result.unpolished) == (fallbacks, unpolished)

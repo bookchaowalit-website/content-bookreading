@@ -17,16 +17,13 @@ import logging
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
+from importlib.util import find_spec
 from io import BytesIO
 
 logger = logging.getLogger(__name__)
 
-# OCR
-try:
-    import easyocr
-    EASYOCR_AVAILABLE = True
-except ImportError:
-    EASYOCR_AVAILABLE = False
+# OCR. Imported on first use: it brings in torch, which novels never need.
+EASYOCR_AVAILABLE = find_spec("easyocr") is not None
 
 # Image processing
 from PIL import Image, ImageDraw, ImageFont
@@ -117,6 +114,8 @@ class MangaOCRExtractor:
             raise ImportError("EasyOCR not installed. Run: pip install easyocr")
         
         if self._reader is None:
+            import easyocr
+
             self._reader = easyocr.Reader(
                 self.languages,
                 gpu=self.use_gpu,

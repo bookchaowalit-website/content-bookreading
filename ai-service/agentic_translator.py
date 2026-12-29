@@ -5,6 +5,7 @@ Features: Two-step translation, full context, terminology consistency, literary 
 ENFORCED TERMINOLOGY: Uses placeholder replacement to prevent inconsistent name translations
 """
 
+import asyncio
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
 from dataclasses import dataclass, field
@@ -32,9 +33,16 @@ from llm_models import (
 )
 
 
-# One chunk of 3,000 Chinese characters is about 9,000 Thai characters.
 MAX_ANSWER_TOKENS = 8000
-MAX_CHUNK_CHARS = 3000
+# The site gives a request 120 seconds (Vercel's limit for a proxied one). Translating and polishing 1,000 Chinese
+# characters takes about half a minute, so a chapter is cut into chunks that are translated side by side.
+MAX_CHUNK_CHARS = 1500
+CHUNKS_AT_ONCE = 8
+MODEL_TIMEOUT_SECONDS = 50
+# Counted from the start of the chapter. After the first, Google Translate steps in; after the second, a chunk stays
+# unpolished. Both are reported.
+TRANSLATE_BY_SECONDS = 70
+POLISH_BY_SECONDS = 105
 # An answer cut off at the token limit is asked for again in halves, down to this size.
 MIN_CHUNK_CHARS = 300
 
@@ -45,6 +53,18 @@ _CUT_POINTS = (
     r"(?<=[。！？!?…”」』])(?![。！？!?…”」』])",
     r"(?<=[，、；：,;])",
 )
+
+
+@dataclass
+class _Chunk:
+    """One translated chunk of a chapter."""
+    literal: str
+    polished: str
+    check: quality_checks.CheckResult
+    names: Dict[str, str]
+    tokens: int = 0
+    fallback_reason: str = ""  # Set when Google Translate stood in for the model
+    unpolished: bool = False
 
 
 class LLMProvider(Enum):
@@ -143,14 +163,17 @@ class AgenticTranslator:
         if self._openai_client is None:
             if not self.openai_api_key:
                 raise ValueError("OpenAI API key required. Set OPENAI_API_KEY environment variable.")
-            self._openai_client = AsyncOpenAI(api_key=self.openai_api_key)
+            self._openai_client = AsyncOpenAI(api_key=self.openai_api_key, timeout=MODEL_TIMEOUT_SECONDS, max_retries=1)
         return self._openai_client
 
     def _get_gemini_client(self):
         if self._gemini_client is None:
             if not self.gemini_api_key:
                 raise ValueError("Gemini API key required. Set GEMINI_API_KEY environment variable.")
-            self._gemini_client = genai.Client(api_key=self.gemini_api_key)
+            self._gemini_client = genai.Client(
+                api_key=self.gemini_api_key,
+                http_options=genai.types.HttpOptions(timeout=MODEL_TIMEOUT_SECONDS * 1000),
+            )
         return self._gemini_client
 
     # ==================== TERMINOLOGY PREPROCESSING (KEY FIX) ====================
@@ -455,10 +478,10 @@ class AgenticTranslator:
             if current:
                 chunks.append(current)
 
-            translated_chunks = [translator.translate(chunk) for chunk in chunks]
+            translated_chunks = [await asyncio.to_thread(translator.translate, chunk) for chunk in chunks]
             return "\n\n".join(translated_chunks)
         else:
-            return translator.translate(text)
+            return await asyncio.to_thread(translator.translate, text)
 
     # ==================== MAIN TRANSLATION API ====================
 
@@ -492,59 +515,28 @@ class AgenticTranslator:
         # Clean text first
         cleaned_text = self._clean_source_text(text)
 
-        all_literal = []
-        all_polished = []
-        checks = []
-        unpolished = False
-        terms_applied: Dict[str, str] = {}
-        total_tokens = 0
-        fallback_chunks = 0
-        fallback_reason = ""
-
         _, all_names = self._preprocess_terminology_for_llm(cleaned_text, terminology, context.main_characters)
         chunks = self._split_into_chunks(cleaned_text, names=all_names)
-        for chunk in chunks:
-            _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
-            terms_applied.update(names)
+        slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
+        started = asyncio.get_running_loop().time()
 
-            try:
-                if self.provider == LLMProvider.GOOGLE_TRANSLATE:
-                    literal = await self._google_translate_chunk(chunk, context, terminology)
-                else:
-                    literal, tokens = await self._literal_translation(chunk, context, terminology)
-                    total_tokens += tokens
-                from_model = self.provider != LLMProvider.GOOGLE_TRANSLATE
-            except Exception as e:
-                if self.provider == LLMProvider.GOOGLE_TRANSLATE:
-                    raise
-                print(f"LLM translation failed: {e}, falling back to Google Translate")
-                fallback_chunks += 1
-                total_tokens += getattr(e, "tokens", 0)
-                fallback_reason = fallback_reason or failure_code(e)
-                # An error here ends the chapter: untranslated text must not pass for a translation.
-                literal = await self._google_translate_chunk(chunk, context, terminology)
-                from_model = False
+        async def translate(chunk: str) -> _Chunk:
+            async with slots:
+                return await self._translate_chunk(chunk, context, terminology, two_step, started)
 
-            polished = literal
-            if two_step and from_model:
-                try:
-                    polished, tokens = await self._polish(literal, chunk, context, terminology)
-                    total_tokens += tokens
-                    if quality_checks.is_too_short(chunk, polished) and not quality_checks.is_too_short(chunk, literal):
-                        raise IncompleteAnswer("Polishing dropped part of the text")
-                except Exception as e:
-                    # The literal translation is complete: keep it instead of starting over.
-                    print(f"Polishing failed: {e}, keeping the literal translation")
-                    total_tokens += getattr(e, "tokens", 0)
-                    polished = literal
-                    unpolished = True
+        tasks = [asyncio.ensure_future(translate(chunk)) for chunk in chunks]
+        try:
+            done = await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:  # After an error the other chunks are of no use
+                task.cancel()
 
-            all_literal.append(literal)
-            all_polished.append(polished)
-            checks.append(quality_checks.check_passage(chunk, polished, names))
+        terms_applied = {original: name for chunk in done for original, name in chunk.names.items()}
+        fallback_chunks = sum(1 for chunk in done if chunk.fallback_reason)
+        unpolished = any(chunk.unpolished for chunk in done)
 
-        polished_translation = "\n\n".join(all_polished)
-        checked = quality_checks.merge(checks)
+        polished_translation = "\n\n".join(chunk.polished for chunk in done)
+        checked = quality_checks.merge([chunk.check for chunk in done])
         points = quality_checks.score(checked, fallback_chunks)
         issues = quality_checks.issues(checked)
         if unpolished:
@@ -560,11 +552,11 @@ class AgenticTranslator:
 
         return TranslationResult(
             translated_text=self._format_translated_text(polished_translation),
-            literal_translation="\n\n".join(all_literal),
+            literal_translation="\n\n".join(chunk.literal for chunk in done),
             polished_translation=polished_translation,
             model_used=model_used,
             provider="google_translate" if model_used == "google-translate" else self.provider.value,
-            tokens_used=total_tokens,
+            tokens_used=sum(chunk.tokens for chunk in done),
             terms_applied=list(terms_applied),
             quality_score=points,
             grade=quality_checks.grade(points),
@@ -573,8 +565,46 @@ class AgenticTranslator:
             unpolished=unpolished,
             total_chunks=len(chunks),
             fallback_chunks=fallback_chunks,
-            fallback_reason=fallback_reason,
+            fallback_reason=next((chunk.fallback_reason for chunk in done if chunk.fallback_reason), ""),
         )
+
+    async def _translate_chunk(
+        self,
+        chunk: str,
+        context: NovelContext,
+        terminology: List[TerminologyTerm],
+        two_step: bool,
+        started: float,
+    ) -> _Chunk:
+        _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+
+        def result(literal: str, polished: str, **details) -> _Chunk:
+            return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)
+
+        if self.provider == LLMProvider.GOOGLE_TRANSLATE:
+            literal = await self._google_translate_chunk(chunk, context, terminology)
+            return result(literal, literal)
+        try:
+            async with asyncio.timeout_at(started + TRANSLATE_BY_SECONDS):
+                literal, tokens = await self._literal_translation(chunk, context, terminology)
+        except Exception as e:
+            print(f"LLM translation failed: {e!r}, falling back to Google Translate")
+            # An error here ends the chapter: untranslated text must not pass for a translation.
+            literal = await self._google_translate_chunk(chunk, context, terminology)
+            return result(literal, literal, tokens=getattr(e, "tokens", 0), fallback_reason=failure_code(e))
+        if not two_step:
+            return result(literal, literal, tokens=tokens)
+        try:
+            async with asyncio.timeout_at(started + POLISH_BY_SECONDS):
+                polished, polish_tokens = await self._polish(literal, chunk, context, terminology)
+            tokens += polish_tokens
+            if quality_checks.is_too_short(chunk, polished) and not quality_checks.is_too_short(chunk, literal):
+                raise IncompleteAnswer("Polishing dropped part of the text")
+        except Exception as e:
+            # The literal translation is complete: keep it instead of starting over.
+            print(f"Polishing failed: {e!r}, keeping the literal translation")
+            return result(literal, literal, tokens=tokens + getattr(e, "tokens", 0), unpolished=True)
+        return result(literal, polished, tokens=tokens)
 
     async def _ask_model(self, prompt: str) -> Tuple[str, int]:
         if self.provider == LLMProvider.OPENAI:

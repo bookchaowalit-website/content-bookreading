@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const mocks = vi.hoisted(() => ({
   getMe: vi.fn(),
   listChapters: vi.fn(),
+  getChapter: vi.fn(),
   saveTranslation: vi.fn(),
   translateAgentic: vi.fn(),
 }));
@@ -25,8 +26,7 @@ vi.mock('@/lib/api', async () => {
     default: { get: vi.fn().mockRejectedValue(new Error('offline')), post: vi.fn().mockRejectedValue(new Error('offline')) },
     authApi: { ...actual.authApi, getMe: mocks.getMe },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
-    chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, saveTranslation: mocks.saveTranslation },
-    translationApi: { ...actual.translationApi, getCachedTranslation: vi.fn().mockResolvedValue(null) },
+    chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, getChapter: mocks.getChapter, saveTranslation: mocks.saveTranslation },
     aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic },
   };
 });
@@ -104,6 +104,7 @@ beforeEach(() => {
   localStorage.setItem('appSettings', JSON.stringify({ openaiApiKey: 'test-value' }));
   mocks.getMe.mockResolvedValue({ id: 'u1', role: 'admin' });
   mocks.saveTranslation.mockResolvedValue({});
+  mocks.getChapter.mockResolvedValue({ is_translated: false, content: '' });
   mocks.translateAgentic.mockResolvedValue(answer);
 });
 
@@ -214,6 +215,16 @@ describe('reader translation', () => {
     expect(mocks.saveTranslation.mock.calls[1]).toEqual(mocks.saveTranslation.mock.calls[0]);
     expect(mocks.listChapters).toHaveBeenCalledTimes(1);
     expect(screen.getByText('คำแปลใหม่')).toBeTruthy();
+  });
+
+  it('uses a translation saved since the page was opened, with its warnings, instead of making another', async () => {
+    mocks.getChapter.mockResolvedValue({ is_translated: true, content: 'คำแปลของแอดมิน', translation_report: { model_used: 'google-translate', tokens_used: 0, total_chunks: 1, fallback_chunks: 1 } });
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect(await screen.findByText('คำแปลของแอดมิน')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('ใช้ Google Translate แทนทั้งบท');
+    expect(mocks.translateAgentic).not.toHaveBeenCalled();
   });
 
   it('shows the warnings of a saved translation when the chapter is opened again', async () => {

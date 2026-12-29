@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, translationApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
+import api, { authHeader, aiApi, novelApi, chapterApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
 import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
@@ -485,7 +485,7 @@ export default function ReaderPage() {
   };
 
   // Written to the chapter it was made for, also when the reader has moved on meanwhile.
-  const showTranslation = (chapter: Chapter, translated: string, report: AgenticReport) =>
+  const showTranslation = (chapter: Chapter, translated: string, report?: AgenticReport) =>
     setNovelData(prev => prev && {
       ...prev,
       chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
@@ -507,25 +507,12 @@ export default function ReaderPage() {
       const settingsStr = localStorage.getItem('appSettings');
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
 
-      // Check for cached translation first (if chapter has an ID)
+      // Someone may have saved a translation since the page was opened.
       if (currentChapter.id) {
-        const cached = await translationApi.getCachedTranslation(currentChapter.id);
-        if (cached && cached.translated_text) {
-          // Use cached translation
-          setNovelData(prev => {
-            if (!prev) return null;
-            const updatedChapters = [...prev.chapters];
-            updatedChapters[prev.currentChapterIndex] = {
-              ...updatedChapters[prev.currentChapterIndex],
-              translated: cached.translated_text,
-              // The cache has no report: keep the one there is only for the same text.
-              report: updatedChapters[prev.currentChapterIndex].translated === cached.translated_text ? updatedChapters[prev.currentChapterIndex].report : undefined,
-            };
-            return { ...prev, chapters: updatedChapters };
-          });
-          // Show Thai tab since this chapter already has a saved translation
+        const saved = await chapterApi.getChapter(currentChapter.id).catch(() => null);
+        if (saved?.is_translated && saved.content) {
+          showTranslation(currentChapter, saved.content, saved.translation_report);
           setViewMode('translated');
-          setIsTranslating(false);
           return; // Exit early, no need to translate
         }
       }

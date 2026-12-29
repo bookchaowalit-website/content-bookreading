@@ -312,16 +312,6 @@ export const translationApi = {
     const response = await apiClient.get(`/api/translations/history?${params.toString()}`);
     return response.data.data;
   },
-
-  // Get cached translation for a chapter
-  async getCachedTranslation(chapterId: string): Promise<TranslationHistoryItem | null> {
-    try {
-      const response = await apiClient.get(`/api/translations/cached?chapter_id=${chapterId}`);
-      return response.data.data;
-    } catch (error) {
-      return null;
-    }
-  },
 };
 
 // AI Service API

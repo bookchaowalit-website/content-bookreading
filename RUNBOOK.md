@@ -97,6 +97,11 @@ By hand:
 bash scripts/deploy-smoke.sh https://bookreading.bookchaowalit.com
 ```
 
+Production backend, ai-service and Postgres run in the Railway project `content-bookreading`; the frontend
+reaches the backend through the `/api/*` rewrite, and the backend reaches the ai-service on the private network
+(`AI_SERVICE_URL`). A push does not deploy them. ai-service starts with `python serve.py`, which listens on IPv4
+and IPv6: with `uvicorn --host ::` the Railway health check never got an answer.
+
 ## Tests (what CI runs, `.github/workflows/ci.yml`)
 
 Each line runs from the repository root:

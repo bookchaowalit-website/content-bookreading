@@ -12,6 +12,8 @@ _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _THAI = re.compile(r"[\u0e00-\u0e7f]")
 _OPENING_QUOTES = re.compile(r"[“「『]")
 _SINGLE_QUOTES = re.compile(r"‘|(?:^|(?<=\s))'(?=\S)", re.MULTILINE)
+_QUOTED = re.compile(r'[“「『][^”」』]*[”」』]|"[^"]*"')
+_SENTENCE_MARK = re.compile(r"[。！？…，,!?.～—]")
 _DIALOGUE_DASH = re.compile(r"^\s*[-–—]", re.MULTILINE)
 
 # Thai prose needs about 2.5 to 3.5 characters for one Chinese character.
@@ -41,6 +43,11 @@ class CheckResult:
         return bool(self.too_short or self.untranslated or self.lost_dialogue)
 
 
+def _count_source_dialogue(text: str) -> int:
+    """Quotes that hold a sentence. Chinese also puts names and titles in quotes, and those may lose them in Thai."""
+    return sum(1 for quote in _QUOTED.finditer(text) if _SENTENCE_MARK.search(quote.group()))
+
+
 def _count_dialogue(text: str) -> int:
     # Single quotes inside double ones are quotes within a line, so they do not add to the count.
     double = len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2
@@ -57,7 +64,7 @@ def check_passage(source: str, translated: str, terms: Dict[str, str]) -> CheckR
     han = len(_HAN.findall(source))
     thai = len(_THAI.findall(translated))
     leftover = len(_HAN.findall(translated))
-    source_quotes = _count_dialogue(source)
+    source_quotes = _count_source_dialogue(source)
     return CheckResult(
         too_short=int(is_too_short(source, translated)),
         too_long=int(han >= MIN_HAN_FOR_LENGTH and thai > han * MAX_THAI_PER_HAN),
