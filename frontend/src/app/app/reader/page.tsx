@@ -607,9 +607,9 @@ export default function ReaderPage() {
         geminiApiKey: settings.geminiApiKey,
       });
 
-      // Neither a Google translation nor one with text missing may replace the one the reader wanted to improve.
+      // A Google translation, one with text missing or an unpolished draft may not replace the one the reader wanted to improve.
       const stats = toTranslationStats(agenticResult);
-      if (fallbackWarning(agenticResult) || agenticResult.incomplete) {
+      if (fallbackWarning(agenticResult) || agenticResult.incomplete || agenticResult.unpolished) {
         setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...stats.warnings].join('\n'));
         return;
       }

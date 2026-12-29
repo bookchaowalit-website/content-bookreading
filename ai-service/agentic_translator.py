@@ -101,6 +101,7 @@ class TranslationResult:
     grade: str = ""
     issues: List[str] = field(default_factory=list)
     incomplete: bool = False
+    unpolished: bool = False  # The second pass failed for some part, which kept its literal translation
     total_chunks: int = 0
     fallback_chunks: int = 0  # Chunks Google Translate did because the model failed
     fallback_reason: str = ""  # A code from llm_models.failure_code
@@ -569,6 +570,7 @@ class AgenticTranslator:
             grade=quality_checks.grade(points),
             issues=issues,
             incomplete=checked.incomplete,
+            unpolished=unpolished,
             total_chunks=len(chunks),
             fallback_chunks=fallback_chunks,
             fallback_reason=fallback_reason,
@@ -592,12 +594,18 @@ class AgenticTranslator:
         try:
             answer, tokens = await self._ask_model(prompt)
         except IncompleteAnswer as e:
-            if len(chunk) < MIN_CHUNK_CHARS * 2:
+            parts = self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1, names=names)
+            # A chunk made of names alone may not get smaller
+            if len(chunk) < MIN_CHUNK_CHARS * 2 or len(parts) < 2:
                 raise
             answers = []
             tokens = e.tokens
-            for part in self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1, names=names):
-                part_answer, part_tokens = await self._literal_translation(part, context, terminology)
+            for part in parts:
+                try:
+                    part_answer, part_tokens = await self._literal_translation(part, context, terminology)
+                except Exception as part_error:
+                    part_error.tokens = getattr(part_error, "tokens", 0) + tokens
+                    raise
                 answers.append(part_answer)
                 tokens += part_tokens
             return "\n\n".join(answers), tokens

@@ -11,6 +11,7 @@ export interface AgenticReport {
   grade?: string | null;
   issues?: string[];
   incomplete?: boolean; // part of the source is probably missing
+  unpolished?: boolean; // the second pass failed for some part
   total_chunks?: number;
   fallback_chunks?: number;
   fallback_reason?: string | null;

@@ -153,8 +153,8 @@ describe('reader translation', () => {
     expect(screen.getByText(/ใช้: google-translate/)).toBeTruthy();
   });
 
-  it('keeps the old text when the new one has text missing', async () => {
-    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'B', quality_score: 80, incomplete: true, issues: ['บทพูดน้อยกว่าต้นฉบับ 1 ช่วง'] });
+  it.each(['incomplete', 'unpolished'])('keeps the old text when the new one is %s', async fault => {
+    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'B', quality_score: 80, [fault]: true, issues: ['บทพูดน้อยกว่าต้นฉบับ 1 ช่วง'] });
     openChapter('คำแปลเดิม');
     await refine();
 

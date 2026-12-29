@@ -11,6 +11,7 @@ from typing import Dict, List
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _THAI = re.compile(r"[\u0e00-\u0e7f]")
 _OPENING_QUOTES = re.compile(r"[“「『]")
+_DIALOGUE_DASH = re.compile(r"^\s*[-–—]", re.MULTILINE)
 
 # Thai prose needs about 2.5 to 3.5 characters for one Chinese character.
 MIN_THAI_PER_HAN = 1.8
@@ -36,8 +37,8 @@ class CheckResult:
         return bool(self.too_short or self.lost_dialogue)
 
 
-def _count_quotes(text: str) -> int:
-    return len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2
+def _count_dialogue(text: str) -> int:
+    return len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2 + len(_DIALOGUE_DASH.findall(text))
 
 
 def is_too_short(source: str, translated: str) -> bool:
@@ -49,12 +50,12 @@ def check_passage(source: str, translated: str, terms: Dict[str, str]) -> CheckR
     """Check one passage. `terms` maps each protected source name found in it to its Thai name."""
     han = len(_HAN.findall(source))
     thai = len(_THAI.findall(translated))
-    source_quotes = _count_quotes(source)
+    source_quotes = _count_dialogue(source)
     return CheckResult(
         too_short=int(is_too_short(source, translated)),
         too_long=int(han >= MIN_HAN_FOR_LENGTH and thai > han * MAX_THAI_PER_HAN),
         leftover_han=len(_HAN.findall(translated)),
-        lost_dialogue=int(source_quotes >= MIN_QUOTES_TO_COMPARE and _count_quotes(translated) < source_quotes * 0.6),
+        lost_dialogue=int(source_quotes >= MIN_QUOTES_TO_COMPARE and _count_dialogue(translated) < source_quotes * 0.6),
         missing_terms=[name for name in terms.values() if name and name not in translated],
     )
 

@@ -10,6 +10,7 @@ import llm_models
 import main
 import quality_checks
 from agentic_translator import AgenticTranslator, TerminologyTerm
+from multi_agent_translator import StyleAgent
 
 SOURCE = "司空度看着云澈，眉头紧锁。你真的要选择这把剑？司空度冷冷地说道，这把霸天巨剑虽然品级极高，但根本不适合我们玄者使用！"
 THAI = (
@@ -39,6 +40,7 @@ def test_untranslated_text_a_lost_name_and_lost_dialogue_are_found():
     lost = quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {})
     assert lost.lost_dialogue == 1 and lost.incomplete
     assert quality_checks.check_passage(talk, '"ไป" เขาว่า "ไปไหน" นางถาม "กลับบ้าน" เขาตอบ', {}).lost_dialogue == 0
+    assert quality_checks.check_passage(talk, "— ไป\n— ไปไหน\n— กลับบ้าน", {}).lost_dialogue == 0
 
 
 def test_a_short_passage_is_not_judged_by_its_length():
@@ -171,7 +173,48 @@ async def test_polishing_sees_the_source_and_may_not_shorten_it(monkeypatch):
     result = await translator.translate_text(SOURCE, terminology=terms)
     assert "眉头紧锁" in prompts[1]
     assert result.translated_text == THAI
-    assert result.issues == ["บางช่วงยังไม่ได้เกลาสำนวน"]
+    assert result.issues == ["บางช่วงยังไม่ได้เกลาสำนวน"] and result.unpolished
+
+
+async def test_a_chunk_that_cannot_get_smaller_is_not_asked_for_again(monkeypatch):
+    translator = AgenticTranslator()
+
+    def reply(prompt):
+        raise llm_models.IncompleteAnswer("no text", tokens=3)
+
+    prompts = scripted(monkeypatch, translator, reply)
+    terms = [TerminologyTerm("司空度", "สีคงตู้", "character")]
+    result = await translator.translate_text("司空度" * 210, terminology=terms)
+    assert len(prompts) == 1
+    assert (result.fallback_chunks, result.fallback_reason, result.tokens_used) == (1, "INCOMPLETE_ANSWER", 3)
+
+
+async def test_tokens_of_a_half_finished_retry_are_counted(monkeypatch):
+    translator = AgenticTranslator()
+
+    def reply(prompt):
+        if prompt.count("云来了") > 200 or "山来了" in prompt:
+            raise llm_models.IncompleteAnswer("cut", tokens=100)
+        return "เมฆมาแล้ว" * prompt.count("云来了")
+
+    scripted(monkeypatch, translator, reply)
+    result = await translator.translate_text("云来了。" * 145 + "山来了。" * 145)
+    assert result.fallback_chunks == 1
+    assert result.tokens_used == 205  # the whole, the first half, the second half
+
+
+async def test_the_pipeline_keeps_a_whole_text_when_the_style_pass_is_cut():
+    agent = StyleAgent()
+    response = answer("length")
+
+    async def create(**kwargs):
+        response.usage = SimpleNamespace(total_tokens=4)
+        return response
+
+    agent._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    agent._build_polish_prompt = lambda *args: "prompt"
+    result = await agent.polish("ทั้งบท", SimpleNamespace(main_characters=[]))
+    assert result.output_text == "ทั้งบท"
 
 
 @pytest.fixture

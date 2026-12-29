@@ -368,7 +368,10 @@ class TerminologyAgent:
                 **openai_chat_params(self.model, max_tokens=4000, temperature=0.2),
             )
             
-            fixed_text = openai_text(response)
+            try:
+                fixed_text = openai_text(response)
+            except IncompleteAnswer:
+                fixed_text = translated_text  # Whole, only not corrected
             tokens = response.usage.total_tokens
         else:
             fixed_text = translated_text
@@ -464,7 +467,10 @@ class StyleAgent:
             **openai_chat_params(self.model, max_tokens=4000, temperature=0.5),  # Higher for creative polish
         )
         
-        result = openai_text(response)
+        try:
+            result = openai_text(response)
+        except IncompleteAnswer:
+            result = translated_text  # Whole, only not polished
         tokens = response.usage.total_tokens
         
         return AgentResult(
