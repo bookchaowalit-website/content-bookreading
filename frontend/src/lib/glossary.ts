@@ -25,7 +25,7 @@ function merge(...lists: GlossaryTerm[][]): GlossaryTerm[] {
 }
 
 export interface ChapterGlossary {
-  terms: GlossaryTerm[];
+  terms: GlossaryTerm[]; // those that occur in the chapter
   found: GlossaryTerm[]; // those the novel's stored glossary does not have
   tokens: number;
   warnings: string[];
@@ -47,10 +47,12 @@ export async function chapterGlossary(options: {
   // Without the stored names a chapter would get other ones, so a failure here stops the translation.
   const stored = AI_PROXY_PATH ? (await novelTermsApi.list(novelId)).map(toGlossaryTerm) : [];
   const terms = merge(options.found, stored);
+  // A long novel has thousands of terms; all of them would be too much for one request.
+  const inText = (names: GlossaryTerm[]) => names.filter(term => text.includes(term.original));
   const missing = (names: GlossaryTerm[]) => names.filter(name => !stored.some(term => term.original === name.original));
-  if (!ai) return { terms, found: missing(options.found), tokens: 0, warnings: [] };
+  if (!ai) return { terms: inText(terms), found: missing(options.found), tokens: 0, warnings: [] };
 
-  const answer = await aiApi.findNames(text, terms, { novelId, ...ai }).catch(() => null);
+  const answer = await aiApi.findNames(text, terms.map(({ original, translation }) => ({ original, translation })), { novelId, ...ai }).catch(() => null);
   const tokens = answer?.tokens_used ?? 0;
   const warnings: string[] = [];
   if (!answer || answer.failed_reason) {
@@ -58,9 +60,9 @@ export async function chapterGlossary(options: {
   }
   const found = missing(merge(answer?.names ?? [], options.found));
   const all = merge(found, stored);
-  if (!found.length || !options.canSave) return { terms: all, found, tokens, warnings };
+  if (!found.length || !options.canSave) return { terms: inText(all), found, tokens, warnings };
   // Someone may have stored one of these names meanwhile; the answer has the spelling that counts. A failure stops the
   // translation: a chapter saved for everyone must not have names the glossary does not know.
   const saved = (await novelTermsApi.save(novelId, found, true)).map(toGlossaryTerm);
-  return { terms: merge(all, saved), found: [], tokens, warnings };
+  return { terms: inText(merge(all, saved)), found: [], tokens, warnings };
 }

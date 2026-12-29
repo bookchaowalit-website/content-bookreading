@@ -71,7 +71,7 @@ const second = {
   title: 'บทที่ 2',
   original_title: '第二章',
   source_url: 'https://example.test/2',
-  original_content: '山门之后。',
+  original_content: '青云门之后。',
   content: 'บทสองเดิม',
   is_translated: true,
 };
@@ -85,7 +85,7 @@ function openChapter(content: string, report?: object) {
         title: 'บทที่ 1',
         original_title: '第一章',
         source_url: 'https://example.test/1',
-        original_content: '少年走进山门。',
+        original_content: '林远走进青云门。',
         content,
         is_translated: Boolean(content),
         translation_report: report,
@@ -209,7 +209,8 @@ describe('reader translation', () => {
   it('translates every chapter with the glossary of the novel, new names included', async () => {
     const stored = { original_term: '林远', translation: 'หลินหย่วน', term_type: 'character', description: 'ชาย' };
     const name = { original: '青云门', translation: 'สำนักชิงอวิ๋น', type: 'organization', description: '' };
-    mocks.listTerms.mockResolvedValue([stored]);
+    // The second term is not in this chapter, so it is not sent.
+    mocks.listTerms.mockResolvedValue([stored, { ...stored, original_term: '苏晚晴', translation: 'ซูหว่านฉิง' }]);
     mocks.findNames.mockResolvedValue({ names: [name], tokens_used: 7 });
     // Another admin stored this name first, spelled another way: that spelling counts.
     mocks.saveTerms.mockResolvedValue([stored, { original_term: '青云门', translation: 'พรรคเมฆคราม', term_type: 'organization', description: '' }]);

@@ -254,7 +254,12 @@ context_manager = ContextManager(max_context_chapters=10)
 # Translation functions
 def preprocess_terminology(text: str, terminology: Sequence["Term"] = ()) -> tuple[str, dict]:
     """Replace glossary and remaining place/title spans before machine translation. The novel's own terms win."""
-    own = {term.original: {"translation": term.translation} for term in terminology if term.original and term.translation}
+    own = {
+        term.original: {"translation": term.translation}
+        for term in terminology
+        # Without a letter it could match the number inside a placeholder
+        if term.translation and any(char.isalpha() for char in term.original)
+    }
     return protect_text(text, {**KNOWN_TERMINOLOGY, **own})
 
 
@@ -1215,7 +1220,16 @@ async def find_new_names(request: FindNamesRequest):
         print(f"Finding names failed: {type(e).__name__}")
         return FindNamesResponse(names=[], tokens_used=getattr(e, "tokens", 0), failed_reason=failure_code(e))
     return FindNamesResponse(
-        names=[Term(original=n.original, translation=n.translation, type=n.term_type, description=n.description) for n in names],
+        names=[
+            Term(
+                original=name.original,
+                # The spelling that Google translations already use, where there is one
+                translation=KNOWN_TERMINOLOGY.get(name.original, {}).get("translation") or name.translation,
+                type=name.term_type,
+                description=name.description,
+            )
+            for name in names
+        ],
         tokens_used=tokens,
     )
 

@@ -103,6 +103,18 @@ def test_built_in_names_are_not_suggested_again(client, monkeypatch):
     assert "- 云澈 → หยุนเช่อ" in prompts[0]
 
 
+def test_names_get_the_spelling_google_translations_use(client, monkeypatch):
+    answering(monkeypatch, json.dumps([row("冰云仙宫", "ตำหนักปิงอวิ๋น")]))
+    names = client.post("/names/find", json={**BODY, "text": "他到了冰云仙宫。"}).json()["names"]
+    assert [name["translation"] for name in names] == [main.KNOWN_TERMINOLOGY["冰云仙宫"]["translation"]]
+
+
+def test_a_number_in_the_glossary_leaves_placeholders_alone():
+    terms = [main.Term(original="云澈", translation="หยุนเช่อ"), main.Term(original="0", translation="ศูนย์")]
+    text, placeholders = main.preprocess_terminology("云澈来了。", terms)
+    assert main.postprocess_terminology(text, placeholders) == "หยุนเช่อ来了。"
+
+
 def test_google_translate_uses_the_glossary_too(client, monkeypatch):
     sent = []
     monkeypatch.setattr(main, "translate_passage", lambda text, *langs: sent.append(text) or text.replace("来了。", "มาแล้ว"))
