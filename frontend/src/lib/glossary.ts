@@ -55,7 +55,9 @@ export async function chapterGlossary(options: {
   const missing = (names: GlossaryTerm[]) => names.filter(name => !stored.some(term => term.original === name.original));
   if (!ai) return { terms: inText(terms), found: missing(options.found), tokens: 0, warnings: [] };
 
-  const answer = await aiApi.findNames(text, terms.map(({ original, translation }) => ({ original, translation })), { novelId, ...ai }).catch(() => null);
+  // The names of this chapter, and enough others to show the model how this novel spells them.
+  const known = merge(inText(terms), terms).slice(0, 500).map(({ original, translation }) => ({ original, translation }));
+  const answer = await aiApi.findNames(text, known, { novelId, ...ai }).catch(() => null);
   const tokens = answer?.tokens_used ?? 0;
   const warnings: string[] = [];
   if (!answer || answer.failed_reason) {

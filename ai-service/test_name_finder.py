@@ -120,6 +120,20 @@ def test_a_latin_name_is_not_replaced_inside_another():
     assert main.postprocess_terminology(text, placeholders) == "แอน met Anna."
 
 
+def test_the_model_gets_whole_latin_names_only():
+    translator = AgenticTranslator(openai_api_key="test-value")
+    terms = [TerminologyTerm("Ann", "แอน", "character")]
+    assert translator._preprocess_terminology_for_llm("Ann met Anna.", terms, []) == ("[[แอน]] met Anna.", {"Ann": "แอน"})
+    assert translator._preprocess_terminology_for_llm("Anna left.", terms, []) == ("Anna left.", {})
+
+
+def test_google_translate_finds_a_name_with_an_invisible_character(client, monkeypatch):
+    monkeypatch.setattr(main, "translate_passage", lambda text, *_: text)
+    glossary = [{"original": "林远", "translation": "หลินหย่วน"}]
+    body = {"text": "林\u200b远来了。", "source_lang": "zh", "target_lang": "th", "terminology": glossary}
+    assert client.post("/translate", json=body).json()["translated_text"].startswith("หลินหย่วน")
+
+
 def test_the_thai_glossary_is_not_put_into_another_language(client, monkeypatch):
     monkeypatch.setattr(main, "translate_passage", lambda text, *_: text)
     glossary = [{"original": "林远", "translation": "หลินหย่วน"}]

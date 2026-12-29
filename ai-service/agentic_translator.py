@@ -21,6 +21,7 @@ from google import genai
 from google_translate import translate_passage
 
 import quality_checks
+from name_protect import replace_name
 from llm_models import (
     GEMINI_THINKING_ROOM,
     IncompleteAnswer,
@@ -210,11 +211,10 @@ class AgenticTranslator:
         # Replace each term with a placeholder containing the Thai translation
         # Format: [[หยุนเช่อ]] - LLMs typically preserve bracketed content
         for original, translation in sorted_terms:
-            if original in result:
-                # Use a placeholder that includes the target translation
-                placeholder = f"[[{translation}]]"
+            replaced = replace_name(result, original, f"[[{translation}]]")
+            if replaced != result:
                 placeholders[original] = translation
-                result = result.replace(original, placeholder)
+                result = replaced
 
         return result, placeholders
 

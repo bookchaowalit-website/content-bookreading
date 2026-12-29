@@ -103,6 +103,15 @@ def _iter_auto_spans(text: str) -> Iterable[str]:
         yield span
 
 
+def replace_name(text: str, name: str, new: str) -> str:
+    """Replace a name everywhere. One in Latin letters must stand alone: "Ann" is not a part of "Anna"."""
+    if not name:
+        return text
+    before = r"(?<![A-Za-z0-9])" if re.match(r"[A-Za-z0-9]", name) else ""
+    after = r"(?![A-Za-z0-9])" if re.search(r"[A-Za-z0-9]\Z", name) else ""
+    return re.sub(before + re.escape(name) + after, lambda _: new, text)
+
+
 def protect_text(text: str, glossary: Dict[str, Dict]) -> Tuple[str, Dict[str, str]]:
     """Replace glossary hits and remaining place/title spans with #N# tokens."""
     placeholders: Dict[str, str] = {}
@@ -111,15 +120,12 @@ def protect_text(text: str, glossary: Dict[str, Dict]) -> Tuple[str, Dict[str, s
 
     def _put(span: str, thai: str) -> None:
         nonlocal result, idx
-        # A name in Latin letters must stand alone: "Ann" is not a part of "Anna"
-        before = r"(?<![A-Za-z0-9])" if re.match(r"[A-Za-z0-9]", span) else ""
-        after = r"(?![A-Za-z0-9])" if re.search(r"[A-Za-z0-9]\Z", span) else ""
-        pattern = before + re.escape(span) + after
-        if not span or not re.search(pattern, result):
-            return
         token = f"#{idx}#"
+        replaced = replace_name(result, span, token)
+        if replaced == result:
+            return
         placeholders[token] = thai
-        result = re.sub(pattern, token, result)
+        result = replaced
         idx += 1
 
     for original, info in terms_longest_first(glossary):

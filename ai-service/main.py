@@ -317,6 +317,7 @@ def clean_source_text(text: str) -> str:
     """Clean source text before translation - remove UI elements"""
     # Remove UI artifacts and navigation elements (Chinese patterns)
     cleanup_patterns = [
+        r'[\ufeff\u200b]',  # invisible, and would hide a name of the glossary
         r'\(快捷键[^)]*\)',
         r'[\|｜]{2,}',
         r'返回顶部',
