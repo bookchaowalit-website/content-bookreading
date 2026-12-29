@@ -333,9 +333,9 @@ export default function RegisterPage() {
               />
               <span className="text-sm text-gray-600 dark:text-gray-400">
                 ฉันยอมรับ{' '}
-                <Link href="/terms" className="text-blue-600 hover:underline">ข้อกำหนดการใช้งาน</Link>
+                <Link href="/terms" className="text-blue-600 dark:text-blue-400 underline">ข้อกำหนดการใช้งาน</Link>
                 {' '}และ{' '}
-                <Link href="/privacy" className="text-blue-600 hover:underline">นโยบายความเป็นส่วนตัว</Link>
+                <Link href="/privacy" className="text-blue-600 dark:text-blue-400 underline">นโยบายความเป็นส่วนตัว</Link>
               </span>
             </label>
 
@@ -350,7 +350,7 @@ export default function RegisterPage() {
 
           <p className="mt-6 text-center text-gray-600 dark:text-gray-400">
             มีบัญชีอยู่แล้ว?{' '}
-            <Link href="/login" className="text-blue-600 hover:underline font-medium">
+            <Link href="/login" className="text-blue-600 dark:text-blue-400 underline font-medium">
               เข้าสู่ระบบ
             </Link>
           </p>
