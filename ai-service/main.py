@@ -9,8 +9,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 import re
 from collections import Counter
-from deep_translator import GoogleTranslator
-from translatepy import Translator as TranslatePyTranslator
+from google_translate import translate_passage
 
 # Import agentic translator
 from agentic_translator import (
@@ -21,7 +20,6 @@ from agentic_translator import (
     TerminologyTerm,
     NovelContext,
     ChapterContext,
-    create_translator,
 )
 
 # Import multi-agent translator
@@ -112,7 +110,8 @@ class Term(BaseModel):
 
 
 class TranslationContext(BaseModel):
-    chapter_id: str
+    chapter_id: str = ""
+    chapter_number: Optional[int] = None
     source_text: str
     translated_text: str
 
@@ -188,7 +187,14 @@ class AgenticTranslateResponse(BaseModel):
     provider: str
     tokens_used: int = 0
     terms_applied: List[str] = []
-    quality_score: float = 0.0
+    quality_score: Optional[float] = None  # 0-100, see quality_checks
+    grade: Optional[str] = None
+    issues: List[str] = []
+    incomplete: bool = False  # Part of the source is probably missing
+    unpolished: bool = False  # The second pass failed for some part
+    total_chunks: int = 0
+    fallback_chunks: int = 0  # Parts Google Translate did because the model failed
+    fallback_reason: Optional[str] = None
 
 
 class InitializeContextRequest(BaseModel):
@@ -223,25 +229,6 @@ class UpdateTerminologyRequest(BaseModel):
 # Initialize global managers
 terminology_manager = TerminologyManager()
 context_manager = ContextManager(max_context_chapters=10)
-
-# Default translator (will be created based on config)
-_default_translator: Optional[AgenticTranslator] = None
-
-
-def get_default_translator() -> AgenticTranslator:
-    """Get or create default translator based on environment config"""
-    global _default_translator
-    
-    if _default_translator is None:
-        provider = os.getenv("LLM_PROVIDER", "openai").lower()
-        model = os.getenv("LLM_MODEL", None)
-        
-        if provider == "gemini":
-            _default_translator = create_translator("gemini", model)
-        else:
-            _default_translator = create_translator("openai", model)
-    
-    return _default_translator
 
 
 # Translation functions
@@ -350,27 +337,6 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
 
-    def translate_chunk(chunk: str) -> str:
-        """Translate a single chunk using multiple methods"""
-        # Method 1: Try translatepy (uses multiple providers)
-        try:
-            translator = TranslatePyTranslator()
-            result = translator.translate(chunk, source_language=src, destination_language=tgt)
-            return result.result
-        except Exception as e:
-            print(f"translatepy failed: {e}")
-
-        # Method 2: Try deep_translator as fallback
-        try:
-            deep_translator = GoogleTranslator(source=src, target=tgt)
-            return deep_translator.translate(chunk)
-        except Exception as e:
-            print(f"deep_translator failed: {e}")
-
-        # Return original if all methods fail
-        print("All translation methods failed for chunk")
-        return chunk
-
     if len(processed_text) > max_chars:
         chunks = []
         current_chunk = ""
@@ -386,11 +352,11 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
 
         translated_chunks = []
         for chunk in chunks:
-            translated_chunks.append(translate_chunk(chunk))
+            translated_chunks.append(translate_passage(chunk, src, tgt))
 
         translated = '\n\n'.join(translated_chunks)
     else:
-        translated = translate_chunk(processed_text)
+        translated = translate_passage(processed_text, src, tgt)
 
     # Post-process: replace placeholders with actual translations
     translated = postprocess_terminology(translated, placeholders)
@@ -448,11 +414,11 @@ async def fetch_piaotia_page(client: httpx.AsyncClient, url: str) -> str:
     # Rate limiting - wait if we made a request recently
     domain = "piaotia.com"
     if domain in last_request_time:
-        elapsed = asyncio.get_event_loop().time() - last_request_time[domain]
+        elapsed = asyncio.get_running_loop().time() - last_request_time[domain]
         if elapsed < RATE_LIMIT_DELAY:
             await asyncio.sleep(RATE_LIMIT_DELAY - elapsed)
     
-    last_request_time[domain] = asyncio.get_event_loop().time()
+    last_request_time[domain] = asyncio.get_running_loop().time()
     
     response = await safe_get(client, url, headers=PIAOTIA_HEADERS)
     # Try to decode with GBK encoding (common for Chinese sites)
@@ -1189,7 +1155,8 @@ async def translate_content(request: TranslateRequest):
     """Translate content with terminology consistency using Google Translate (fallback)"""
     try:
         # First, translate the main text
-        translated = translate_with_google(
+        translated = await asyncio.to_thread(
+            translate_with_google,
             request.text,
             request.source_lang,
             request.target_lang
@@ -1280,13 +1247,17 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 terminology=terms,
                 previous_chapters=[
                     ChapterContext(
-                        chapter_number=ctx.chapter_number,
+                        chapter_number=ctx.chapter_number or number,
                         chapter_title="",
                         source_text=ctx.source_text,
                         translated_text=ctx.translated_text,
                         key_events=[],
                     )
-                    for ctx in request.translation_context
+                    # Without a number they are taken for the chapters just before this one
+                    for number, ctx in enumerate(
+                        request.translation_context,
+                        start=max(1, (request.chapter_number or 0) - len(request.translation_context)),
+                    )
                 ],
                 pronoun_style=request.pronoun_style,
             )
@@ -1318,27 +1289,25 @@ async def translate_agentic(request: AgenticTranslateRequest):
             tokens_used=result.tokens_used,
             terms_applied=result.terms_applied,
             quality_score=result.quality_score,
+            grade=result.grade,
+            issues=result.issues,
+            incomplete=result.incomplete,
+            unpolished=result.unpolished,
+            total_chunks=result.total_chunks,
+            fallback_chunks=result.fallback_chunks,
+            fallback_reason=result.fallback_reason or None,
         )
-        
+
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
-        # Fallback to Google Translate on error
-        print(f"Agentic translation failed: {e}, falling back to Google Translate")
-        try:
-            translated = translate_with_google(
-                request.text,
-                request.source_lang,
-                request.target_lang
-            )
-            return AgenticTranslateResponse(
-                translated_text=translated,
-                model_used="google-translate",
-                provider="google_translate",
-                tokens_used=len(request.text),
-            )
-        except Exception as fallback_error:
-            raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")
+        # Each part already tried the free translators, so a second round would only use up the site's time limit.
+        print(f"Agentic translation failed: {e!r}")
+        raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
 
 
 @app.post("/context/initialize")
@@ -1542,7 +1511,7 @@ class PipelineTranslateRequest(BaseModel):
     skip_polish: Optional[bool] = False          # Skip style agent for speed
     add_to_review_queue: Optional[bool] = True   # Add to human review queue
     openai_api_key: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
 
 
 class PipelineTranslateResponse(BaseModel):
@@ -1599,7 +1568,7 @@ class ReviewStatsResponse(BaseModel):
 _pipeline: Optional[TranslationPipeline] = None
 
 
-def get_pipeline(model: str = "gpt-4o", target_quality: str = "B") -> TranslationPipeline:
+def get_pipeline(model: Optional[str] = None, target_quality: str = "B") -> TranslationPipeline:
     """Get or create pipeline instance"""
     global _pipeline
     if _pipeline is None:
@@ -1959,7 +1928,7 @@ class MangaTranslateRequest(BaseModel):
     tone: str = "casual"                 # casual, serious, comedy, action
     setting: str = ""                    # modern, fantasy, historical, sci-fi
     provider: Optional[str] = None       # openai or gemini
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2011,7 +1980,7 @@ class MangaBatchTranslateRequest(BaseModel):
     tone: str = "casual"
     setting: str = ""
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2031,7 +2000,7 @@ _manga_translator: Optional[MangaTranslationPipeline] = None
 def get_manga_translator(
     source_lang: str = "ko",
     provider: str = "openai",
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     openai_key: str = None,
     gemini_key: str = None
 ) -> MangaTranslationPipeline:
@@ -2370,7 +2339,7 @@ class MangaTranslateURLRequest(BaseModel):
     series_title: Optional[str] = ""
     tone: str = "casual"
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 

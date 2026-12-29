@@ -62,6 +62,14 @@ schemas also still differ (`docs/UPGRADE-PLAN.md`, "Schema drift"), so there is 
 to move an `init.sql` database onto the migrations. Until that is settled, change the schema of a
 compose database with reviewed SQL, after a backup.
 
+Migration 011 (`chapter_translation_reports`) runs on both kinds of database as it is. Apply it **before**
+starting a backend that has it, since that backend reads the table with every chapter; an older backend
+ignores it, so the code can be rolled back without touching the schema:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/011_add_chapter_translation_reports.up.sql
+```
+
 ## Health check
 
 Run after `docker compose up -d`; each must answer HTTP 200.
@@ -88,6 +96,11 @@ By hand:
 ```bash
 bash scripts/deploy-smoke.sh https://bookreading.bookchaowalit.com
 ```
+
+Production backend, ai-service and Postgres run in the Railway project `content-bookreading`; the frontend
+reaches the backend through the `/api/*` rewrite, and the backend reaches the ai-service on the private network
+(`AI_SERVICE_URL`). A push does not deploy them. ai-service starts with `python serve.py`, which listens on IPv4
+and IPv6: with `uvicorn --host ::` the Railway health check never got an answer.
 
 ## Tests (what CI runs, `.github/workflows/ci.yml`)
 

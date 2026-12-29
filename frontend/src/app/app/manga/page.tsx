@@ -55,7 +55,6 @@ export default function MangaTranslatorPage() {
   const [sourceLang, setSourceLang] = useState<SourceLanguage>('en');
   const [renderStyle, setRenderStyle] = useState<RenderStyle>('overlay');
   const [provider, setProvider] = useState<Provider>('openai');
-  const [model, setModel] = useState('gpt-4o');
   const [tone, setTone] = useState('casual');
 
   // API Keys (loaded from settings)
@@ -168,7 +167,6 @@ export default function MangaTranslatorPage() {
         renderStyle,
         tone,
         provider,
-        model,
         openaiApiKey: openaiKey,
         geminiApiKey: geminiKey,
       });
@@ -263,7 +261,6 @@ export default function MangaTranslatorPage() {
           renderStyle,
           tone,
           provider,
-          model,
           openaiApiKey: openaiKey,
           geminiApiKey: geminiKey,
         });
@@ -386,7 +383,7 @@ export default function MangaTranslatorPage() {
               onChange={(e) => setProvider(e.target.value as Provider)}
               className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
-              <option value="openai">OpenAI (GPT-4)</option>
+              <option value="openai">OpenAI (GPT)</option>
               <option value="gemini">Google Gemini</option>
             </select>
           </div>

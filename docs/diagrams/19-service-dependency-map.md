@@ -22,7 +22,7 @@ flowchart TB
         NS["Novel sites allow-list"]
         MS["Manga sites + image CDNs: pstatic.net, mangadex.network, uploads.mangadex.org"]
         SE["Sentry"]
-        GF["Google Fonts via next/font/google: Inter, Sarabun, Noto Sans Thai, fetched at build"]
+        GF["Fonts: own files in public/fonts"]
     end
 
     BR --> FE
@@ -31,7 +31,7 @@ flowchart TB
     FE -->|"/api/* rewrite for raw fetch, hard dependency"| BE
     BR -->|"axios direct to NEXT_PUBLIC_BACKEND_URL"| BE
     FE -.->|"optional, DSN"| SE
-    FE -.->|"build time"| GF
+    FE -.->|"own files"| GF
     BE -->|"hard: startup ping"| PG
     BE -->|"soft: /api/ai, scrape, translate"| AI
     BE -->|"soft: billing, 503 when disabled"| ST

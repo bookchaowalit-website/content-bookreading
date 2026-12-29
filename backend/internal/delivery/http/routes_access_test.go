@@ -256,8 +256,9 @@ func TestAIProxyRouteAccess(t *testing.T) {
 
 // fakeChapterUC records writes so tests can assert nothing was saved.
 type fakeChapterUC struct {
-	mu    sync.Mutex
-	saved map[string]string
+	mu     sync.Mutex
+	saved  map[string]string
+	report *domain.TranslationReport
 }
 
 func (f *fakeChapterUC) GetChapter(_ context.Context, id string) (*domain.Chapter, error) {
@@ -275,10 +276,11 @@ func (f *fakeChapterUC) TranslateChapter(_ context.Context, id, _ string, _ bool
 func (f *fakeChapterUC) SaveChapter(context.Context, string, *domain.ScrapedChapter) error {
 	return nil
 }
-func (f *fakeChapterUC) SaveTranslatedContent(_ context.Context, id, text string) error {
+func (f *fakeChapterUC) SaveTranslatedContent(_ context.Context, id, text, _ string, report *domain.TranslationReport) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.saved[id] = text
+	f.report = report
 	return nil
 }
 func (f *fakeChapterUC) UpdateChapter(_ context.Context, c *domain.Chapter) error {
@@ -323,6 +325,13 @@ func TestChapterWritesNeedAdmin(t *testing.T) {
 	}
 	if w, _ := f.do(t, f.adminToken, http.MethodPost, "/api/chapters/update?id=c2", `{"content":"fixed"}`); w.Code != http.StatusOK {
 		t.Fatalf("admin update: %d %s", w.Code, w.Body)
+	}
+	withReport := `{"translated_text":"vandal","report":{"model_used":"m","fallback_chunks":1,"issues":["x"]}}`
+	if w, _ := f.do(t, f.adminToken, http.MethodPost, "/api/chapters/translate?id=c1", withReport); w.Code != http.StatusOK {
+		t.Fatalf("admin save with report: %d %s", w.Code, w.Body)
+	}
+	if r := chapters.report; r == nil || r.ModelUsed != "m" || r.FallbackChunks != 1 || len(r.Issues) != 1 {
+		t.Fatalf("report not passed on: %+v", chapters.report)
 	}
 	if chapters.saved["c1"] != "vandal" || chapters.saved["c2"] != "fixed" {
 		t.Fatalf("admin writes not saved: %v", chapters.saved)
