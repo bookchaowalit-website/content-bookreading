@@ -11,7 +11,7 @@ import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { getErrorDisplay } from '@/lib/translationErrors';
-import { fallbackWarning, providerWithKey, toTranslationStats, type AIProvider, type TranslationStats } from '@/lib/translationResult';
+import { fallbackWarning, isIncomplete, providerWithKey, toTranslationStats, type AIProvider, type TranslationStats } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -47,6 +47,7 @@ interface Chapter {
   translated?: string;
   isTranslated?: boolean;
   id?: string;
+  stats?: TranslationStats; // How the text in `translated` was made
 }
 
 interface NovelData {
@@ -173,7 +174,6 @@ export default function ReaderPage() {
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
-  const [translationStats, setTranslationStats] = useState<TranslationStats | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -475,6 +475,18 @@ export default function ReaderPage() {
     }
   };
 
+  // Written to the chapter it was made for, also when the reader has moved on meanwhile.
+  const showTranslation = (chapter: Chapter, translated: string, stats: TranslationStats) =>
+    setNovelData(prev => prev && {
+      ...prev,
+      chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, stats } : ch)),
+    });
+
+  const openRefineModal = () => {
+    setSelectedProvider(providerWithKey(selectedProvider, JSON.parse(localStorage.getItem('appSettings') || '{}')));
+    setShowRefineModal(true);
+  };
+
   const handleTranslate = async () => {
     if (!novelData || novelData.chapters.length === 0) return;
 
@@ -516,10 +528,8 @@ export default function ReaderPage() {
       }, 500);
 
       // Use agentic translation if API keys are available
-      let result: {
-        translated_text: string;
-        model_used: string;
-      };
+      let translatedText: string;
+      let stats: TranslationStats;
 
       if (settings.openaiApiKey || settings.geminiApiKey) {
         // Use agentic translation with user's API keys
@@ -538,29 +548,19 @@ export default function ReaderPage() {
           openaiApiKey: settings.openaiApiKey,
           geminiApiKey: settings.geminiApiKey,
         });
-        result = agenticResult;
-        setTranslationStats(toTranslationStats(agenticResult));
+        translatedText = agenticResult.translated_text;
+        stats = toTranslationStats(agenticResult);
       } else {
         // Fallback to Google Translate
         const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th');
-        result = { translated_text: googleResult.translated_text, model_used: 'google-translate' };
-        setTranslationStats({ model: 'google-translate', tokens: 0, warnings: [] });
+        translatedText = googleResult.translated_text;
+        stats = { model: 'google-translate', tokens: 0, warnings: [] };
       }
 
       setTranslateProgress(100);
 
-      // Update chapter with translation in local state
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: result.translated_text,
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-
-      await saveTranslation(currentChapter, result.translated_text, result.model_used);
+      showTranslation(currentChapter, translatedText, stats);
+      await saveTranslation(currentChapter, translatedText, stats.model);
 
       // Don't auto-switch to translated - user clicks the tab to switch
       // But since they clicked the translate tab/button, switch to Thai
@@ -579,7 +579,8 @@ export default function ReaderPage() {
     improveStyle?: boolean;
     fixIssues?: boolean;
   }) => {
-    if (!novelData || !currentChapter) return;
+    // One at a time: a slow first answer must not replace a newer one.
+    if (!novelData || !currentChapter || isRefining) return;
 
     setIsRefining(true);
     setShowRefineModal(false);
@@ -590,7 +591,7 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const providerToUse = providerWithKey(options.provider || selectedProvider, settings);
+      const providerToUse = options.provider || selectedProvider;
       setSelectedProvider(providerToUse);
 
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
@@ -609,25 +610,15 @@ export default function ReaderPage() {
         geminiApiKey: settings.geminiApiKey,
       });
 
-      // A Google translation must not replace the one the reader wanted to improve.
-      const fallback = fallbackWarning(agenticResult);
-      if (fallback) {
-        setError(`แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้\n${fallback}`);
+      // Neither a Google translation nor one with text missing may replace the one the reader wanted to improve.
+      const stats = toTranslationStats(agenticResult);
+      if (fallbackWarning(agenticResult) || isIncomplete(agenticResult)) {
+        setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...stats.warnings].join('\n'));
         return;
       }
 
-      // Update with refined translation
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: agenticResult.translated_text,
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-      setTranslationStats(toTranslationStats(agenticResult));
-      await saveTranslation(currentChapter, agenticResult.translated_text, agenticResult.model_used);
+      showTranslation(currentChapter, agenticResult.translated_text, stats);
+      await saveTranslation(currentChapter, agenticResult.translated_text, stats.model);
     } catch (err) {
       const errorInfo = getErrorDisplay(err);
       setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
@@ -640,7 +631,6 @@ export default function ReaderPage() {
     if (!novelData || index < 0 || index >= novelData.chapters.length) return;
 
     const targetChapter = novelData.chapters[index];
-    setTranslationStats(null); // It describes the chapter being left
 
     // Smart: if already translated, show Thai; otherwise show original
     if (targetChapter.translated || targetChapter.isTranslated) {
@@ -797,6 +787,7 @@ export default function ReaderPage() {
   };
 
   const currentChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const translationStats = currentChapter?.stats;
   const translatedContent = currentChapter?.translated || '';
   const originalContent = currentChapter?.content || '';
 
@@ -1291,10 +1282,11 @@ export default function ReaderPage() {
 
                   {/* Refine Button */}
                   <button
-                    onClick={() => setShowRefineModal(true)}
-                    className="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
+                    onClick={openRefineModal}
+                    disabled={isRefining}
+                    className="disabled:opacity-60 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
                   >
-                    ✨ ปรับปรุงการแปล
+                    ✨ {isRefining ? 'กำลังปรับปรุง...' : 'ปรับปรุงการแปล'}
                   </button>
                 </div>
 

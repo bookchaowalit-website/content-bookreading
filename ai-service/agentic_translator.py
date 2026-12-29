@@ -6,7 +6,7 @@ ENFORCED TERMINOLOGY: Uses placeholder replacement to prevent inconsistent name 
 """
 
 import re
-from typing import List, Dict, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -38,11 +38,12 @@ MAX_CHUNK_CHARS = 3000
 # An answer cut off at the token limit is asked for again in halves, down to this size.
 MIN_CHUNK_CHARS = 300
 
-# Where a text may be cut, best place first: paragraph, line, end of a sentence (after its closing quote).
+# Where a text may be cut, best place first: paragraph, line, end of a sentence (after its closing quote), comma.
 _CUT_POINTS = (
     r"(?<=\n\n)",
     r"(?<=\n)",
     r"(?<=[。！？!?…”」』])(?![。！？!?…”」』])",
+    r"(?<=[，、；：,;])",
 )
 
 
@@ -498,7 +499,8 @@ class AgenticTranslator:
         fallback_chunks = 0
         fallback_reason = ""
 
-        chunks = self._split_into_chunks(cleaned_text)
+        _, all_names = self._preprocess_terminology_for_llm(cleaned_text, terminology, context.main_characters)
+        chunks = self._split_into_chunks(cleaned_text, names=all_names)
         for chunk in chunks:
             _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
             terms_applied.update(names)
@@ -590,7 +592,7 @@ class AgenticTranslator:
                 raise
             answers = []
             tokens = 0
-            for part in self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1):
+            for part in self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1, names=names):
                 part_answer, part_tokens = await self._literal_translation(part, context, terminology)
                 answers.append(part_answer)
                 tokens += part_tokens
@@ -681,14 +683,29 @@ class AgenticTranslator:
 
         return result.strip()
 
-    def _split_into_chunks(self, text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
-        """Split text into chunks of at most max_chars, at the best place each part has."""
+    def _split_into_chunks(
+        self, text: str, max_chars: int = MAX_CHUNK_CHARS, names: Iterable[str] = ()
+    ) -> List[str]:
+        """Split text into chunks of at most max_chars, at the best place each part has, never inside a name."""
+
+        def cut_by_length(part: str) -> List[str]:
+            pieces = []
+            while len(part) > max_chars:
+                cut = max_chars
+                for name in names:
+                    # A name that starts before the cut and ends after it
+                    start = part.find(name, max(0, max_chars - len(name) + 1), max_chars + len(name) - 1)
+                    if 0 < start < cut:
+                        cut = start
+                pieces.append(part[:cut])
+                part = part[cut:]
+            return [*pieces, part]
 
         def split(part: str, level: int) -> List[str]:
             if len(part) <= max_chars:
                 return [part]
             if level == len(_CUT_POINTS):
-                return [part[i:i + max_chars] for i in range(0, len(part), max_chars)]
+                return cut_by_length(part)
             pieces: List[str] = []
             for piece in re.split(_CUT_POINTS[level], part):
                 if pieces and len(pieces[-1]) + len(piece) <= max_chars:

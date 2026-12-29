@@ -53,6 +53,15 @@ def test_every_chunk_fits_and_no_text_is_lost(separator):
     assert all(chunk.endswith("”") for chunk in chunks)
 
 
+@pytest.mark.parametrize("before", range(2996, 3001))
+def test_a_name_is_never_cut_in_two(before):
+    text = "云" * before + "司空度" + "云" * 3500
+    chunks = AgenticTranslator()._split_into_chunks(text, names=["司空度"])
+    assert "".join(chunks) == text
+    assert max(map(len, chunks)) <= agentic_translator.MAX_CHUNK_CHARS
+    assert sum("司空度" in chunk for chunk in chunks) == 1
+
+
 def answer(reason, content="ครึ่งบท"):
     return SimpleNamespace(choices=[SimpleNamespace(finish_reason=reason, message=SimpleNamespace(content=content))])
 

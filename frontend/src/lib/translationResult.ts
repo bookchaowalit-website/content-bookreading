@@ -32,6 +32,11 @@ export function fallbackWarning(report: AgenticReport): string | null {
   return `AI แปลไม่สำเร็จ จึงใช้ Google Translate แทน${part === 'ทั้งบท' ? '' : ' '}${part}${reason ? ` (${reason})` : ''}`;
 }
 
+// The checks found that text is probably missing: any other single fault still leaves a grade of C or better.
+export function isIncomplete(report: AgenticReport): boolean {
+  return report.grade === 'D';
+}
+
 export function toTranslationStats(report: AgenticReport): TranslationStats {
   const fallback = fallbackWarning(report);
   return {

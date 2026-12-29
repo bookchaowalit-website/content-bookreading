@@ -58,6 +58,17 @@ const answer = {
   fallback_reason: null,
 };
 
+const second = {
+  id: 'c2',
+  chapter_number: 2,
+  title: 'บทที่ 2',
+  original_title: '第二章',
+  source_url: 'https://example.test/2',
+  original_content: '山门之后。',
+  content: 'บทสองเดิม',
+  is_translated: true,
+};
+
 function openChapter(content: string) {
   mocks.listChapters.mockResolvedValue({
     chapters: [
@@ -71,8 +82,9 @@ function openChapter(content: string) {
         content,
         is_translated: Boolean(content),
       },
+      second,
     ],
-    total: 1,
+    total: 2,
   });
   render(<ReaderPage />);
 }
@@ -139,6 +151,48 @@ describe('reader translation', () => {
 
     expect((await screen.findByRole('status')).textContent).toContain('ใช้ Google Translate แทนทั้งบท');
     expect(screen.getByText(/ใช้: google-translate/)).toBeTruthy();
+  });
+
+  it('keeps the old text when the new one has text missing', async () => {
+    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'D', quality_score: 55, issues: ['คำแปลสั้นผิดปกติ'] });
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    expect(await screen.findByText(/เก็บคำแปลเดิมไว้/)).toBeTruthy();
+    expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
+  it('refines one at a time, and puts the answer in the chapter it was made for', async () => {
+    let finish: (value: typeof answer) => void = () => {};
+    mocks.translateAgentic.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    openChapter('คำแปลเดิม');
+    await refine();
+
+    const busy = await screen.findByRole('button', { name: /กำลังปรับปรุง/ });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    finish(answer);
+
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', 'model-a'));
+    expect(screen.getByText('บทสองเดิม')).toBeTruthy();
+    expect(screen.queryByText(/เกรด A/)).toBeNull();
+
+    // The report comes back with its chapter.
+    fireEvent.click(screen.getAllByRole('button', { name: /บทก่อน/ })[0]);
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    expect(screen.getByText(/เกรด A/)).toBeTruthy();
+  });
+
+  it('starts with the provider that has a key, and never swaps an explicit choice', async () => {
+    localStorage.setItem('appSettings', JSON.stringify({ geminiApiKey: 'test-value' }));
+    openChapter('คำแปลเดิม');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+    fireEvent.click(await screen.findByRole('button', { name: /ปรับปรุงการแปล/ }));
+    expect(screen.getByDisplayValue('Google Gemini')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /แปลด้วย GPT/ }));
+
+    await waitFor(() => expect(mocks.translateAgentic.mock.calls[0][1].provider).toBe('openai'));
   });
 
   it('says when the save failed', async () => {
