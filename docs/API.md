@@ -111,7 +111,8 @@ GET /api/novels/detail?id=novel_id
 ```
 
 **Glossary of a novel:** the names and terms every chapter is translated with. Reading is public,
-changing is admin only. `suggested: true` (names found by the AI) never replaces a term the novel
+changing is admin only. The AI service has no database: a caller of `/api/ai/translate/agentic` or
+`/api/ai/translate` sends these terms as `terminology`, as the reader page does. `suggested: true` (names found by the AI) never replaces a term the novel
 already has. A save answers with the whole glossary.
 ```http
 GET /api/novels/terms?novel_id=123

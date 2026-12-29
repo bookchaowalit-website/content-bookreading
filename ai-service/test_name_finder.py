@@ -99,7 +99,7 @@ def test_the_glossary_of_the_novel_wins_and_only_its_terms_in_the_text_are_sent(
 def test_google_translate_uses_the_glossary_too(client, monkeypatch):
     sent = []
     monkeypatch.setattr(main, "translate_passage", lambda text, *langs: sent.append(text) or text.replace("来了。", "มาแล้ว"))
-    glossary = [{"original": "云澈", "translation": "หยุนเฉอ"}]
+    glossary = [{"original": "云澈", "translation": "หยุนเฉอผู้รายงาน"}]  # with a word the clean-up takes out
     data = client.post("/translate", json={"text": "云澈来了。", "source_lang": "zh", "terminology": glossary}).json()
     assert "云澈" not in sent[0]
-    assert data["translated_text"] == "หยุนเฉอมาแล้ว"
+    assert data["translated_text"] == "หยุนเฉอผู้รายงานมาแล้ว"

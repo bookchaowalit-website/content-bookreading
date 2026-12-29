@@ -1,4 +1,4 @@
-import { aiApi, novelTermsApi, type GlossaryTerm, type Terminology } from './api';
+import { AI_PROXY_PATH, aiApi, novelTermsApi, type GlossaryTerm, type Terminology } from './api';
 import type { AIProvider } from './translationResult';
 
 export const TERM_TYPES: { value: string; label: string }[] = [
@@ -38,14 +38,14 @@ export interface ChapterGlossary {
 export async function chapterGlossary(options: {
   text: string;
   novelId: string;
-  inDatabase: boolean; // the novel is in the shared catalog, so it has a stored glossary
-  canSave: boolean; // admin
+  canSave: boolean; // an admin, and the novel is in the shared catalog
   found: GlossaryTerm[]; // names found earlier on this page that were not stored
   ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string };
 }): Promise<ChapterGlossary> {
   const { text, novelId, ai } = options;
+  // Without AI_PROXY_PATH there is no backend (scripts/read-local.sh) and so no stored glossary.
   // Without the stored names a chapter would get other ones, so a failure here stops the translation.
-  const stored = options.inDatabase ? (await novelTermsApi.list(novelId)).map(toGlossaryTerm) : [];
+  const stored = AI_PROXY_PATH ? (await novelTermsApi.list(novelId)).map(toGlossaryTerm) : [];
   const terms = merge(options.found, stored);
   const missing = (names: GlossaryTerm[]) => names.filter(name => !stored.some(term => term.original === name.original));
   if (!ai) return { terms, found: missing(options.found), tokens: 0, warnings: [] };
@@ -58,7 +58,7 @@ export async function chapterGlossary(options: {
   }
   const found = missing(merge(answer?.names ?? [], options.found));
   const all = merge(found, stored);
-  if (!found.length || !options.inDatabase || !options.canSave) return { terms: all, found, tokens, warnings };
+  if (!found.length || !options.canSave) return { terms: all, found, tokens, warnings };
   try {
     // Someone may have stored one of these names meanwhile; the answer has the spelling that counts.
     const saved = (await novelTermsApi.save(novelId, found, true)).map(toGlossaryTerm);

@@ -378,11 +378,8 @@ def translate_with_google(text: str, source_lang: str, target_lang: str, termino
     else:
         translated = translate_passage(processed_text, src, tgt)
 
-    # Post-process: replace placeholders with actual translations
-    translated = postprocess_terminology(translated, placeholders)
-
-    # Format the text for better readability
-    return format_translated_text(translated)
+    # Formatting removes site words such as "รายงาน", so the names go back in after it
+    return postprocess_terminology(format_translated_text(translated), placeholders)
 
 
 def apply_terminology(text: str, terminology: List[Term], source_lang: str, target_lang: str) -> str:

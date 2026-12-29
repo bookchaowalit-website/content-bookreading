@@ -483,8 +483,7 @@ export default function ReaderPage() {
     const glossary = await chapterGlossary({
       text: chapter.content,
       novelId,
-      inDatabase: Boolean(chapter.id),
-      canSave: isAdmin,
+      canSave: isAdmin && Boolean(chapter.id),
       found: foundNames.current[novelId] ?? [],
       ai,
     });
