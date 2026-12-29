@@ -1179,7 +1179,8 @@ async def translate_content(request: TranslateRequest):
     """Translate content with terminology consistency using Google Translate (fallback)"""
     try:
         # First, translate the main text
-        translated = translate_with_google(
+        translated = await asyncio.to_thread(
+            translate_with_google,
             request.text,
             request.source_lang,
             request.target_lang
@@ -1321,11 +1322,15 @@ async def translate_agentic(request: AgenticTranslateRequest):
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except TimeoutError:
+        # Out of time, Google Translate included: another try would only run into the site's own limit.
+        raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
         # Fallback to Google Translate on error
         print(f"Agentic translation failed: {e}, falling back to Google Translate")
         try:
-            translated = translate_with_google(
+            translated = await asyncio.to_thread(
+                translate_with_google,
                 request.text,
                 request.source_lang,
                 request.target_lang

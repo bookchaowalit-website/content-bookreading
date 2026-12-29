@@ -322,3 +322,17 @@ async def test_a_slow_google_translate_ends_the_chapter_with_an_error(monkeypatc
     monkeypatch.setattr(translator, "translate_with_google_translate", google)
     with pytest.raises(TimeoutError):
         await translator.translate_text(SOURCE)
+
+
+def test_running_out_of_time_is_not_tried_again(monkeypatch):
+    async def slow(*args, **kwargs):
+        raise TimeoutError
+
+    def google(*args):
+        raise AssertionError("tried again")
+
+    monkeypatch.delenv("AI_SERVICE_TOKEN", raising=False)
+    monkeypatch.setattr(AgenticTranslator, "translate_chapter", slow)
+    monkeypatch.setattr(main, "translate_with_google", google)
+    body = {"text": SOURCE, "provider": "openai", "openai_api_key": "test-value"}
+    assert TestClient(main.app).post("/translate/agentic", json=body).status_code == 504

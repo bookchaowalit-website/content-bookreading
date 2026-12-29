@@ -577,14 +577,14 @@ class AgenticTranslator:
         started: float,
         slots: asyncio.Semaphore,
     ) -> _Chunk:
-        # A slot is taken for each step, so every chunk is translated before the first ones are polished.
+        # A slot is taken for each step of the model, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
 
         def result(literal: str, polished: str, **details) -> _Chunk:
             return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)
 
         async def google() -> str:
-            async with asyncio.timeout_at(started + GOOGLE_BY_SECONDS), slots:
+            async with asyncio.timeout_at(started + GOOGLE_BY_SECONDS):
                 return await self._google_translate_chunk(chunk, context, terminology)
 
         if self.provider == LLMProvider.GOOGLE_TRANSLATE:
