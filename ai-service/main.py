@@ -110,7 +110,8 @@ class Term(BaseModel):
 
 
 class TranslationContext(BaseModel):
-    chapter_id: str
+    chapter_id: str = ""
+    chapter_number: Optional[int] = None
     source_text: str
     translated_text: str
 
@@ -1246,13 +1247,13 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 terminology=terms,
                 previous_chapters=[
                     ChapterContext(
-                        chapter_number=number,
+                        chapter_number=ctx.chapter_number or number,
                         chapter_title="",
                         source_text=ctx.source_text,
                         translated_text=ctx.translated_text,
                         key_events=[],
                     )
-                    # The request does not number them: they are the chapters just before this one
+                    # Without a number they are taken for the chapters just before this one
                     for number, ctx in enumerate(
                         request.translation_context,
                         start=max(1, (request.chapter_number or 0) - len(request.translation_context)),

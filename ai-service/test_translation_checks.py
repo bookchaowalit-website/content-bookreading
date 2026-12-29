@@ -338,7 +338,8 @@ def test_a_failed_chapter_is_not_tried_again(monkeypatch, error, status):
     assert not again
 
 
-def test_earlier_chapters_can_be_sent_along(monkeypatch):
+@pytest.mark.parametrize(("which", "number"), [({"chapter_id": "a"}, 6), ({"chapter_number": 4}, 4)])
+def test_earlier_chapters_can_be_sent_along(monkeypatch, which, number):
     seen = []
 
     async def model(self, prompt, max_tokens=0):
@@ -347,7 +348,7 @@ def test_earlier_chapters_can_be_sent_along(monkeypatch):
 
     monkeypatch.delenv("AI_SERVICE_TOKEN", raising=False)
     monkeypatch.setattr(AgenticTranslator, "translate_with_openai", model)
-    earlier = [{"chapter_id": "a", "source_text": "云来了", "translated_text": "เมฆมาแล้ว"}]
+    earlier = [{**which, "source_text": "云来了", "translated_text": "เมฆมาแล้ว"}]
     body = {"text": SOURCE, "provider": "openai", "openai_api_key": "test-value", "chapter_number": 7, "translation_context": earlier}
     assert TestClient(main.app).post("/translate/agentic", json=body).status_code == 200
-    assert "บท 6" in seen[0]
+    assert f"บท {number}" in seen[0]

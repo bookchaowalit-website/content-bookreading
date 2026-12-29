@@ -17,7 +17,8 @@ def stalled(monkeypatch):
         raise requests.ReadTimeout
 
     monkeypatch.setattr(requests.Session, "request", request)
-    monkeypatch.setattr(google_translate, "REQUEST_TIMEOUT_SECONDS", 0.02)
+    monkeypatch.setattr(google_translate, "REQUEST_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(google_translate, "LAST_REQUEST_TIMEOUT_SECONDS", 0.02)
     monkeypatch.setattr(google_translate, "PASSAGE_TIMEOUT_SECONDS", 0.05)
     return limits
 

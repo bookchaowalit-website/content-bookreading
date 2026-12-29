@@ -12,7 +12,8 @@ from deep_translator import GoogleTranslator, google
 from translatepy import Translator
 from translatepy.utils.request import Request
 
-REQUEST_TIMEOUT_SECONDS = 5  # So that a stalled Google leaves time for the others
+REQUEST_TIMEOUT_SECONDS = 5  # So that a stalled service leaves time for the others
+LAST_REQUEST_TIMEOUT_SECONDS = 10
 PASSAGE_TIMEOUT_SECONDS = 30
 
 
@@ -35,14 +36,14 @@ class _LimitedRequest(Request):
 
 
 google.requests = types.SimpleNamespace(
-    get=lambda *args, **kwargs: requests.get(*args, timeout=REQUEST_TIMEOUT_SECONDS, **kwargs)
+    get=lambda *args, **kwargs: requests.get(*args, timeout=LAST_REQUEST_TIMEOUT_SECONDS, **kwargs)
 )
 
 
 def translate_passage(text: str, source_lang: str, target_lang: str) -> str:
     """Translate one passage of at most 5,000 characters. Raises when every service failed."""
     try:
-        translator = Translator(request=_LimitedRequest(time.monotonic() + PASSAGE_TIMEOUT_SECONDS - REQUEST_TIMEOUT_SECONDS))
+        translator = Translator(request=_LimitedRequest(time.monotonic() + PASSAGE_TIMEOUT_SECONDS - LAST_REQUEST_TIMEOUT_SECONDS))
         result = translator.translate(text, source_language=source_lang, destination_language=target_lang).result
         if result:
             return result
