@@ -160,7 +160,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-center text-gray-600 dark:text-gray-400">
             ยังไม่มีบัญชี?{' '}
-            <Link href="/register" className="text-blue-600 dark:text-blue-400 hover:underline font-medium">
+            <Link href="/register" className="text-blue-600 dark:text-blue-400 underline font-medium">
               สมัครสมาชิก
             </Link>
           </p>

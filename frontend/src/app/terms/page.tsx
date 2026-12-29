@@ -57,7 +57,7 @@ export default function TermsPage() {
         <section>
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">7. ติดต่อเรา</h2>
           <p className="text-gray-600 dark:text-gray-300">
-            หากมีข้อสงสัย ติดต่อได้ที่ <a href="/contact" className="text-blue-600 dark:text-blue-400 hover:underline">หน้าติดต่อเรา</a>
+            หากมีข้อสงสัย ติดต่อได้ที่ <a href="/contact" className="text-blue-600 dark:text-blue-400 underline">หน้าติดต่อเรา</a>
           </p>
         </section>
       </div>
