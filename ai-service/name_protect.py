@@ -107,8 +107,8 @@ def replace_name(text: str, name: str, new: str) -> str:
     """Replace a name everywhere. One in Latin letters must stand alone: "Ann" is not a part of "Anna"."""
     if not name:
         return text
-    before = r"(?<![A-Za-z0-9])" if re.match(r"[A-Za-z0-9]", name) else ""
-    after = r"(?![A-Za-z0-9])" if re.search(r"[A-Za-z0-9]\Z", name) else ""
+    before = r"(?<![A-Za-z0-9À-ɏ])" if re.match(r"[A-Za-z0-9À-ɏ]", name) else ""
+    after = r"(?![A-Za-z0-9À-ɏ])" if re.search(r"[A-Za-z0-9À-ɏ]\Z", name) else ""
     return re.sub(before + re.escape(name) + after, lambda _: new, text)
 
 

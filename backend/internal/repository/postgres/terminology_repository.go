@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"slices"
+	"strings"
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/jmoiron/sqlx"
@@ -29,6 +31,11 @@ func (r *terminologyRepository) Save(ctx context.Context, terms []*domain.Termin
 			is_auto_generated = EXCLUDED.is_auto_generated, confidence_score = EXCLUDED.confidence_score,
 			updated_at = NOW()`
 	}
+	// Always in one order: two saves with the same names in different orders would block each other.
+	terms = slices.Clone(terms)
+	slices.SortFunc(terms, func(a, b *domain.Terminology) int {
+		return strings.Compare(a.NovelID+a.OriginalTerm, b.NovelID+b.OriginalTerm)
+	})
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
