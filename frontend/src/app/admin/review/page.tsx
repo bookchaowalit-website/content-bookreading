@@ -329,7 +329,7 @@ export default function ReviewQueuePage() {
         <div className="max-w-7xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <FileText size={28} />
+              <FileText size={28} className="text-gray-900 dark:text-white" />
               <div>
                 <h1 className="text-lg font-bold text-gray-900 dark:text-white">Review Queue</h1>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Human-in-the-Loop Translation Review</p>
