@@ -74,6 +74,7 @@ async def find_names(
 ) -> Tuple[List[TerminologyTerm], int]:
     """New names in the text with one Thai spelling each, and the tokens it took. Raises when the model fails."""
     text = translator._clean_source_text(text)
+    known = list({term.original: term for term in known}.values())
     # Names in this chapter first: they say most about how the new ones are spelled.
     listed = sorted(known, key=lambda term: term.original not in text)[:MAX_KNOWN_IN_PROMPT]
     prompt = _PROMPT.format(

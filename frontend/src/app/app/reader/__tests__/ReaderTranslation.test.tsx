@@ -247,8 +247,9 @@ describe('reader translation', () => {
     expect((await screen.findByRole('status')).textContent).toContain('หาชื่อใหม่ในบทนี้ไม่สำเร็จ');
   });
 
-  it('does not translate without the stored names', async () => {
-    mocks.listTerms.mockRejectedValue(new Error('offline'));
+  it.each(['listTerms', 'saveTerms'] as const)('does not translate when the glossary fails at %s', async step => {
+    mocks.findNames.mockResolvedValue({ names: [{ original: '青云门', translation: 'สำนักชิงอวิ๋น' }], tokens_used: 7 });
+    mocks[step].mockRejectedValue(new Error('offline'));
     openChapter('');
     fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
 

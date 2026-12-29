@@ -158,7 +158,7 @@ export default function ReaderPage() {
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateProgress, setTranslateProgress] = useState(0);
-  // Names found on this page, by novel: readers cannot store them, and storing may fail.
+  // Names found on this page, by novel: readers cannot store them.
   const foundNames = useRef<Record<string, GlossaryTerm[]>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('original');
   const [fontSize, setFontSize] = useState<FontSize>('medium');

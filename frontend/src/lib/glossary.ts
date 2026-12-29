@@ -39,7 +39,7 @@ export async function chapterGlossary(options: {
   text: string;
   novelId: string;
   canSave: boolean; // an admin, and the novel is in the shared catalog
-  found: GlossaryTerm[]; // names found earlier on this page that were not stored
+  found: GlossaryTerm[]; // names found earlier on this page, by someone who cannot store them
   ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string };
 }): Promise<ChapterGlossary> {
   const { text, novelId, ai } = options;
@@ -50,7 +50,7 @@ export async function chapterGlossary(options: {
   const missing = (names: GlossaryTerm[]) => names.filter(name => !stored.some(term => term.original === name.original));
   if (!ai) return { terms, found: missing(options.found), tokens: 0, warnings: [] };
 
-  const answer = await aiApi.findNames(text, terms, ai).catch(() => null);
+  const answer = await aiApi.findNames(text, terms, { novelId, ...ai }).catch(() => null);
   const tokens = answer?.tokens_used ?? 0;
   const warnings: string[] = [];
   if (!answer || answer.failed_reason) {
@@ -59,12 +59,8 @@ export async function chapterGlossary(options: {
   const found = missing(merge(answer?.names ?? [], options.found));
   const all = merge(found, stored);
   if (!found.length || !options.canSave) return { terms: all, found, tokens, warnings };
-  try {
-    // Someone may have stored one of these names meanwhile; the answer has the spelling that counts.
-    const saved = (await novelTermsApi.save(novelId, found, true)).map(toGlossaryTerm);
-    return { terms: merge(all, saved), found: [], tokens, warnings };
-  } catch {
-    warnings.push('บันทึกชื่อใหม่ลงคลังคำไม่สำเร็จ บทต่อไปอาจสะกดชื่อไม่เหมือนบทนี้');
-    return { terms: all, found, tokens, warnings };
-  }
+  // Someone may have stored one of these names meanwhile; the answer has the spelling that counts. A failure stops the
+  // translation: a chapter saved for everyone must not have names the glossary does not know.
+  const saved = (await novelTermsApi.save(novelId, found, true)).map(toGlossaryTerm);
+  return { terms: merge(all, saved), found: [], tokens, warnings };
 }

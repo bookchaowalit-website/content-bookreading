@@ -204,6 +204,7 @@ class AgenticTranslateResponse(BaseModel):
 class FindNamesRequest(BaseModel):
     """Request for the names in a chapter that the glossary does not have"""
     text: str
+    novel_id: Optional[str] = None
     terminology: List[Term] = []
     provider: str = "openai"
     openai_api_key: Optional[str] = None
@@ -380,18 +381,6 @@ def translate_with_google(text: str, source_lang: str, target_lang: str, termino
 
     # Formatting removes site words such as "รายงาน", so the names go back in after it
     return postprocess_terminology(format_translated_text(translated), placeholders)
-
-
-def apply_terminology(text: str, terminology: List[Term], source_lang: str, target_lang: str) -> str:
-    """Apply terminology replacements to translated text (for user-provided terms)"""
-    result = text
-
-    # First, check if we have user-provided translations
-    for term in terminology:
-        if term.original in result:
-            result = result.replace(term.original, term.translation)
-
-    return result
 
 
 # Scraping functions
@@ -1180,14 +1169,6 @@ async def translate_content(request: TranslateRequest):
             request.terminology,
         )
 
-        # Apply terminology replacements
-        translated = apply_terminology(
-            translated,
-            request.terminology,
-            request.source_lang,
-            request.target_lang
-        )
-
         return TranslateResponse(
             translated_text=translated,
             model_used="google-translate",
@@ -1213,8 +1194,10 @@ def user_translator(provider: Optional[str], openai_key: Optional[str], gemini_k
     )
 
 
-def glossary_terms(terms: List[Term]) -> List[TerminologyTerm]:
-    return [
+def novel_terms(novel_id: Optional[str], terms: List[Term]) -> List[TerminologyTerm]:
+    """The built-in terms first: a later one wins, so the novel's own glossary has the last word."""
+    built_in = terminology_manager.get_terminology(novel_id) if novel_id else []
+    return built_in + [
         TerminologyTerm(term.original, term.translation, term.type, term.description)
         for term in terms
         if term.original and term.translation
@@ -1226,7 +1209,7 @@ async def find_new_names(request: FindNamesRequest):
     """Names in a chapter that the glossary does not have, each with the one Thai spelling to use from now on."""
     translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
     try:
-        names, tokens = await find_names(translator, request.text, glossary_terms(request.terminology))
+        names, tokens = await find_names(translator, request.text, novel_terms(request.novel_id, request.terminology))
     except Exception as e:
         # The chapter can still be translated with the names the glossary has, so the caller gets the reason, not an error.
         print(f"Finding names failed: {type(e).__name__}")
@@ -1248,9 +1231,7 @@ async def translate_agentic(request: AgenticTranslateRequest):
     try:
         translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
 
-        # The built-in terms first: a later one wins, so the novel's own glossary has the last word.
-        terms = terminology_manager.get_terminology(request.novel_id) if request.novel_id else []
-        terms = terms + glossary_terms(request.terminology)
+        terms = novel_terms(request.novel_id, request.terminology)
 
         # Build context
         context = None

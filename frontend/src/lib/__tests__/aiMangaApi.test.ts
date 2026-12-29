@@ -113,13 +113,14 @@ const aiCases: Case[] = [
     url: '/api/ai/names/find',
     body: {
       text: '你好',
+      novel_id: 'n1',
       terminology: [{ original: '林远', translation: 'หลินหย่วน' }],
       provider: 'gemini',
       openai_api_key: undefined,
       gemini_api_key: 'test-value',
     },
     call: ({ aiApi }) =>
-      aiApi.findNames('你好', [{ original: '林远', translation: 'หลินหย่วน' }], { provider: 'gemini', geminiApiKey: 'test-value' }),
+      aiApi.findNames('你好', [{ original: '林远', translation: 'หลินหย่วน' }], { novelId: 'n1', provider: 'gemini', geminiApiKey: 'test-value' }),
   },
   {
     name: 'extractTerminology',

@@ -188,6 +188,7 @@ export default function TerminologyPage() {
             <h2 className="font-semibold text-gray-900 dark:text-white">{wanted ? `พบ ${shown.length} จาก ${terms?.length} คำ` : `${shown.length} คำ`}</h2>
             {isAdmin && (
               <button
+                disabled={saving}
                 onClick={() => { setError(''); setEditing('new'); }}
                 className="inline-flex items-center gap-2 min-h-11 px-4 bg-blue-700 text-white rounded-lg hover:bg-blue-800"
               >
@@ -227,6 +228,7 @@ export default function TerminologyPage() {
                 {isAdmin && (
                   <div className="flex shrink-0">
                     <button
+                      disabled={saving}
                       onClick={() => { setError(''); setEditing(term.id); }}
                       aria-label={`แก้ไข ${term.original_term}`}
                       className="grid place-items-center size-11 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -234,6 +236,7 @@ export default function TerminologyPage() {
                       <Pencil size={18} aria-hidden="true" />
                     </button>
                     <button
+                      disabled={saving}
                       onClick={() => remove(term)}
                       aria-label={`ลบ ${term.original_term}`}
                       className="grid place-items-center size-11 rounded-lg text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950"

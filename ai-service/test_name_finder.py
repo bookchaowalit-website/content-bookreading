@@ -96,6 +96,13 @@ def test_the_glossary_of_the_novel_wins_and_only_its_terms_in_the_text_are_sent(
     assert "หยุนเช่อ" not in prompts[0].split("## ตัวละครสำคัญ")[0] and "夏倾月" not in prompts[0]
 
 
+def test_built_in_names_are_not_suggested_again(client, monkeypatch):
+    prompts = answering(monkeypatch, json.dumps([row("云澈", "หยุนเฉอ")]))
+    body = {**BODY, "text": "云澈来了。", "novel_id": "against_the_gods"}
+    assert client.post("/names/find", json=body).json()["names"] == []
+    assert "- 云澈 → หยุนเช่อ" in prompts[0]
+
+
 def test_google_translate_uses_the_glossary_too(client, monkeypatch):
     sent = []
     monkeypatch.setattr(main, "translate_passage", lambda text, *langs: sent.append(text) or text.replace("来了。", "มาแล้ว"))

@@ -387,10 +387,11 @@ export const aiApi = {
   async findNames(
     text: string,
     terminology: GlossaryTerm[],
-    options: { provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+    options: { novelId?: string; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
   ): Promise<{ names: GlossaryTerm[]; tokens_used: number; failed_reason?: string | null }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/names/find`, {
       text,
+      novel_id: options.novelId,
       terminology,
       provider: options.provider,
       openai_api_key: options.openaiApiKey,
