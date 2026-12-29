@@ -12,7 +12,7 @@ from deep_translator import GoogleTranslator, google
 from translatepy import Translator
 from translatepy.utils.request import Request
 
-REQUEST_TIMEOUT_SECONDS = 10
+REQUEST_TIMEOUT_SECONDS = 5  # So that a stalled Google leaves time for the others
 PASSAGE_TIMEOUT_SECONDS = 30
 
 

@@ -329,11 +329,25 @@ def test_a_failed_chapter_is_not_tried_again(monkeypatch, error, status):
     async def fail(*args, **kwargs):
         raise error
 
-    def google(*args):
-        raise AssertionError("tried again")
-
+    again = []
     monkeypatch.delenv("AI_SERVICE_TOKEN", raising=False)
     monkeypatch.setattr(AgenticTranslator, "translate_chapter", fail)
-    monkeypatch.setattr(main, "translate_with_google", google)
+    monkeypatch.setattr(main, "translate_with_google", lambda *args: again.append(args) or "คำแปล")
     body = {"text": SOURCE, "provider": "openai", "openai_api_key": "test-value"}
     assert TestClient(main.app).post("/translate/agentic", json=body).status_code == status
+    assert not again
+
+
+def test_earlier_chapters_can_be_sent_along(monkeypatch):
+    seen = []
+
+    async def model(self, prompt, max_tokens=0):
+        seen.append(prompt)
+        return THAI, 5
+
+    monkeypatch.delenv("AI_SERVICE_TOKEN", raising=False)
+    monkeypatch.setattr(AgenticTranslator, "translate_with_openai", model)
+    earlier = [{"chapter_id": "a", "source_text": "云来了", "translated_text": "เมฆมาแล้ว"}]
+    body = {"text": SOURCE, "provider": "openai", "openai_api_key": "test-value", "chapter_number": 7, "translation_context": earlier}
+    assert TestClient(main.app).post("/translate/agentic", json=body).status_code == 200
+    assert "บท 6" in seen[0]

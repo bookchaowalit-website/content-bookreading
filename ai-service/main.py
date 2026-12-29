@@ -1246,13 +1246,17 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 terminology=terms,
                 previous_chapters=[
                     ChapterContext(
-                        chapter_number=ctx.chapter_number,
+                        chapter_number=number,
                         chapter_title="",
                         source_text=ctx.source_text,
                         translated_text=ctx.translated_text,
                         key_events=[],
                     )
-                    for ctx in request.translation_context
+                    # The request does not number them: they are the chapters just before this one
+                    for number, ctx in enumerate(
+                        request.translation_context,
+                        start=max(1, (request.chapter_number or 0) - len(request.translation_context)),
+                    )
                 ],
                 pronoun_style=request.pronoun_style,
             )
