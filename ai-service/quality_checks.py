@@ -30,6 +30,11 @@ class CheckResult:
     lost_dialogue: int = 0
     missing_terms: List[str] = field(default_factory=list)
 
+    @property
+    def incomplete(self) -> bool:
+        """Part of the source is probably not in the translation."""
+        return bool(self.too_short or self.lost_dialogue)
+
 
 def _count_quotes(text: str) -> int:
     return len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2

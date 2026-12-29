@@ -100,6 +100,7 @@ class TranslationResult:
     quality_score: float = 0.0  # 0-100, see quality_checks
     grade: str = ""
     issues: List[str] = field(default_factory=list)
+    incomplete: bool = False
     total_chunks: int = 0
     fallback_chunks: int = 0  # Chunks Google Translate did because the model failed
     fallback_reason: str = ""  # A code from llm_models.failure_code
@@ -517,6 +518,7 @@ class AgenticTranslator:
                     raise
                 print(f"LLM translation failed: {e}, falling back to Google Translate")
                 fallback_chunks += 1
+                total_tokens += getattr(e, "tokens", 0)
                 fallback_reason = fallback_reason or failure_code(e)
                 # An error here ends the chapter: untranslated text must not pass for a translation.
                 literal = await self._google_translate_chunk(chunk, context, terminology)
@@ -532,6 +534,7 @@ class AgenticTranslator:
                 except Exception as e:
                     # The literal translation is complete: keep it instead of starting over.
                     print(f"Polishing failed: {e}, keeping the literal translation")
+                    total_tokens += getattr(e, "tokens", 0)
                     polished = literal
                     unpolished = True
 
@@ -565,6 +568,7 @@ class AgenticTranslator:
             quality_score=points,
             grade=quality_checks.grade(points),
             issues=issues,
+            incomplete=checked.incomplete,
             total_chunks=len(chunks),
             fallback_chunks=fallback_chunks,
             fallback_reason=fallback_reason,
@@ -587,11 +591,11 @@ class AgenticTranslator:
         prompt = self._build_literal_translation_prompt(text, context, terminology, names)
         try:
             answer, tokens = await self._ask_model(prompt)
-        except IncompleteAnswer:
+        except IncompleteAnswer as e:
             if len(chunk) < MIN_CHUNK_CHARS * 2:
                 raise
             answers = []
-            tokens = 0
+            tokens = e.tokens
             for part in self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1, names=names):
                 part_answer, part_tokens = await self._literal_translation(part, context, terminology)
                 answers.append(part_answer)
@@ -686,26 +690,17 @@ class AgenticTranslator:
     def _split_into_chunks(
         self, text: str, max_chars: int = MAX_CHUNK_CHARS, names: Iterable[str] = ()
     ) -> List[str]:
-        """Split text into chunks of at most max_chars, at the best place each part has, never inside a name."""
-
-        def cut_by_length(part: str) -> List[str]:
-            pieces = []
-            while len(part) > max_chars:
-                cut = max_chars
-                for name in names:
-                    # A name that starts before the cut and ends after it
-                    start = part.find(name, max(0, max_chars - len(name) + 1), max_chars + len(name) - 1)
-                    if 0 < start < cut:
-                        cut = start
-                pieces.append(part[:cut])
-                part = part[cut:]
-            return [*pieces, part]
+        """Split text into chunks of about max_chars, at the best place each part has, never inside a name."""
+        # Each name is one character while the text is cut (a private one, so no text has it), longest name first.
+        marks = {chr(0xF0000 + i): name for i, name in enumerate(sorted(set(names), key=len, reverse=True))}
+        for mark, name in marks.items():
+            text = text.replace(name, mark)
 
         def split(part: str, level: int) -> List[str]:
             if len(part) <= max_chars:
                 return [part]
             if level == len(_CUT_POINTS):
-                return cut_by_length(part)
+                return [part[i:i + max_chars] for i in range(0, len(part), max_chars)]
             pieces: List[str] = []
             for piece in re.split(_CUT_POINTS[level], part):
                 if pieces and len(pieces[-1]) + len(piece) <= max_chars:
@@ -714,7 +709,10 @@ class AgenticTranslator:
                     pieces.append(piece)
             return [small for piece in pieces for small in split(piece, level + 1)]
 
-        return [chunk.strip() for chunk in split(text, 0) if chunk.strip()] or [text]
+        chunks = [chunk.strip() for chunk in split(text, 0) if chunk.strip()] or [text]
+        for mark, name in marks.items():
+            chunks = [chunk.replace(mark, name) for chunk in chunks]
+        return chunks
 
     def _apply_terminology_replacements(
         self,

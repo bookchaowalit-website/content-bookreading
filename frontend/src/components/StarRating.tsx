@@ -43,6 +43,8 @@ export default function StarRating({
         {[1, 2, 3, 4, 5].map((star) => (
           <button
             key={star}
+            type="button"
+            aria-label={`${star} ดาว: ${labels[star as 1 | 2 | 3 | 4 | 5]}`}
             onClick={() => !disabled && onRate(star)}
             onMouseEnter={() => !disabled && setHover(star)}
             onMouseLeave={() => !disabled && setHover(0)}

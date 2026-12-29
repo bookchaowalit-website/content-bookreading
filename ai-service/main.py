@@ -191,6 +191,7 @@ class AgenticTranslateResponse(BaseModel):
     quality_score: Optional[float] = None  # 0-100, see quality_checks
     grade: Optional[str] = None
     issues: List[str] = []
+    incomplete: bool = False  # Part of the source is probably missing
     total_chunks: int = 0
     fallback_chunks: int = 0  # Parts Google Translate did because the model failed
     fallback_reason: Optional[str] = None
@@ -1308,6 +1309,7 @@ async def translate_agentic(request: AgenticTranslateRequest):
             quality_score=result.quality_score,
             grade=result.grade,
             issues=result.issues,
+            incomplete=result.incomplete,
             total_chunks=result.total_chunks,
             fallback_chunks=result.fallback_chunks,
             fallback_reason=result.fallback_reason or None,

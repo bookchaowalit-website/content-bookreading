@@ -10,6 +10,7 @@ export interface AgenticReport {
   quality_score?: number | null; // 0-100
   grade?: string | null;
   issues?: string[];
+  incomplete?: boolean; // part of the source is probably missing
   total_chunks?: number;
   fallback_chunks?: number;
   fallback_reason?: string | null;
@@ -30,11 +31,6 @@ export function fallbackWarning(report: AgenticReport): string | null {
   const part = failed >= total ? 'ทั้งบท' : `${failed} จาก ${total} ช่วง`;
   const reason = translationErrors[report.fallback_reason ?? '']?.message;
   return `AI แปลไม่สำเร็จ จึงใช้ Google Translate แทน${part === 'ทั้งบท' ? '' : ' '}${part}${reason ? ` (${reason})` : ''}`;
-}
-
-// The checks found that text is probably missing: any other single fault still leaves a grade of C or better.
-export function isIncomplete(report: AgenticReport): boolean {
-  return report.grade === 'D';
 }
 
 export function toTranslationStats(report: AgenticReport): TranslationStats {

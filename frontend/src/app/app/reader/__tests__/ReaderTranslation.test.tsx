@@ -154,7 +154,7 @@ describe('reader translation', () => {
   });
 
   it('keeps the old text when the new one has text missing', async () => {
-    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'D', quality_score: 55, issues: ['คำแปลสั้นผิดปกติ'] });
+    mocks.translateAgentic.mockResolvedValue({ ...answer, grade: 'B', quality_score: 80, incomplete: true, issues: ['บทพูดน้อยกว่าต้นฉบับ 1 ช่วง'] });
     openChapter('คำแปลเดิม');
     await refine();
 

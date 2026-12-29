@@ -26,7 +26,7 @@ def points(source, translated, terms=None):
 def test_a_whole_translation_scores_above_one_that_lost_half():
     assert points(SOURCE, THAI, NAMES) == 100
     half = quality_checks.check_passage(SOURCE, THAI[: len(THAI) // 2], {})
-    assert half.too_short == 1
+    assert half.too_short == 1 and half.incomplete
     assert quality_checks.grade(quality_checks.score(half)) == "D"
     assert "ข้อความหาย" in quality_checks.issues(half)[0]
 
@@ -36,7 +36,8 @@ def test_untranslated_text_a_lost_name_and_lost_dialogue_are_found():
     misspelt = THAI.replace("หยุนเช่อ", "หยุนเฉ่อ")
     assert quality_checks.check_passage(SOURCE, misspelt, NAMES).missing_terms == ["หยุนเช่อ"]
     talk = "“走。”他说。“去哪？”她问。“回家。”他答。"
-    assert quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {}).lost_dialogue == 1
+    lost = quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {})
+    assert lost.lost_dialogue == 1 and lost.incomplete
     assert quality_checks.check_passage(talk, '"ไป" เขาว่า "ไปไหน" นางถาม "กลับบ้าน" เขาตอบ', {}).lost_dialogue == 0
 
 
@@ -53,13 +54,14 @@ def test_every_chunk_fits_and_no_text_is_lost(separator):
     assert all(chunk.endswith("”") for chunk in chunks)
 
 
+@pytest.mark.parametrize("name", ["司空度", "天、地、人"])
 @pytest.mark.parametrize("before", range(2996, 3001))
-def test_a_name_is_never_cut_in_two(before):
-    text = "云" * before + "司空度" + "云" * 3500
-    chunks = AgenticTranslator()._split_into_chunks(text, names=["司空度"])
+def test_a_name_is_never_cut_in_two(before, name):
+    text = "云" * before + name + "云" * 3500
+    chunks = AgenticTranslator()._split_into_chunks(text, names=["地", name])
     assert "".join(chunks) == text
-    assert max(map(len, chunks)) <= agentic_translator.MAX_CHUNK_CHARS
-    assert sum("司空度" in chunk for chunk in chunks) == 1
+    assert len(chunks) == 3
+    assert sum(name in chunk for chunk in chunks) == 1
 
 
 def answer(reason, content="ครึ่งบท"):
@@ -69,8 +71,10 @@ def answer(reason, content="ครึ่งบท"):
 def test_a_cut_off_or_empty_openai_answer_is_an_error():
     assert llm_models.openai_text(answer("stop")) == "ครึ่งบท"
     for bad in (answer("length"), answer("content_filter"), answer("stop", None)):
-        with pytest.raises(llm_models.IncompleteAnswer):
+        bad.usage = SimpleNamespace(total_tokens=9)
+        with pytest.raises(llm_models.IncompleteAnswer) as error:
             llm_models.openai_text(bad)
+        assert error.value.tokens == 9
 
 
 class ApiError(Exception):
@@ -120,13 +124,14 @@ async def test_a_cut_off_chunk_is_translated_again_in_parts(monkeypatch):
 
     def reply(prompt):
         if prompt.count("云来了") > 200:
-            raise llm_models.IncompleteAnswer("cut")
+            raise llm_models.IncompleteAnswer("cut", tokens=1000)
         return "เมฆมาแล้ว" * prompt.count("云来了")
 
     scripted(monkeypatch, translator, reply)
     result = await translator.translate_text("云来了。" * 600)
     assert result.literal_translation.count("เมฆมาแล้ว") == 600
     assert (result.fallback_chunks, result.model_used) == (0, translator.openai_model)
+    assert result.tokens_used > 1000 and result.tokens_used % 1000 != 0
 
 
 async def test_google_translate_is_reported(monkeypatch):

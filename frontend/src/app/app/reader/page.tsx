@@ -11,7 +11,7 @@ import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { getErrorDisplay } from '@/lib/translationErrors';
-import { fallbackWarning, isIncomplete, providerWithKey, toTranslationStats, type AIProvider, type TranslationStats } from '@/lib/translationResult';
+import { fallbackWarning, providerWithKey, toTranslationStats, type AIProvider, type TranslationStats } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -198,6 +198,8 @@ export default function ReaderPage() {
       setLineSpacing(parsed.lineSpacing || 'normal');
       setTextWidth(parsed.textWidth || 768);
     }
+    // Start with the provider that has a key; after that the reader's choice counts.
+    setSelectedProvider(providerWithKey('openai', JSON.parse(localStorage.getItem('appSettings') || '{}')));
   }, []);
 
   // Save settings
@@ -482,11 +484,6 @@ export default function ReaderPage() {
       chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, stats } : ch)),
     });
 
-  const openRefineModal = () => {
-    setSelectedProvider(providerWithKey(selectedProvider, JSON.parse(localStorage.getItem('appSettings') || '{}')));
-    setShowRefineModal(true);
-  };
-
   const handleTranslate = async () => {
     if (!novelData || novelData.chapters.length === 0) return;
 
@@ -542,7 +539,7 @@ export default function ReaderPage() {
           chapterTitle: currentChapter.title,
           genre: settings.defaultGenre || 'fantasy',
           tone: settings.defaultTone || 'dark',
-          provider: providerWithKey(selectedProvider, settings),
+          provider: selectedProvider,
           twoStep: settings.twoStepTranslation !== false,
           pronounStyle: settings.pronounStyle || 'traditional',
           openaiApiKey: settings.openaiApiKey,
@@ -612,7 +609,7 @@ export default function ReaderPage() {
 
       // Neither a Google translation nor one with text missing may replace the one the reader wanted to improve.
       const stats = toTranslationStats(agenticResult);
-      if (fallbackWarning(agenticResult) || isIncomplete(agenticResult)) {
+      if (fallbackWarning(agenticResult) || agenticResult.incomplete) {
         setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...stats.warnings].join('\n'));
         return;
       }
@@ -1128,6 +1125,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ขนาด:</span>
               <select
+                aria-label="ขนาดตัวอักษร"
                 value={fontSize}
                 onChange={(e) => setFontSize(e.target.value as FontSize)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1143,6 +1141,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ฟอนต์:</span>
               <select
+                aria-label="ฟอนต์"
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value as FontFamily)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1158,6 +1157,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">บรรทัด:</span>
               <select
+                aria-label="ระยะบรรทัด"
                 value={lineSpacing}
                 onChange={(e) => setLineSpacing(e.target.value as LineSpacing)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1174,6 +1174,7 @@ export default function ReaderPage() {
               <span className="text-sm text-gray-500 dark:text-gray-400">กว้าง:</span>
               <input
                 type="range"
+                aria-label="ความกว้างของข้อความ"
                 min="480"
                 max="1200"
                 step="40"
@@ -1276,13 +1277,13 @@ export default function ReaderPage() {
                   {translationStats && (
                     <div className="text-xs text-gray-500 dark:text-gray-400">
                       ใช้: {translationStats.model}
-                      {translationStats.tokens ? ` (${translationStats.tokens} tokens)` : ''}
+                      {translationStats.tokens > 0 && <span className="whitespace-nowrap"> ({translationStats.tokens} tokens)</span>}
                     </div>
                   )}
 
                   {/* Refine Button */}
                   <button
-                    onClick={openRefineModal}
+                    onClick={() => setShowRefineModal(true)}
                     disabled={isRefining}
                     className="disabled:opacity-60 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
                   >
@@ -1292,14 +1293,16 @@ export default function ReaderPage() {
 
                 {/* What the checks found, and what the AI model did not translate */}
                 {translationStats && translationStats.warnings.length > 0 && (
-                  <ul
+                  <div
                     role="status"
-                    className="mt-3 space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100"
+                    className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100"
                   >
-                    {translationStats.warnings.map(warning => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
+                    <ul className="space-y-1">
+                      {translationStats.warnings.map(warning => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {/* New: Star Rating & Translation Feedback */}

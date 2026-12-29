@@ -405,6 +405,7 @@ export const aiApi = {
     quality_score?: number | null; // 0-100
     grade?: string | null;
     issues?: string[];
+    incomplete?: boolean; // part of the source is probably missing
     total_chunks?: number;
     fallback_chunks?: number; // parts Google Translate did because the model failed
     fallback_reason?: string | null;
