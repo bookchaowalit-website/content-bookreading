@@ -210,6 +210,20 @@ describe('API Client (@/lib/api)', () => {
     });
   });
 
+  it('saves a translation made in the browser with its text', async () => {
+    const { chapterApi } = await loadApi();
+    mockInstance.post.mockResolvedValue({ data: { data: { id: 'c1', content: 'คำแปลใหม่' } } });
+
+    const chapter = await chapterApi.saveTranslation('c1', 'คำแปลใหม่', 'model-a');
+
+    expect(mockInstance.post).toHaveBeenCalledWith('/api/chapters/translate?id=c1', {
+      target_lang: 'th',
+      translated_text: 'คำแปลใหม่',
+      model_used: 'model-a',
+    });
+    expect(chapter.content).toBe('คำแปลใหม่');
+  });
+
   describe('AI API (backend proxy)', () => {
     it('sends ai-service calls to the backend /api/ai proxy, never axios directly', async () => {
       const { aiApi } = await loadApi();

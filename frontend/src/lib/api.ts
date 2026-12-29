@@ -270,6 +270,16 @@ export const chapterApi = {
     });
     return response.data.data;
   },
+
+  // Save a translation made in the browser as the chapter text every reader sees (admin only).
+  async saveTranslation(id: string, translatedText: string, modelUsed: string): Promise<Chapter> {
+    const response = await apiClient.post(`/api/chapters/translate?id=${id}`, {
+      target_lang: 'th',
+      translated_text: translatedText,
+      model_used: modelUsed,
+    });
+    return response.data.data;
+  },
 };
 
 // Translation History API
@@ -392,11 +402,12 @@ export const aiApi = {
     provider: string;
     tokens_used: number;
     terms_applied: string[];
-    quality_score: number;
-    grade?: string;
-    overall_score?: number;
+    quality_score?: number | null; // 0-100
+    grade?: string | null;
     issues?: string[];
-    strengths?: string[];
+    total_chunks?: number;
+    fallback_chunks?: number; // parts Google Translate did because the model failed
+    fallback_reason?: string | null;
   }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate/agentic`, {
       text,

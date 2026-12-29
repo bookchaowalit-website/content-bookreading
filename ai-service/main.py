@@ -78,6 +78,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from llm_models import failure_code
 from name_protect import protect_text, restore_text
 from terminology import KNOWN_TERMINOLOGY
 
@@ -187,7 +188,12 @@ class AgenticTranslateResponse(BaseModel):
     provider: str
     tokens_used: int = 0
     terms_applied: List[str] = []
-    quality_score: float = 0.0
+    quality_score: Optional[float] = None  # 0-100, see quality_checks
+    grade: Optional[str] = None
+    issues: List[str] = []
+    total_chunks: int = 0
+    fallback_chunks: int = 0  # Parts Google Translate did because the model failed
+    fallback_reason: Optional[str] = None
 
 
 class InitializeContextRequest(BaseModel):
@@ -336,20 +342,22 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
         try:
             translator = TranslatePyTranslator()
             result = translator.translate(chunk, source_language=src, destination_language=tgt)
-            return result.result
+            if result.result:
+                return result.result
         except Exception as e:
             print(f"translatepy failed: {e}")
 
         # Method 2: Try deep_translator as fallback
         try:
             deep_translator = GoogleTranslator(source=src, target=tgt)
-            return deep_translator.translate(chunk)
+            result = deep_translator.translate(chunk)
+            if result:
+                return result
         except Exception as e:
             print(f"deep_translator failed: {e}")
 
-        # Return original if all methods fail
-        print("All translation methods failed for chunk")
-        return chunk
+        # The source text must not pass for a translation
+        raise RuntimeError("All translation methods failed")
 
     if len(processed_text) > max_chars:
         chunks = []
@@ -1298,8 +1306,15 @@ async def translate_agentic(request: AgenticTranslateRequest):
             tokens_used=result.tokens_used,
             terms_applied=result.terms_applied,
             quality_score=result.quality_score,
+            grade=result.grade,
+            issues=result.issues,
+            total_chunks=result.total_chunks,
+            fallback_chunks=result.fallback_chunks,
+            fallback_reason=result.fallback_reason or None,
         )
-        
+
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -1316,6 +1331,9 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 model_used="google-translate",
                 provider="google_translate",
                 tokens_used=len(request.text),
+                total_chunks=1,
+                fallback_chunks=1,
+                fallback_reason=failure_code(e),
             )
         except Exception as fallback_error:
             raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")

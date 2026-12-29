@@ -54,3 +54,31 @@ def gemini_text(response: Any) -> str:
     if not response.text:
         raise IncompleteAnswer("Gemini returned no text")
     return response.text
+
+
+def openai_text(response: Any) -> str:
+    """The text of an OpenAI answer; a cut-off, filtered or empty answer is an error, not a translation."""
+    choice = response.choices[0]
+    reason = getattr(choice, "finish_reason", None)
+    if reason in ("length", "content_filter"):
+        raise IncompleteAnswer(f"OpenAI stopped before the text was complete ({reason})")
+    if not choice.message.content:
+        raise IncompleteAnswer("OpenAI returned no text")
+    return choice.message.content
+
+
+def failure_code(error: BaseException) -> str:
+    """Why a model call failed, as one of the codes in frontend/src/lib/translationErrors.ts."""
+    message = str(error).lower()
+    status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    if isinstance(error, IncompleteAnswer):
+        return "INCOMPLETE_ANSWER"
+    if "insufficient_quota" in message or "billing" in message:
+        return "QUOTA_EXCEEDED"
+    if status in (401, 403) or "api key not valid" in message or "api_key_invalid" in message:
+        return "API_KEY_INVALID"
+    if status == 429:
+        return "RATE_LIMITED"
+    if "timeout" in type(error).__name__.lower() or "timed out" in message:
+        return "TIMEOUT"
+    return "SERVER_ERROR"

@@ -19,13 +19,30 @@ from google import genai
 # Fallback: Google Translate
 from deep_translator import GoogleTranslator
 
+import quality_checks
 from llm_models import (
     GEMINI_THINKING_ROOM,
     IncompleteAnswer,
+    failure_code,
     gemini_text,
     openai_chat_params,
+    openai_text,
     resolve_gemini_model,
     resolve_openai_model,
+)
+
+
+# One chunk of 3,000 Chinese characters is about 9,000 Thai characters.
+MAX_ANSWER_TOKENS = 8000
+MAX_CHUNK_CHARS = 3000
+# An answer cut off at the token limit is asked for again in halves, down to this size.
+MIN_CHUNK_CHARS = 300
+
+# Where a text may be cut, best place first: paragraph, line, end of a sentence (after its closing quote).
+_CUT_POINTS = (
+    r"(?<=\n\n)",
+    r"(?<=\n)",
+    r"(?<=[。！？!?…”」』])(?![。！？!?…”」』])",
 )
 
 
@@ -79,7 +96,12 @@ class TranslationResult:
     provider: str
     tokens_used: int = 0
     terms_applied: List[str] = field(default_factory=list)
-    quality_score: float = 0.0
+    quality_score: float = 0.0  # 0-100, see quality_checks
+    grade: str = ""
+    issues: List[str] = field(default_factory=list)
+    total_chunks: int = 0
+    fallback_chunks: int = 0  # Chunks Google Translate did because the model failed
+    fallback_reason: str = ""  # A code from llm_models.failure_code
 
 
 class AgenticTranslator:
@@ -292,6 +314,9 @@ class AgenticTranslator:
 ## ชื่อที่ห้ามเปลี่ยนแปลง
 {protected_names}
 
+## ต้นฉบับภาษาจีน (ใช้ตรวจความหมาย)
+{original_text}
+
 ## การแปลคร่าว (Literal Translation)
 {literal_translation}
 
@@ -300,8 +325,8 @@ class AgenticTranslator:
 **คำแนะนำในการขัดเกลา - สำคัญมาก!**
 1. ปรับปรุงสำนวนให้เป็นภาษานิยายที่อ่านสนุก ไม่แข็งทื่อ
 2. **รักษาชื่อตัวละครและสถานที่ไว้ทุกประการ - ห้ามเปลี่ยนแปลง!**
-3. รักษาความหมายเดิมไว้ทุกประการ
-4. เพิ่มอารมณ์และความรู้สึกในบทบรรยาย
+3. รักษาความหมายตามต้นฉบับไว้ทุกประการ ถ้าการแปลคร่าวผิดหรือตกหล่น ให้แก้ตามต้นฉบับ
+4. ถ่ายทอดอารมณ์เท่าที่ต้นฉบับมี ห้ามตัดเนื้อหาออกหรือแต่งเพิ่ม
 5. ทำให้บทสนทนามีชีวิตชีวา เหมาะกับบุคลิกตัวละคร
 6. ใช้คำเชื่อมที่เหมาะสม เช่น "จึง", "ก็", "แล้ว", "เมื่อ"
 7. **ห้ามใช้ภาษาอังกฤษผสมในข้อความไทย**
@@ -365,7 +390,7 @@ class AgenticTranslator:
     async def translate_with_openai(
         self,
         prompt: str,
-        max_tokens: int = 4000,
+        max_tokens: int = MAX_ANSWER_TOKENS,
     ) -> Tuple[str, int]:
         """Translate using OpenAI GPT"""
         client = self._get_openai_client()
@@ -378,12 +403,12 @@ class AgenticTranslator:
             **openai_chat_params(self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
         )
 
-        return response.choices[0].message.content, response.usage.total_tokens
+        return openai_text(response), response.usage.total_tokens
 
     async def translate_with_gemini(
         self,
         prompt: str,
-        max_tokens: int = 4000,
+        max_tokens: int = MAX_ANSWER_TOKENS,
     ) -> Tuple[str, int]:
         """Translate using Google Gemini (new SDK)"""
         client = self._get_gemini_client()
@@ -464,115 +489,137 @@ class AgenticTranslator:
         # Clean text first
         cleaned_text = self._clean_source_text(text)
 
-        # Pre-process: Replace all known terms with placeholders
-        # This is the KEY FIX - names become [[หยุนเช่อ]] before LLM sees them
-        processed_text, placeholders = self._preprocess_terminology_for_llm(
-            cleaned_text, terminology, context.main_characters
-        )
-
-        # Split into manageable chunks
-        chunks = self._split_into_chunks(processed_text, max_chars=3000)
-
         all_literal = []
         all_polished = []
+        checks = []
+        unpolished = False
+        terms_applied: Dict[str, str] = {}
         total_tokens = 0
-        terms_applied = list(placeholders.keys())  # Track what was preprocessed
+        fallback_chunks = 0
+        fallback_reason = ""
 
+        chunks = self._split_into_chunks(cleaned_text)
         for chunk in chunks:
-            # Step 1: Literal translation (with placeholders in text)
-            literal_prompt = self._build_literal_translation_prompt(
-                chunk, context, terminology, placeholders
-            )
+            _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+            terms_applied.update(names)
 
             try:
-                if self.provider == LLMProvider.OPENAI:
-                    literal_result, tokens = await self.translate_with_openai(literal_prompt)
-                elif self.provider == LLMProvider.GEMINI:
-                    literal_result, tokens = await self.translate_with_gemini(literal_prompt)
+                if self.provider == LLMProvider.GOOGLE_TRANSLATE:
+                    literal = await self._google_translate_chunk(chunk, context, terminology)
                 else:
-                    # Fallback to Google Translate (synchronous)
-                    translator = GoogleTranslator(source="zh-CN", target="th")
-                    if len(chunk) > 4500:
-                        # Split into smaller chunks
-                        sub_chunks = []
-                        current = ""
-                        for paragraph in chunk.split("\n\n"):
-                            if len(current) + len(paragraph) > 4500:
-                                if current:
-                                    sub_chunks.append(current)
-                                current = paragraph
-                            else:
-                                current += "\n\n" + paragraph if current else paragraph
-                        if current:
-                            sub_chunks.append(current)
-                        literal_result = "\n\n".join([translator.translate(c) for c in sub_chunks])
-                    else:
-                        literal_result = translator.translate(chunk)
-                    tokens = 0
-
-                total_tokens += tokens
-                
-                # Post-process: Remove placeholders to get clean Thai names
-                literal_result = self._postprocess_terminology_from_llm(literal_result, placeholders)
-                all_literal.append(literal_result)
-
-                # Step 2: Polishing (if two_step enabled)
-                if two_step and self.provider != LLMProvider.GOOGLE_TRANSLATE:
-                    polish_prompt = self._build_polishing_prompt(
-                        literal_result, context, chunk, placeholders
-                    )
-
-                    try:
-                        if self.provider == LLMProvider.OPENAI:
-                            polished_result, tokens = await self.translate_with_openai(polish_prompt)
-                        else:
-                            polished_result, tokens = await self.translate_with_gemini(polish_prompt)
-                    except IncompleteAnswer as e:
-                        # The literal translation is complete: keep it instead of starting over.
-                        print(f"Polishing failed: {e}, keeping the literal translation")
-                        polished_result, tokens = literal_result, 0
-
+                    literal, tokens = await self._literal_translation(chunk, context, terminology)
                     total_tokens += tokens
-                    
-                    # Post-process again (in case polishing changed names)
-                    polished_result = self._postprocess_terminology_from_llm(polished_result, placeholders)
-                    all_polished.append(polished_result)
-                else:
-                    all_polished.append(literal_result)
-
+                from_model = self.provider != LLMProvider.GOOGLE_TRANSLATE
             except Exception as e:
-                # Fallback to Google Translate on error
+                if self.provider == LLMProvider.GOOGLE_TRANSLATE:
+                    raise
                 print(f"LLM translation failed: {e}, falling back to Google Translate")
+                fallback_chunks += 1
+                fallback_reason = fallback_reason or failure_code(e)
+                # An error here ends the chapter: untranslated text must not pass for a translation.
+                literal = await self._google_translate_chunk(chunk, context, terminology)
+                from_model = False
+
+            polished = literal
+            if two_step and from_model:
                 try:
-                    translator = GoogleTranslator(source="zh-CN", target="th")
-                    fallback = translator.translate(chunk[:4500] if len(chunk) > 4500 else chunk)
-                    # Post-process placeholders
-                    fallback = self._postprocess_terminology_from_llm(fallback, placeholders)
-                except Exception:
-                    fallback = self._postprocess_terminology_from_llm(chunk, placeholders)
-                all_literal.append(fallback)
-                all_polished.append(fallback)
+                    polished, tokens = await self._polish(literal, chunk, context, terminology)
+                    total_tokens += tokens
+                    if quality_checks.is_too_short(chunk, polished) and not quality_checks.is_too_short(chunk, literal):
+                        raise IncompleteAnswer("Polishing dropped part of the text")
+                except Exception as e:
+                    # The literal translation is complete: keep it instead of starting over.
+                    print(f"Polishing failed: {e}, keeping the literal translation")
+                    polished = literal
+                    unpolished = True
 
-        # Combine results
-        literal_translation = "\n\n".join(all_literal)
+            all_literal.append(literal)
+            all_polished.append(polished)
+            checks.append(quality_checks.check_passage(chunk, polished, names))
+
         polished_translation = "\n\n".join(all_polished)
+        checked = quality_checks.merge(checks)
+        points = quality_checks.score(checked, fallback_chunks)
+        issues = quality_checks.issues(checked)
+        if unpolished:
+            issues.append("บางช่วงยังไม่ได้เกลาสำนวน")
 
-        # Final post-process (safety check)
-        polished_translation = self._postprocess_terminology_from_llm(polished_translation, placeholders)
-
-        # Format final text
-        final_text = self._format_translated_text(polished_translation)
+        model = self.openai_model if self.provider == LLMProvider.OPENAI else self.gemini_model
+        if self.provider == LLMProvider.GOOGLE_TRANSLATE or fallback_chunks == len(chunks):
+            model_used = "google-translate"
+        elif fallback_chunks:
+            model_used = f"{model} + google-translate"
+        else:
+            model_used = model
 
         return TranslationResult(
-            translated_text=final_text,
-            literal_translation=literal_translation,
+            translated_text=self._format_translated_text(polished_translation),
+            literal_translation="\n\n".join(all_literal),
             polished_translation=polished_translation,
-            model_used=self.openai_model if self.provider == LLMProvider.OPENAI else self.gemini_model,
-            provider=self.provider.value,
+            model_used=model_used,
+            provider="google_translate" if model_used == "google-translate" else self.provider.value,
             tokens_used=total_tokens,
-            terms_applied=terms_applied,
-            quality_score=self._estimate_quality(final_text, cleaned_text),
+            terms_applied=list(terms_applied),
+            quality_score=points,
+            grade=quality_checks.grade(points),
+            issues=issues,
+            total_chunks=len(chunks),
+            fallback_chunks=fallback_chunks,
+            fallback_reason=fallback_reason,
         )
+
+    async def _ask_model(self, prompt: str) -> Tuple[str, int]:
+        if self.provider == LLMProvider.OPENAI:
+            return await self.translate_with_openai(prompt)
+        return await self.translate_with_gemini(prompt)
+
+    async def _literal_translation(
+        self,
+        chunk: str,
+        context: NovelContext,
+        terminology: List[TerminologyTerm],
+    ) -> Tuple[str, int]:
+        """First pass. An answer cut off at the token limit is asked for again in halves."""
+        # Known names become [[หยุนเช่อ]] before the model sees them
+        text, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+        prompt = self._build_literal_translation_prompt(text, context, terminology, names)
+        try:
+            answer, tokens = await self._ask_model(prompt)
+        except IncompleteAnswer:
+            if len(chunk) < MIN_CHUNK_CHARS * 2:
+                raise
+            answers = []
+            tokens = 0
+            for part in self._split_into_chunks(chunk, max_chars=len(chunk) // 2 + 1):
+                part_answer, part_tokens = await self._literal_translation(part, context, terminology)
+                answers.append(part_answer)
+                tokens += part_tokens
+            return "\n\n".join(answers), tokens
+        return self._postprocess_terminology_from_llm(answer, names), tokens
+
+    async def _polish(
+        self,
+        literal: str,
+        chunk: str,
+        context: NovelContext,
+        terminology: List[TerminologyTerm],
+    ) -> Tuple[str, int]:
+        """Second pass: better Thai, checked against the source."""
+        text, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+        answer, tokens = await self._ask_model(self._build_polishing_prompt(literal, context, text, names))
+        return self._postprocess_terminology_from_llm(answer, names), tokens
+
+    async def _google_translate_chunk(
+        self,
+        chunk: str,
+        context: NovelContext,
+        terminology: List[TerminologyTerm],
+    ) -> str:
+        text, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
+        translated = await self.translate_with_google_translate(text)
+        if not translated:
+            raise RuntimeError("Google Translate returned no text")
+        return self._postprocess_terminology_from_llm(translated, names)
 
     async def translate_text(
         self,
@@ -634,26 +681,23 @@ class AgenticTranslator:
 
         return result.strip()
 
-    def _split_into_chunks(self, text: str, max_chars: int = 3000) -> List[str]:
-        """Split text into chunks for translation"""
-        if len(text) <= max_chars:
-            return [text]
+    def _split_into_chunks(self, text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
+        """Split text into chunks of at most max_chars, at the best place each part has."""
 
-        chunks = []
-        current = ""
+        def split(part: str, level: int) -> List[str]:
+            if len(part) <= max_chars:
+                return [part]
+            if level == len(_CUT_POINTS):
+                return [part[i:i + max_chars] for i in range(0, len(part), max_chars)]
+            pieces: List[str] = []
+            for piece in re.split(_CUT_POINTS[level], part):
+                if pieces and len(pieces[-1]) + len(piece) <= max_chars:
+                    pieces[-1] += piece
+                elif piece:
+                    pieces.append(piece)
+            return [small for piece in pieces for small in split(piece, level + 1)]
 
-        for paragraph in text.split("\n\n"):
-            if len(current) + len(paragraph) > max_chars:
-                if current:
-                    chunks.append(current)
-                current = paragraph
-            else:
-                current += "\n\n" + paragraph if current else paragraph
-
-        if current:
-            chunks.append(current)
-
-        return chunks
+        return [chunk.strip() for chunk in split(text, 0) if chunk.strip()] or [text]
 
     def _apply_terminology_replacements(
         self,
@@ -693,34 +737,6 @@ class AgenticTranslator:
         result = re.sub(r'\n{3,}', '\n\n', result)
 
         return result
-
-    def _estimate_quality(self, translated: str, original: str) -> float:
-        """Estimate translation quality score"""
-        # Simple heuristic based on length ratio and structure
-        if not translated or not original:
-            return 0.0
-
-        length_ratio = len(translated) / len(original)
-
-        # Good ratio for Chinese to Thai is around 1.0-1.5
-        if 0.8 <= length_ratio <= 1.8:
-            ratio_score = 1.0
-        elif 0.5 <= length_ratio <= 2.0:
-            ratio_score = 0.7
-        else:
-            ratio_score = 0.5
-
-        # Check for dialogue preservation
-        original_dialogues = len(re.findall(r'["「\'"]', original))
-        translated_dialogues = len(re.findall(r'["「\'"]', translated))
-
-        if original_dialogues > 0:
-            dialogue_ratio = translated_dialogues / original_dialogues
-            dialogue_score = min(1.0, dialogue_ratio)
-        else:
-            dialogue_score = 1.0
-
-        return (ratio_score * 0.6 + dialogue_score * 0.4)
 
 
 # ==================== TERMINOLOGY MANAGER ====================
