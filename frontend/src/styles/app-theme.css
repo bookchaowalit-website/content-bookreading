@@ -24,7 +24,7 @@
   --color-brand-to: #9333ea;
   --color-border-strong: #6b7280;
 
-  /* next/font exposes Inter (Latin) and Noto Sans Thai as these variables on <html> (src/app/layout.tsx).
+  /* fonts.ts exposes Inter (Latin) and Noto Sans Thai as these variables on <html> (src/app/layout.tsx).
    * Latin-first stack: Inter for Latin, Noto Sans Thai for Thai. */
   --font-sans: var(--font-inter), var(--font-noto), system-ui, sans-serif;
   --font-serif: var(--font-noto), Georgia, serif;

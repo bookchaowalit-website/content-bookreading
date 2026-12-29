@@ -1,23 +1,8 @@
 import type { Metadata } from 'next'
-import { Inter, Sarabun, Noto_Sans_Thai } from 'next/font/google'
+import { inter, sarabun, notoSansThai, preloadFonts } from './fonts'
 import '@/styles/globals.css'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { ToastProvider } from '@/providers/ToastProvider'
-
-// Font variables go on <html> (design-floor adoption step: next/font classes on html, not body, so
-// the variables resolve at the root). Noto Sans Thai is the default Thai face (thai-font rule);
-// Sarabun stays loaded only for the reader's own font choice.
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
-const sarabun = Sarabun({
-  subsets: ['thai', 'latin'],
-  weight: ['300', '400', '600', '700'],
-  variable: '--font-sarabun',
-})
-const notoSansThai = Noto_Sans_Thai({
-  subsets: ['thai', 'latin'],
-  weight: ['300', '400', '600', '700'],
-  variable: '--font-noto',
-})
 
 export const metadata: Metadata = {
   title: 'BookReading - อ่านนิยายแปลอัตโนมัติ',
@@ -38,6 +23,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  preloadFonts(inter, sarabun, notoSansThai)
   return (
     <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable}`}>
       <body className="font-sans">
