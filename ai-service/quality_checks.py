@@ -12,7 +12,7 @@ _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _THAI = re.compile(r"[\u0e00-\u0e7f]")
 _OPENING_QUOTES = re.compile(r"[“「『]")
 _SINGLE_QUOTES = re.compile(r"‘|(?:^|(?<=\s))'(?=\S)", re.MULTILINE)
-_QUOTED = re.compile(r'[“「『][^”」』]*[”」』]|"[^"]*"')
+_QUOTED = re.compile(r'“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"')
 _SENTENCE_MARK = re.compile(r"[。！？…，,!?.～—]")
 _DIALOGUE_DASH = re.compile(r"^\s*[-–—]", re.MULTILINE)
 

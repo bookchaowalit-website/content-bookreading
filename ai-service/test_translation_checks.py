@@ -44,6 +44,8 @@ def test_untranslated_text_a_lost_name_and_lost_dialogue_are_found():
     lost = quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {})
     assert lost.lost_dialogue == 1 and lost.incomplete
     assert quality_checks.check_passage(talk, '"ไป" เขาว่า "ไปไหน" นางถาม "กลับบ้าน" เขาตอบ', {}).lost_dialogue == 0
+    nested = "他说：“去找『火球术』的人。”" * 3
+    assert quality_checks.check_passage(nested, "เขาบอกให้ไปหาคนที่ใช้วิชาลูกไฟเป็น", {}).lost_dialogue == 1
     skills = "他会「御剑术」「火球术」「冰封术」。"
     assert quality_checks.check_passage(skills, "เขาใช้วิชาบังคับกระบี่ ลูกไฟ และผนึกน้ำแข็งได้", {}).lost_dialogue == 0
     assert quality_checks.check_passage(talk, "‘ไป’ ‘ไปไหน’ ‘กลับบ้าน’", {}).lost_dialogue == 0
@@ -293,3 +295,30 @@ async def test_a_slow_model_does_not_hold_the_chapter_past_the_sites_limit(monke
     monkeypatch.setattr(translator, "translate_with_openai", model)
     result = await asyncio.wait_for(translator.translate_text(SOURCE), 2)
     assert (result.fallback_chunks, result.unpolished) == (fallbacks, unpolished)
+
+
+async def test_all_chunks_are_translated_before_the_first_is_polished(monkeypatch):
+    monkeypatch.setattr(agentic_translator, "CHUNKS_AT_ONCE", 1)
+    translator = AgenticTranslator()
+    prompts = []
+
+    async def model(prompt, max_tokens=0):
+        prompts.append(prompt)
+        await asyncio.sleep(0.01)
+        return "เมฆ" * 1000, 5
+
+    monkeypatch.setattr(translator, "translate_with_openai", model)
+    await translator.translate_text("\n\n".join(["云" * 1400] * 3))
+    assert [is_polish(prompt) for prompt in prompts] == [False] * 3 + [True] * 3
+
+
+async def test_a_slow_google_translate_ends_the_chapter_with_an_error(monkeypatch):
+    monkeypatch.setattr(agentic_translator, "GOOGLE_BY_SECONDS", 0.05)
+    translator = AgenticTranslator(provider=agentic_translator.LLMProvider.GOOGLE_TRANSLATE)
+
+    async def google(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(translator, "translate_with_google_translate", google)
+    with pytest.raises(TimeoutError):
+        await translator.translate_text(SOURCE)

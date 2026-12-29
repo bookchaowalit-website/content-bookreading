@@ -40,9 +40,10 @@ MAX_CHUNK_CHARS = 1500
 CHUNKS_AT_ONCE = 8
 MODEL_TIMEOUT_SECONDS = 50
 # Counted from the start of the chapter. After the first, Google Translate steps in; after the second, a chunk stays
-# unpolished. Both are reported.
+# unpolished. Both are reported. Google Translate itself has until the third.
 TRANSLATE_BY_SECONDS = 70
 POLISH_BY_SECONDS = 105
+GOOGLE_BY_SECONDS = 112
 # An answer cut off at the token limit is asked for again in halves, down to this size.
 MIN_CHUNK_CHARS = 300
 
@@ -520,11 +521,10 @@ class AgenticTranslator:
         slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
         started = asyncio.get_running_loop().time()
 
-        async def translate(chunk: str) -> _Chunk:
-            async with slots:
-                return await self._translate_chunk(chunk, context, terminology, two_step, started)
-
-        tasks = [asyncio.ensure_future(translate(chunk)) for chunk in chunks]
+        tasks = [
+            asyncio.ensure_future(self._translate_chunk(chunk, context, terminology, two_step, started, slots))
+            for chunk in chunks
+        ]
         try:
             done = await asyncio.gather(*tasks)
         finally:
@@ -575,27 +575,33 @@ class AgenticTranslator:
         terminology: List[TerminologyTerm],
         two_step: bool,
         started: float,
+        slots: asyncio.Semaphore,
     ) -> _Chunk:
+        # A slot is taken for each step, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
 
         def result(literal: str, polished: str, **details) -> _Chunk:
             return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)
 
+        async def google() -> str:
+            async with asyncio.timeout_at(started + GOOGLE_BY_SECONDS), slots:
+                return await self._google_translate_chunk(chunk, context, terminology)
+
         if self.provider == LLMProvider.GOOGLE_TRANSLATE:
-            literal = await self._google_translate_chunk(chunk, context, terminology)
+            literal = await google()
             return result(literal, literal)
         try:
-            async with asyncio.timeout_at(started + TRANSLATE_BY_SECONDS):
+            async with asyncio.timeout_at(started + TRANSLATE_BY_SECONDS), slots:
                 literal, tokens = await self._literal_translation(chunk, context, terminology)
         except Exception as e:
             print(f"LLM translation failed: {e!r}, falling back to Google Translate")
             # An error here ends the chapter: untranslated text must not pass for a translation.
-            literal = await self._google_translate_chunk(chunk, context, terminology)
+            literal = await google()
             return result(literal, literal, tokens=getattr(e, "tokens", 0), fallback_reason=failure_code(e))
         if not two_step:
             return result(literal, literal, tokens=tokens)
         try:
-            async with asyncio.timeout_at(started + POLISH_BY_SECONDS):
+            async with asyncio.timeout_at(started + POLISH_BY_SECONDS), slots:
                 polished, polish_tokens = await self._polish(literal, chunk, context, terminology)
             tokens += polish_tokens
             if quality_checks.is_too_short(chunk, polished) and not quality_checks.is_too_short(chunk, literal):
