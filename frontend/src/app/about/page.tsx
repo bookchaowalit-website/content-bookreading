@@ -26,7 +26,7 @@ export default function AboutPage() {
           {
             icon: <Languages size={24} />,
             title: 'แปลด้วย AI',
-            desc: 'OpenAI GPT-4o และ Google Gemini คุณภาพสูง',
+            desc: 'OpenAI GPT และ Google Gemini คุณภาพสูง',
           },
           {
             icon: <Shield size={24} />,

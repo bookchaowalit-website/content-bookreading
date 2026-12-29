@@ -18,22 +18,21 @@ from typing import List, Dict, Optional, Tuple
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
+from importlib.util import find_spec
 from io import BytesIO
 
 logger = logging.getLogger(__name__)
 
-# OCR
-try:
-    import easyocr
-    EASYOCR_AVAILABLE = True
-except ImportError:
-    EASYOCR_AVAILABLE = False
+# OCR. Imported on first use: it brings in torch, which novels never need.
+EASYOCR_AVAILABLE = find_spec("easyocr") is not None
 
 # Image processing
 from PIL import Image, ImageDraw, ImageFont
 
 # OpenAI for translation
 from openai import AsyncOpenAI
+
+from llm_models import openai_chat_params, resolve_openai_model
 
 # Google Gemini (new SDK - import removed as not actively used in this module)
 # Note: If Gemini support is needed, use: from google import genai
@@ -68,16 +67,6 @@ class TextRegion:
     font_size: int = 12              # Estimated font size
     is_vertical: bool = False        # Vertical text (Japanese/Chinese)
     color: str = "#000000"           # Text color
-
-
-@dataclass
-class MangaPanel:
-    """A single manga panel/page"""
-    image_path: str
-    image_data: Optional[bytes] = None
-    regions: List[TextRegion] = field(default_factory=list)
-    width: int = 0
-    height: int = 0
 
 
 @dataclass
@@ -137,6 +126,8 @@ class MangaOCRExtractor:
             raise ImportError("EasyOCR not installed. Run: pip install easyocr")
         
         if self._reader is None:
+            import easyocr
+
             self._reader = easyocr.Reader(
                 self.languages,
                 gpu=self.use_gpu,
@@ -242,11 +233,11 @@ class MangaTranslator:
         self,
         openai_api_key: str = None,
         gemini_api_key: str = None,
-        model: str = "gpt-4o",
+        model: Optional[str] = None,
     ):
         self.openai_api_key = openai_api_key
         self.gemini_api_key = gemini_api_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         
         self._openai_client = None
         self._gemini_client = None
@@ -364,13 +355,11 @@ class MangaTranslator:
 """
         
         response = await _create(client,
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=2000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
         )
         
         # Parse response
@@ -429,13 +418,11 @@ Return only a JSON array of translations:
 """
         
         response = await _create(client,
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=1000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
         )
         
         try:
@@ -523,13 +510,11 @@ Return only a JSON array:
 """
         
         response = await _create(client,
-            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=1000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
         )
         
         try:
@@ -775,7 +760,7 @@ class MangaTranslationPipeline:
         self,
         openai_api_key: str = None,
         gemini_api_key: str = None,
-        model: str = "gpt-4o",
+        model: Optional[str] = None,
         languages: List[str] = None,
     ):
         self.ocr = MangaOCRExtractor(languages=languages)
@@ -861,7 +846,7 @@ class MangaTranslationPipeline:
 def create_manga_translator(
     openai_api_key: str = None,
     gemini_api_key: str = None,
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     source_lang: str = "ko"
 ) -> MangaTranslationPipeline:
     """Factory function to create manga translator"""

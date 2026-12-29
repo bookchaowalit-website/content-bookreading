@@ -29,7 +29,7 @@ are set in `src/styles/app-theme.css`.
 Tailwind `dark:` variants respond to either. Existing components use Tailwind palette classes, so
 the token values above describe the app; they do not restyle pages on their own.
 
-Fonts load through `next/font` on `<html>`: Inter, Noto Sans Thai (default Thai face) and Sarabun
+Fonts load through `src/app/fonts.ts` on `<html>`: Inter, Noto Sans Thai (default Thai face) and Sarabun
 (only for the reader's own font choice). No runtime font CDN.
 
 Tailwind is v3 (`tailwind.config.js`). The floor's `tailwind/v3.config.snippet.js` is merged for

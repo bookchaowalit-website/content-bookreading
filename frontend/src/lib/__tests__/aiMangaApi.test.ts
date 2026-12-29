@@ -201,7 +201,7 @@ const mangaCases: Case[] = [
       tone: 'casual',
       setting: '',
       provider: undefined,
-      model: 'gpt-4o',
+      model: undefined,
       openai_api_key: undefined,
       gemini_api_key: undefined,
     },
@@ -265,7 +265,7 @@ const mangaCases: Case[] = [
       series_title: '',
       tone: 'casual',
       provider: undefined,
-      model: 'gpt-4o',
+      model: undefined,
       openai_api_key: undefined,
       gemini_api_key: undefined,
     },
@@ -428,7 +428,7 @@ describe('@/lib/api AI and manga calls', () => {
         tone: 'formal',
         setting: 'school',
         provider: 'openai',
-        model: 'gpt-4o-mini',
+        model: 'gpt-6-luna',
       });
 
       expect(mockInstance.post).toHaveBeenCalledWith(
@@ -443,7 +443,7 @@ describe('@/lib/api AI and manga calls', () => {
           tone: 'formal',
           setting: 'school',
           provider: 'openai',
-          model: 'gpt-4o-mini',
+          model: 'gpt-6-luna',
         })
       );
     });

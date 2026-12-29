@@ -5,12 +5,13 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, translationApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
+import api, { authHeader, aiApi, novelApi, chapterApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
 import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { getErrorDisplay } from '@/lib/translationErrors';
+import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -36,7 +37,6 @@ type ViewMode = 'original' | 'translated' | 'sideBySide';
 type FontSize = 'small' | 'medium' | 'large' | 'xlarge';
 type FontFamily = 'sarabun' | 'noto' | 'inter' | 'system';
 type LineSpacing = 'tight' | 'normal' | 'relaxed' | 'loose';
-type AIModel = 'gpt-4o' | 'gpt-4o-mini' | 'gpt-4-turbo' | 'gemini-1.5-pro' | 'gemini-2.0-flash';
 
 interface Chapter {
   chapter_number: number;
@@ -47,11 +47,7 @@ interface Chapter {
   translated?: string;
   isTranslated?: boolean;
   id?: string;
-  translationQuality?: {
-    grade: string;
-    overall_score: number;
-    issues: string[];
-  };
+  report?: AgenticReport; // How the text in `translated` was made
 }
 
 interface NovelData {
@@ -156,6 +152,8 @@ export default function ReaderPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
   const [error, setError] = useState('');
+  // A finished translation whose save failed; the button in the error box saves it again.
+  const [unsaved, setUnsaved] = useState<{ chapter: Chapter; translated: string; report: AgenticReport } | null>(null);
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateProgress, setTranslateProgress] = useState(0);
@@ -175,14 +173,9 @@ export default function ReaderPage() {
   // backend allows it for admins only, so readers skip those calls.
   const { isAdmin } = useIsAdmin();
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<AIModel>('gpt-4o');
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
-  const [translationStats, setTranslationStats] = useState<{
-    model: string;
-    tokens: number;
-    quality?: { grade: string; score: number };
-  } | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -207,6 +200,8 @@ export default function ReaderPage() {
       setLineSpacing(parsed.lineSpacing || 'normal');
       setTextWidth(parsed.textWidth || 768);
     }
+    // Start with the provider that has a key; after that the reader's choice counts.
+    setSelectedProvider(providerWithKey('openai', JSON.parse(localStorage.getItem('appSettings') || '{}')));
   }, []);
 
   // Save settings
@@ -239,6 +234,7 @@ export default function ReaderPage() {
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
     setIsLoading(true);
     setError('');
+    setUnsaved(null);
     setNovelData(null);
     setTranslateProgress(0);
 
@@ -300,6 +296,7 @@ export default function ReaderPage() {
               content: ch.original_content || '',
               translated: ch.content || undefined,
               isTranslated: ch.is_translated || false,
+              report: ch.translation_report,
               id: ch.id,
             })),
             currentChapterIndex: initialChapterIndex,
@@ -473,11 +470,35 @@ export default function ReaderPage() {
     }
   };
 
+  // Save to the chapter every reader sees (admin only; readers keep their own translation locally).
+  const saveTranslation = async (chapter: Chapter, translated: string, report: AgenticReport) => {
+    if (!chapter.id || !isAdmin) return;
+    setUnsaved(null);
+    try {
+      await chapterApi.saveTranslation(chapter.id, translated, report);
+      setError('');
+    } catch (err) {
+      console.error('Failed to save translation:', err);
+      setUnsaved({ chapter, translated, report });
+      setError(`แปลบทที่ ${chapter.chapter_number} เสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า`);
+    }
+  };
+
+  // Written to the chapter it was made for, also when the reader has moved on meanwhile.
+  const showTranslation = (chapter: Chapter, translated: string, report?: AgenticReport) =>
+    setNovelData(prev => prev && {
+      ...prev,
+      chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
+    });
+
   const handleTranslate = async () => {
     if (!novelData || novelData.chapters.length === 0) return;
 
     setIsTranslating(true);
     setTranslateProgress(0);
+    setError('');
+    setUnsaved(null);
+    let progressInterval: ReturnType<typeof setInterval> | undefined;
 
     try {
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
@@ -486,38 +507,23 @@ export default function ReaderPage() {
       const settingsStr = localStorage.getItem('appSettings');
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
 
-      // Check for cached translation first (if chapter has an ID)
+      // Someone may have saved a translation since the page was opened.
       if (currentChapter.id) {
-        const cached = await translationApi.getCachedTranslation(currentChapter.id);
-        if (cached && cached.translated_text) {
-          // Use cached translation
-          setNovelData(prev => {
-            if (!prev) return null;
-            const updatedChapters = [...prev.chapters];
-            updatedChapters[prev.currentChapterIndex] = {
-              ...updatedChapters[prev.currentChapterIndex],
-              translated: cached.translated_text,
-            };
-            return { ...prev, chapters: updatedChapters };
-          });
-          // Show Thai tab since this chapter already has a saved translation
+        const saved = await chapterApi.getChapter(currentChapter.id).catch(() => null);
+        if (saved?.is_translated && saved.content) {
+          showTranslation(currentChapter, saved.content, saved.translation_report);
           setViewMode('translated');
-          setIsTranslating(false);
           return; // Exit early, no need to translate
         }
       }
 
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setTranslateProgress(prev => Math.min(prev + 10, 90));
       }, 500);
 
       // Use agentic translation if API keys are available
-      let result: {
-        translated_text: string;
-        model_used: string;
-        tokens?: number;
-        quality?: { grade: string; score: number };
-      };
+      let translatedText: string;
+      let report: AgenticReport;
 
       if (settings.openaiApiKey || settings.geminiApiKey) {
         // Use agentic translation with user's API keys
@@ -530,98 +536,25 @@ export default function ReaderPage() {
           chapterTitle: currentChapter.title,
           genre: settings.defaultGenre || 'fantasy',
           tone: settings.defaultTone || 'dark',
-          provider: selectedModel.includes('gemini') ? 'gemini' : 'openai',
+          provider: selectedProvider,
           twoStep: settings.twoStepTranslation !== false,
           pronounStyle: settings.pronounStyle || 'traditional',
           openaiApiKey: settings.openaiApiKey,
           geminiApiKey: settings.geminiApiKey,
         });
-        result = {
-          translated_text: agenticResult.translated_text,
-          model_used: agenticResult.model_used,
-          tokens: agenticResult.tokens_used,
-          quality: agenticResult.quality_score ? {
-            grade: agenticResult.grade || 'B',
-            score: agenticResult.quality_score
-          } : undefined
-        };
-
-        // Save translation stats
-        setTranslationStats({
-          model: agenticResult.model_used,
-          tokens: agenticResult.tokens_used,
-          quality: result.quality
-        });
+        translatedText = agenticResult.translated_text;
+        report = toReport(agenticResult);
       } else {
         // Fallback to Google Translate
         const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th');
-        result = {
-          translated_text: googleResult.translated_text,
-          model_used: 'google-translate',
-          tokens: 0
-        };
-        setTranslationStats({
-          model: 'google-translate',
-          tokens: 0
-        });
+        translatedText = googleResult.translated_text;
+        report = { model_used: 'google-translate', tokens_used: 0 };
       }
 
-      clearInterval(progressInterval);
       setTranslateProgress(100);
 
-      // Update chapter with translation in local state
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: result.translated_text,
-          translationQuality: result.quality ? {
-            grade: result.quality.grade,
-            overall_score: result.quality.score,
-            issues: []
-          } : undefined
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-
-      // Save translation to the shared chapter (admin only; readers keep it locally)
-      if (currentChapter.id && isAdmin) {
-        try {
-          const response = await fetch(`/api/chapters/translate?id=${currentChapter.id}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...authHeader(),
-            },
-            body: JSON.stringify({
-              target_lang: 'th',
-              use_context: true,
-              translated_text: result.translated_text,
-              model_used: result.model_used || 'unknown'
-            })
-          });
-          if (response.ok) {
-            const data = await response.json();
-            const savedChapter = data.data;
-            // Update local state with the backend's confirmed saved version
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[prev.currentChapterIndex] = {
-                ...updatedChapters[prev.currentChapterIndex],
-                translated: savedChapter?.content || result.translated_text,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
-            console.log('✅ Translation saved to database');
-          } else {
-            console.warn('⚠️ Backend save failed, translation still works locally');
-          }
-        } catch (err) {
-          console.error('Failed to save translation to database:', err);
-        }
-      }
+      showTranslation(currentChapter, translatedText, report);
+      await saveTranslation(currentChapter, translatedText, report);
 
       // Don't auto-switch to translated - user clicks the tab to switch
       // But since they clicked the translate tab/button, switch to Thai
@@ -630,27 +563,31 @@ export default function ReaderPage() {
       const errorInfo = getErrorDisplay(err);
       setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
     } finally {
+      clearInterval(progressInterval);
       setIsTranslating(false);
     }
   };
 
   const handleRefine = async (options: {
-    model?: AIModel;
+    provider?: AIProvider;
     improveStyle?: boolean;
     fixIssues?: boolean;
   }) => {
-    if (!novelData || !currentChapter) return;
+    // One at a time: a slow first answer must not replace a newer one.
+    if (!novelData || !currentChapter || isRefining) return;
 
     setIsRefining(true);
     setShowRefineModal(false);
+    setError('');
+    setUnsaved(null);
 
     try {
       const settingsStr = localStorage.getItem('appSettings');
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const modelToUse = options.model || selectedModel;
-      setSelectedModel(modelToUse);
+      const providerToUse = options.provider || selectedProvider;
+      setSelectedProvider(providerToUse);
 
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
@@ -661,49 +598,25 @@ export default function ReaderPage() {
         chapterTitle: currentChapter.title,
         genre: settings.defaultGenre || 'fantasy',
         tone: settings.defaultTone || 'dark',
-        provider: modelToUse.includes('gemini') ? 'gemini' : 'openai',
+        provider: providerToUse,
         twoStep: true, // Always use two-step for refinement
         pronounStyle: settings.pronounStyle || 'traditional',
         openaiApiKey: settings.openaiApiKey,
         geminiApiKey: settings.geminiApiKey,
       });
 
-      // Update with refined translation
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: agenticResult.translated_text,
-          translationQuality: {
-            grade: agenticResult.grade || 'B',
-            overall_score: agenticResult.quality_score || 80,
-            issues: agenticResult.issues || []
-          }
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-
-      setTranslationStats({
-        model: agenticResult.model_used,
-        tokens: agenticResult.tokens_used,
-        quality: {
-          grade: agenticResult.grade || 'B',
-          score: agenticResult.quality_score || 80
-        }
-      });
-
-      // Save refined translation to database
-      if (currentChapter.id) {
-        try {
-          await chapterApi.translateChapter(currentChapter.id, 'th', true);
-        } catch (err) {
-          console.error('Failed to save refined translation:', err);
-        }
+      // A Google translation, one with text missing or an unpolished draft may not replace the one the reader wanted to improve.
+      if (fallbackWarning(agenticResult) || agenticResult.incomplete || agenticResult.unpolished) {
+        setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...toTranslationStats(agenticResult).warnings].join('\n'));
+        return;
       }
 
+      const report = toReport(agenticResult);
+      showTranslation(currentChapter, agenticResult.translated_text, report);
+      await saveTranslation(currentChapter, agenticResult.translated_text, report);
     } catch (err) {
-      setError('Refinement failed. Please try again.');
+      const errorInfo = getErrorDisplay(err);
+      setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
     } finally {
       setIsRefining(false);
     }
@@ -869,6 +782,7 @@ export default function ReaderPage() {
   };
 
   const currentChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const translationStats = currentChapter?.report && toTranslationStats(currentChapter.report);
   const translatedContent = currentChapter?.translated || '';
   const originalContent = currentChapter?.content || '';
 
@@ -1033,12 +947,12 @@ export default function ReaderPage() {
       {/* Error State */}
       {error && !isLoading && (
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
-          <p className="text-red-600 dark:text-red-400">{error}</p>
+          <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => selectedNovel && loadNovel(selectedNovel)}
+            onClick={() => (unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel && loadNovel(selectedNovel))}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
-            ลองอีกครั้ง
+            {unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
           </button>
         </div>
       )}
@@ -1209,6 +1123,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ขนาด:</span>
               <select
+                aria-label="ขนาดตัวอักษร"
                 value={fontSize}
                 onChange={(e) => setFontSize(e.target.value as FontSize)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1224,6 +1139,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ฟอนต์:</span>
               <select
+                aria-label="ฟอนต์"
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value as FontFamily)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1239,6 +1155,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">บรรทัด:</span>
               <select
+                aria-label="ระยะบรรทัด"
                 value={lineSpacing}
                 onChange={(e) => setLineSpacing(e.target.value as LineSpacing)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1255,6 +1172,7 @@ export default function ReaderPage() {
               <span className="text-sm text-gray-500 dark:text-gray-400">กว้าง:</span>
               <input
                 type="range"
+                aria-label="ความกว้างของข้อความ"
                 min="480"
                 max="1200"
                 step="40"
@@ -1313,14 +1231,12 @@ export default function ReaderPage() {
                 <div className="flex items-center justify-center gap-3">
                   <span className="text-sm text-gray-500 dark:text-gray-400">โมเดล AI:</span>
                   <select
-                    value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                    value={selectedProvider}
+                    onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                     className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
                   >
-                    <option value="gpt-4o">GPT-4o (แนะนำ)</option>
-                    <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                    <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                    <option value="openai">OpenAI GPT (แนะนำ)</option>
+                    <option value="gemini">Google Gemini</option>
                   </select>
                 </div>
 
@@ -1356,19 +1272,36 @@ export default function ReaderPage() {
                   )}
 
                   {/* Model Used */}
-                  <div className="text-xs text-gray-400">
-                    ใช้: {translationStats?.model || 'AI'}
-                    {translationStats?.tokens ? ` (${translationStats.tokens} tokens)` : ''}
-                  </div>
+                  {translationStats && (
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
+                      ใช้: {translationStats.model}
+                      {translationStats.tokens > 0 && <span className="whitespace-nowrap"> ({translationStats.tokens} tokens)</span>}
+                    </div>
+                  )}
 
                   {/* Refine Button */}
                   <button
                     onClick={() => setShowRefineModal(true)}
-                    className="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
+                    disabled={isRefining}
+                    className="disabled:opacity-60 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
                   >
-                    ✨ ปรับปรุงการแปล
+                    ✨ {isRefining ? 'กำลังปรับปรุง...' : 'ปรับปรุงการแปล'}
                   </button>
                 </div>
+
+                {/* What the checks found, and what the AI model did not translate */}
+                {translationStats && translationStats.warnings.length > 0 && (
+                  <div
+                    role="status"
+                    className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100"
+                  >
+                    <ul className="space-y-1">
+                      {translationStats.warnings.map(warning => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {/* New: Star Rating & Translation Feedback */}
                 <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 space-y-4">
@@ -1520,14 +1453,12 @@ export default function ReaderPage() {
                   เปลี่ยนโมเดล AI
                 </label>
                 <select
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                  value={selectedProvider}
+                  onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
                 >
-                  <option value="gpt-4o">GPT-4o (แนะนำ - คุณภาพสูง)</option>
-                  <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                  <option value="gemini-2.0-flash">Gemini 2.0 Flash (เร็วและดี)</option>
-                  <option value="gemini-1.5-pro">Gemini 1.5 Pro (คุณภาพสูง)</option>
+                  <option value="openai">OpenAI GPT (แนะนำ)</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
               </div>
 
@@ -1550,7 +1481,7 @@ export default function ReaderPage() {
               {/* Quick Options */}
               <div className="grid grid-cols-2 gap-3">
                 <button
-                  onClick={() => handleRefine({ model: selectedModel })}
+                  onClick={() => handleRefine({ provider: selectedProvider })}
                   className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-left"
                 >
                   <div className="font-medium text-blue-700 dark:text-blue-300">🔄 แปลใหม่</div>
@@ -1560,12 +1491,12 @@ export default function ReaderPage() {
                 </button>
 
                 <button
-                  onClick={() => handleRefine({ model: 'gpt-4o' })}
+                  onClick={() => handleRefine({ provider: 'openai' })}
                   className="p-3 bg-purple-50 dark:bg-purple-900/30 rounded-lg border border-purple-200 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors text-left"
                 >
-                  <div className="font-medium text-purple-700 dark:text-purple-300">⬆️ อัปเกรด</div>
+                  <div className="font-medium text-purple-700 dark:text-purple-300">✨ แปลด้วย GPT</div>
                   <div className="text-xs text-purple-600 dark:text-purple-400 mt-1">
-                    ใช้ GPT-4o เพื่อคุณภาพสูงสุด
+                    ใช้ OpenAI GPT แปลใหม่ทั้งหมด
                   </div>
                 </button>
               </div>
@@ -1579,7 +1510,7 @@ export default function ReaderPage() {
                 ยกเลิก
               </button>
               <button
-                onClick={() => handleRefine({ model: selectedModel })}
+                onClick={() => handleRefine({ provider: selectedProvider })}
                 className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 ✨ เริ่มปรับปรุง

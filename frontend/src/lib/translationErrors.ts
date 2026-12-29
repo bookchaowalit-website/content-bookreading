@@ -64,6 +64,14 @@ export const translationErrors: Record<string, TranslationError> = {
     retryable: true,
   },
 
+  'INCOMPLETE_ANSWER': {
+    code: 'INCOMPLETE_ANSWER',
+    title: 'AI ตอบไม่ครบ',
+    message: 'AI ตอบกลับมาไม่ครบทั้งข้อความ',
+    suggestion: 'ลองใหม่ หรือเปลี่ยนไปใช้ AI อีกเจ้า (OpenAI หรือ Gemini)',
+    retryable: true,
+  },
+
   // Network errors
   'NETWORK_ERROR': {
     code: 'NETWORK_ERROR',
@@ -83,7 +91,7 @@ export const translationErrors: Record<string, TranslationError> = {
     code: 'TIMEOUT',
     title: 'หมดเวลา',
     message: 'การแปลใช้เวลานานเกินไป',
-    suggestion: 'ลองใหม่หรือใช้โมเดลที่เร็วกว่า (GPT-4o Mini หรือ Gemini Flash)',
+    suggestion: 'ลองใหม่ หรือเปลี่ยนไปใช้ AI อีกเจ้า (OpenAI หรือ Gemini)',
     retryable: true,
   },
 
@@ -112,6 +120,12 @@ export function parseTranslationError(error: any): TranslationError {
   }
   if (error?.code === 'ERR_NETWORK' || error?.code === 'ECONNREFUSED') {
     return translationErrors['NETWORK_ERROR'];
+  }
+
+  // The AI service answers 400 with this text when the chosen provider has no key
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.toLowerCase().includes('api key required')) {
+    return translationErrors['API_KEY_MISSING'];
   }
 
   // Check HTTP status codes

@@ -343,8 +343,7 @@ Content-Type: application/json
   "target_lang": "th",
   "novel_id": "novel_123",
   "chapter_number": 5,
-  "llm_provider": "openai",
-  "model": "gpt-4o"
+  "provider": "openai"
 }
 ```
 
@@ -357,7 +356,6 @@ Content-Type: application/json
   "text": "这是一段需要翻译的文本",
   "novel_id": "novel_123",
   "chapter_number": 5,
-  "model": "gpt-4o",
   "target_quality": "A"
 }
 ```

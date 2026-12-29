@@ -44,6 +44,8 @@ type ChapterRepository interface {
 	GetByID(ctx context.Context, id string) (*Chapter, error)
 	ListByNovelID(ctx context.Context, novelID string, limit, offset int) ([]*Chapter, int, error)
 	Update(ctx context.Context, chapter *Chapter) error
+	// SaveTranslation replaces the translated text and its report (nil: none is known).
+	SaveTranslation(ctx context.Context, chapterID, text string, report *TranslationReport) error
 	GetByNovelIDAndNumber(ctx context.Context, novelID string, chapterNumber int) (*Chapter, error)
 }
 
