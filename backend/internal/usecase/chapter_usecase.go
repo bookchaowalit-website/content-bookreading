@@ -44,7 +44,7 @@ func (uc *chapterUseCase) ListChapters(ctx context.Context, novelID string, limi
 	return uc.chapterRepo.ListByNovelID(ctx, novelID, limit, offset)
 }
 
-func (uc *chapterUseCase) SaveTranslatedContent(ctx context.Context, chapterID string, translatedText string) error {
+func (uc *chapterUseCase) SaveTranslatedContent(ctx context.Context, chapterID, translatedText, targetLang string, report *domain.TranslationReport) error {
 	chapter, err := uc.chapterRepo.GetByID(ctx, chapterID)
 	if err != nil {
 		return err
@@ -52,9 +52,27 @@ func (uc *chapterUseCase) SaveTranslatedContent(ctx context.Context, chapterID s
 	if chapter == nil {
 		return fmt.Errorf("chapter not found")
 	}
-	chapter.Content = translatedText
-	chapter.IsTranslated = true
-	return uc.chapterRepo.Update(ctx, chapter)
+	if err := uc.chapterRepo.SaveTranslation(ctx, chapterID, translatedText, report); err != nil {
+		return err
+	}
+
+	// /api/translations/cached answers with the newest history entry, so the saved text must be in it.
+	history := &domain.TranslationHistory{
+		ID:             uuid.New().String(),
+		ChapterID:      chapterID,
+		SourceText:     chapter.OriginalContent,
+		TranslatedText: translatedText,
+		SourceLang:     "zh",
+		TargetLang:     targetLang,
+	}
+	if report != nil {
+		history.ModelUsed = report.ModelUsed
+		history.TokensUsed = report.TokensUsed
+	}
+	if err := uc.translationHistRepo.Create(ctx, history); err != nil {
+		log.Printf("[WARN] failed to save translation history for chapter %s: %v", chapterID, err)
+	}
+	return nil
 }
 
 func (uc *chapterUseCase) UpdateChapter(ctx context.Context, chapter *domain.Chapter) error {

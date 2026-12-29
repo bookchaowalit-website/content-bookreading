@@ -34,12 +34,16 @@ def test_a_whole_translation_scores_above_one_that_lost_half():
 
 def test_untranslated_text_a_lost_name_and_lost_dialogue_are_found():
     assert quality_checks.check_passage(SOURCE, SOURCE, {}).leftover_han > 40
+    echoed = quality_checks.check_passage("少年走进山门。", "少年走进山门。", {})
+    assert echoed.incomplete and not echoed.too_short
+    assert not quality_checks.check_passage("少年走进山门。", "เด็กหนุ่มเดินเข้าประตูเขา 山", {}).incomplete
     misspelt = THAI.replace("หยุนเช่อ", "หยุนเฉ่อ")
     assert quality_checks.check_passage(SOURCE, misspelt, NAMES).missing_terms == ["หยุนเช่อ"]
     talk = "“走。”他说。“去哪？”她问。“回家。”他答。"
     lost = quality_checks.check_passage(talk, "เขาชวนนางกลับบ้าน", {})
     assert lost.lost_dialogue == 1 and lost.incomplete
     assert quality_checks.check_passage(talk, '"ไป" เขาว่า "ไปไหน" นางถาม "กลับบ้าน" เขาตอบ', {}).lost_dialogue == 0
+    assert quality_checks.check_passage(talk, "‘ไป’ ‘ไปไหน’ ‘กลับบ้าน’", {}).lost_dialogue == 0
     assert quality_checks.check_passage(talk, "— ไป\n— ไปไหน\n— กลับบ้าน", {}).lost_dialogue == 0
 
 

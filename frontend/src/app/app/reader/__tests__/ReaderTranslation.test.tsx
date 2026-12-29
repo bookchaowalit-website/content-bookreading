@@ -58,6 +58,9 @@ const answer = {
   fallback_reason: null,
 };
 
+// What is saved with the text: the answer without the text itself.
+const report = expect.objectContaining({ model_used: 'model-a', grade: 'A', fallback_chunks: 0 });
+
 const second = {
   id: 'c2',
   chapter_number: 2,
@@ -69,7 +72,7 @@ const second = {
   is_translated: true,
 };
 
-function openChapter(content: string) {
+function openChapter(content: string, report?: object) {
   mocks.listChapters.mockResolvedValue({
     chapters: [
       {
@@ -81,6 +84,7 @@ function openChapter(content: string) {
         original_content: '少年走进山门。',
         content,
         is_translated: Boolean(content),
+        translation_report: report,
       },
       second,
     ],
@@ -113,7 +117,7 @@ describe('reader translation', () => {
     openChapter('คำแปลเดิม');
     await refine();
 
-    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', 'model-a'));
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report));
     expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
     expect(screen.getByText(/เกรด A/)).toBeTruthy();
   });
@@ -174,7 +178,7 @@ describe('reader translation', () => {
     expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
     finish(answer);
 
-    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', 'model-a'));
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report));
     expect(screen.getByText('บทสองเดิม')).toBeTruthy();
     expect(screen.queryByText(/เกรด A/)).toBeNull();
 
@@ -201,5 +205,22 @@ describe('reader translation', () => {
     await refine();
 
     expect(await screen.findByText(/บันทึกไม่สำเร็จ/)).toBeTruthy();
+
+    // The button saves the text again; it does not load the novel again and lose it.
+    mocks.saveTranslation.mockResolvedValue({});
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกอีกครั้ง' }));
+    await waitFor(() => expect(screen.queryByText(/บันทึกไม่สำเร็จ/)).toBeNull());
+    expect(mocks.saveTranslation).toHaveBeenCalledTimes(2);
+    expect(mocks.saveTranslation.mock.calls[1]).toEqual(mocks.saveTranslation.mock.calls[0]);
+    expect(mocks.listChapters).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('คำแปลใหม่')).toBeTruthy();
+  });
+
+  it('shows the warnings of a saved translation when the chapter is opened again', async () => {
+    openChapter('คำแปลเดิม', { model_used: 'google-translate', tokens_used: 0, grade: 'C', quality_score: 70, total_chunks: 2, fallback_chunks: 1 });
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('ใช้ Google Translate แทน 1 จาก 2 ช่วง');
+    expect(screen.getByText(/เกรด C/)).toBeTruthy();
   });
 });

@@ -17,7 +17,7 @@ type ChapterUseCase interface {
 	ListChapters(ctx context.Context, novelID string, limit, offset int) ([]*Chapter, int, error)
 	TranslateChapter(ctx context.Context, chapterID, targetLang string, useContext bool) (*Chapter, error)
 	SaveChapter(ctx context.Context, novelID string, chapter *ScrapedChapter) error
-	SaveTranslatedContent(ctx context.Context, chapterID string, translatedText string) error
+	SaveTranslatedContent(ctx context.Context, chapterID, translatedText, targetLang string, report *TranslationReport) error
 	UpdateChapter(ctx context.Context, chapter *Chapter) error
 }
 

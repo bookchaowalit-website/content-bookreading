@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"fmt"
+	"time"
+)
 
 type User struct {
 	ID                 string `json:"id" db:"id"`
@@ -85,6 +90,38 @@ type Chapter struct {
 	IsScraped         bool      `json:"is_scraped" db:"is_scraped"`
 	CreatedAt         time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at" db:"updated_at"`
+	// TranslationReport is nil when nothing is known about how Content was made.
+	TranslationReport *TranslationReport `json:"translation_report,omitempty" db:"translation_report"`
+}
+
+// TranslationReport says how a translation was made and what the checks found
+// (the fields of an ai-service /translate/agentic answer).
+type TranslationReport struct {
+	ModelUsed      string   `json:"model_used"`
+	TokensUsed     int      `json:"tokens_used"`
+	QualityScore   *float64 `json:"quality_score,omitempty"`
+	Grade          string   `json:"grade,omitempty"`
+	Issues         []string `json:"issues,omitempty"`
+	Incomplete     bool     `json:"incomplete,omitempty"`
+	Unpolished     bool     `json:"unpolished,omitempty"`
+	TotalChunks    int      `json:"total_chunks,omitempty"`
+	FallbackChunks int      `json:"fallback_chunks,omitempty"`
+	FallbackReason string   `json:"fallback_reason,omitempty"`
+}
+
+// Value stores the report as JSON.
+func (r TranslationReport) Value() (driver.Value, error) {
+	b, err := json.Marshal(r)
+	return string(b), err
+}
+
+// Scan reads the JSON column.
+func (r *TranslationReport) Scan(src any) error {
+	b, ok := src.([]byte)
+	if !ok {
+		return fmt.Errorf("translation report: unexpected type %T", src)
+	}
+	return json.Unmarshal(b, r)
 }
 
 type Terminology struct {

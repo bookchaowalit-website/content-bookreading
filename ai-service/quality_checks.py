@@ -11,6 +11,7 @@ from typing import Dict, List
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _THAI = re.compile(r"[\u0e00-\u0e7f]")
 _OPENING_QUOTES = re.compile(r"[“「『]")
+_SINGLE_QUOTES = re.compile(r"‘|(?:^|(?<=\s))'(?=\S)", re.MULTILINE)
 _DIALOGUE_DASH = re.compile(r"^\s*[-–—]", re.MULTILINE)
 
 # Thai prose needs about 2.5 to 3.5 characters for one Chinese character.
@@ -19,6 +20,8 @@ MAX_THAI_PER_HAN = 6.0
 # Shorter passages vary too much for the length to say anything.
 MIN_HAN_FOR_LENGTH = 30
 MIN_QUOTES_TO_COMPARE = 3
+# More Chinese left than this share of the source means that part of it was not translated.
+MAX_LEFTOVER_SHARE = 0.2
 
 
 @dataclass
@@ -26,6 +29,7 @@ class CheckResult:
     """What the checks found in one passage, or in a whole chapter once merged."""
 
     too_short: int = 0
+    untranslated: int = 0
     too_long: int = 0
     leftover_han: int = 0
     lost_dialogue: int = 0
@@ -34,11 +38,13 @@ class CheckResult:
     @property
     def incomplete(self) -> bool:
         """Part of the source is probably not in the translation."""
-        return bool(self.too_short or self.lost_dialogue)
+        return bool(self.too_short or self.untranslated or self.lost_dialogue)
 
 
 def _count_dialogue(text: str) -> int:
-    return len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2 + len(_DIALOGUE_DASH.findall(text))
+    # Single quotes inside double ones are quotes within a line, so they do not add to the count.
+    double = len(_OPENING_QUOTES.findall(text)) + text.count('"') // 2
+    return max(double, len(_SINGLE_QUOTES.findall(text))) + len(_DIALOGUE_DASH.findall(text))
 
 
 def is_too_short(source: str, translated: str) -> bool:
@@ -50,11 +56,13 @@ def check_passage(source: str, translated: str, terms: Dict[str, str]) -> CheckR
     """Check one passage. `terms` maps each protected source name found in it to its Thai name."""
     han = len(_HAN.findall(source))
     thai = len(_THAI.findall(translated))
+    leftover = len(_HAN.findall(translated))
     source_quotes = _count_dialogue(source)
     return CheckResult(
         too_short=int(is_too_short(source, translated)),
         too_long=int(han >= MIN_HAN_FOR_LENGTH and thai > han * MAX_THAI_PER_HAN),
-        leftover_han=len(_HAN.findall(translated)),
+        untranslated=int(leftover > han * MAX_LEFTOVER_SHARE),
+        leftover_han=leftover,
         lost_dialogue=int(source_quotes >= MIN_QUOTES_TO_COMPARE and _count_dialogue(translated) < source_quotes * 0.6),
         missing_terms=[name for name in terms.values() if name and name not in translated],
     )
@@ -64,6 +72,7 @@ def merge(results: List[CheckResult]) -> CheckResult:
     total = CheckResult()
     for result in results:
         total.too_short += result.too_short
+        total.untranslated += result.untranslated
         total.too_long += result.too_long
         total.leftover_han += result.leftover_han
         total.lost_dialogue += result.lost_dialogue
@@ -74,7 +83,7 @@ def merge(results: List[CheckResult]) -> CheckResult:
 def score(result: CheckResult, fallback_chunks: int = 0) -> int:
     """0-100. Lost text or a passage from Google Translate can never leave a chapter with a good grade."""
     points = 100
-    if result.too_short:
+    if result.too_short or result.untranslated:
         points -= 45
     if fallback_chunks:
         points -= 30

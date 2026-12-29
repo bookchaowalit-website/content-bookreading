@@ -11,7 +11,7 @@ import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { getErrorDisplay } from '@/lib/translationErrors';
-import { fallbackWarning, providerWithKey, toTranslationStats, type AIProvider, type TranslationStats } from '@/lib/translationResult';
+import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -47,7 +47,7 @@ interface Chapter {
   translated?: string;
   isTranslated?: boolean;
   id?: string;
-  stats?: TranslationStats; // How the text in `translated` was made
+  report?: AgenticReport; // How the text in `translated` was made
 }
 
 interface NovelData {
@@ -152,6 +152,8 @@ export default function ReaderPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
   const [error, setError] = useState('');
+  // A finished translation whose save failed; the button in the error box saves it again.
+  const [unsaved, setUnsaved] = useState<{ chapter: Chapter; translated: string; report: AgenticReport } | null>(null);
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateProgress, setTranslateProgress] = useState(0);
@@ -232,6 +234,7 @@ export default function ReaderPage() {
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
     setIsLoading(true);
     setError('');
+    setUnsaved(null);
     setNovelData(null);
     setTranslateProgress(0);
 
@@ -293,6 +296,7 @@ export default function ReaderPage() {
               content: ch.original_content || '',
               translated: ch.content || undefined,
               isTranslated: ch.is_translated || false,
+              report: ch.translation_report,
               id: ch.id,
             })),
             currentChapterIndex: initialChapterIndex,
@@ -467,21 +471,24 @@ export default function ReaderPage() {
   };
 
   // Save to the chapter every reader sees (admin only; readers keep their own translation locally).
-  const saveTranslation = async (chapter: Chapter, translatedText: string, modelUsed: string) => {
+  const saveTranslation = async (chapter: Chapter, translated: string, report: AgenticReport) => {
     if (!chapter.id || !isAdmin) return;
+    setUnsaved(null);
     try {
-      await chapterApi.saveTranslation(chapter.id, translatedText, modelUsed);
+      await chapterApi.saveTranslation(chapter.id, translated, report);
+      setError('');
     } catch (err) {
       console.error('Failed to save translation:', err);
-      setError('แปลเสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า กรุณาลองใหม่');
+      setUnsaved({ chapter, translated, report });
+      setError(`แปลบทที่ ${chapter.chapter_number} เสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า`);
     }
   };
 
   // Written to the chapter it was made for, also when the reader has moved on meanwhile.
-  const showTranslation = (chapter: Chapter, translated: string, stats: TranslationStats) =>
+  const showTranslation = (chapter: Chapter, translated: string, report: AgenticReport) =>
     setNovelData(prev => prev && {
       ...prev,
-      chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, stats } : ch)),
+      chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
     });
 
   const handleTranslate = async () => {
@@ -490,6 +497,7 @@ export default function ReaderPage() {
     setIsTranslating(true);
     setTranslateProgress(0);
     setError('');
+    setUnsaved(null);
     let progressInterval: ReturnType<typeof setInterval> | undefined;
 
     try {
@@ -510,6 +518,8 @@ export default function ReaderPage() {
             updatedChapters[prev.currentChapterIndex] = {
               ...updatedChapters[prev.currentChapterIndex],
               translated: cached.translated_text,
+              // The cache has no report: keep the one there is only for the same text.
+              report: updatedChapters[prev.currentChapterIndex].translated === cached.translated_text ? updatedChapters[prev.currentChapterIndex].report : undefined,
             };
             return { ...prev, chapters: updatedChapters };
           });
@@ -526,7 +536,7 @@ export default function ReaderPage() {
 
       // Use agentic translation if API keys are available
       let translatedText: string;
-      let stats: TranslationStats;
+      let report: AgenticReport;
 
       if (settings.openaiApiKey || settings.geminiApiKey) {
         // Use agentic translation with user's API keys
@@ -546,18 +556,18 @@ export default function ReaderPage() {
           geminiApiKey: settings.geminiApiKey,
         });
         translatedText = agenticResult.translated_text;
-        stats = toTranslationStats(agenticResult);
+        report = toReport(agenticResult);
       } else {
         // Fallback to Google Translate
         const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th');
         translatedText = googleResult.translated_text;
-        stats = { model: 'google-translate', tokens: 0, warnings: [] };
+        report = { model_used: 'google-translate', tokens_used: 0 };
       }
 
       setTranslateProgress(100);
 
-      showTranslation(currentChapter, translatedText, stats);
-      await saveTranslation(currentChapter, translatedText, stats.model);
+      showTranslation(currentChapter, translatedText, report);
+      await saveTranslation(currentChapter, translatedText, report);
 
       // Don't auto-switch to translated - user clicks the tab to switch
       // But since they clicked the translate tab/button, switch to Thai
@@ -582,6 +592,7 @@ export default function ReaderPage() {
     setIsRefining(true);
     setShowRefineModal(false);
     setError('');
+    setUnsaved(null);
 
     try {
       const settingsStr = localStorage.getItem('appSettings');
@@ -608,14 +619,14 @@ export default function ReaderPage() {
       });
 
       // A Google translation, one with text missing or an unpolished draft may not replace the one the reader wanted to improve.
-      const stats = toTranslationStats(agenticResult);
       if (fallbackWarning(agenticResult) || agenticResult.incomplete || agenticResult.unpolished) {
-        setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...stats.warnings].join('\n'));
+        setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...toTranslationStats(agenticResult).warnings].join('\n'));
         return;
       }
 
-      showTranslation(currentChapter, agenticResult.translated_text, stats);
-      await saveTranslation(currentChapter, agenticResult.translated_text, stats.model);
+      const report = toReport(agenticResult);
+      showTranslation(currentChapter, agenticResult.translated_text, report);
+      await saveTranslation(currentChapter, agenticResult.translated_text, report);
     } catch (err) {
       const errorInfo = getErrorDisplay(err);
       setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
@@ -784,7 +795,7 @@ export default function ReaderPage() {
   };
 
   const currentChapter = novelData?.chapters[novelData.currentChapterIndex];
-  const translationStats = currentChapter?.stats;
+  const translationStats = currentChapter?.report && toTranslationStats(currentChapter.report);
   const translatedContent = currentChapter?.translated || '';
   const originalContent = currentChapter?.content || '';
 
@@ -951,10 +962,10 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => selectedNovel && loadNovel(selectedNovel)}
+            onClick={() => (unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel && loadNovel(selectedNovel))}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
-            ลองอีกครั้ง
+            {unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
           </button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import type { AgenticReport } from './translationResult';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
@@ -88,6 +89,7 @@ export interface Chapter {
   is_scraped: boolean;
   created_at: string;
   updated_at: string;
+  translation_report?: AgenticReport; // how `content` was made; absent when nothing is known
 }
 
 export interface Terminology {
@@ -272,11 +274,12 @@ export const chapterApi = {
   },
 
   // Save a translation made in the browser as the chapter text every reader sees (admin only).
-  async saveTranslation(id: string, translatedText: string, modelUsed: string): Promise<Chapter> {
+  async saveTranslation(id: string, translatedText: string, report: AgenticReport): Promise<Chapter> {
     const response = await apiClient.post(`/api/chapters/translate?id=${id}`, {
       target_lang: 'th',
       translated_text: translatedText,
-      model_used: modelUsed,
+      model_used: report.model_used,
+      report,
     });
     return response.data.data;
   },

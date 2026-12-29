@@ -214,12 +214,13 @@ describe('API Client (@/lib/api)', () => {
     const { chapterApi } = await loadApi();
     mockInstance.post.mockResolvedValue({ data: { data: { id: 'c1', content: 'คำแปลใหม่' } } });
 
-    const chapter = await chapterApi.saveTranslation('c1', 'คำแปลใหม่', 'model-a');
+    const chapter = await chapterApi.saveTranslation('c1', 'คำแปลใหม่', { model_used: 'model-a', tokens_used: 5 });
 
     expect(mockInstance.post).toHaveBeenCalledWith('/api/chapters/translate?id=c1', {
       target_lang: 'th',
       translated_text: 'คำแปลใหม่',
       model_used: 'model-a',
+      report: { model_used: 'model-a', tokens_used: 5 },
     });
     expect(chapter.content).toBe('คำแปลใหม่');
   });

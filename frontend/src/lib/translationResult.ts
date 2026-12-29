@@ -17,6 +17,22 @@ export interface AgenticReport {
   fallback_reason?: string | null;
 }
 
+// Only the report: the service answers with the text and the terms as well.
+export function toReport(answer: AgenticReport): AgenticReport {
+  return {
+    model_used: answer.model_used,
+    tokens_used: answer.tokens_used,
+    quality_score: answer.quality_score,
+    grade: answer.grade,
+    issues: answer.issues,
+    incomplete: answer.incomplete,
+    unpolished: answer.unpolished,
+    total_chunks: answer.total_chunks,
+    fallback_chunks: answer.fallback_chunks,
+    fallback_reason: answer.fallback_reason,
+  };
+}
+
 export interface TranslationStats {
   model: string;
   tokens: number;
