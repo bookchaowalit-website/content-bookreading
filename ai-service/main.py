@@ -9,8 +9,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 import re
 from collections import Counter
-from deep_translator import GoogleTranslator
-from translatepy import Translator as TranslatePyTranslator
+from google_translate import translate_passage
 
 # Import agentic translator
 from agentic_translator import (
@@ -338,29 +337,6 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
 
-    def translate_chunk(chunk: str) -> str:
-        """Translate a single chunk using multiple methods"""
-        # Method 1: Try translatepy (uses multiple providers)
-        try:
-            translator = TranslatePyTranslator()
-            result = translator.translate(chunk, source_language=src, destination_language=tgt)
-            if result.result:
-                return result.result
-        except Exception as e:
-            print(f"translatepy failed: {e}")
-
-        # Method 2: Try deep_translator as fallback
-        try:
-            deep_translator = GoogleTranslator(source=src, target=tgt)
-            result = deep_translator.translate(chunk)
-            if result:
-                return result
-        except Exception as e:
-            print(f"deep_translator failed: {e}")
-
-        # The source text must not pass for a translation
-        raise RuntimeError("All translation methods failed")
-
     if len(processed_text) > max_chars:
         chunks = []
         current_chunk = ""
@@ -376,11 +352,11 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
 
         translated_chunks = []
         for chunk in chunks:
-            translated_chunks.append(translate_chunk(chunk))
+            translated_chunks.append(translate_passage(chunk, src, tgt))
 
         translated = '\n\n'.join(translated_chunks)
     else:
-        translated = translate_chunk(processed_text)
+        translated = translate_passage(processed_text, src, tgt)
 
     # Post-process: replace placeholders with actual translations
     translated = postprocess_terminology(translated, placeholders)

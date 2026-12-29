@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 from google import genai
 
 # Fallback: Google Translate
-from deep_translator import GoogleTranslator
+from google_translate import translate_passage
 
 import quality_checks
 from llm_models import (
@@ -462,8 +462,6 @@ class AgenticTranslator:
         target_lang: str = "th",
     ) -> str:
         """Fallback: Google Translate"""
-        translator = GoogleTranslator(source=source_lang, target=target_lang)
-
         # Split into chunks if too long
         max_chars = 4500
         if len(text) > max_chars:
@@ -479,10 +477,10 @@ class AgenticTranslator:
             if current:
                 chunks.append(current)
 
-            translated_chunks = [await asyncio.to_thread(translator.translate, chunk) for chunk in chunks]
+            translated_chunks = [await asyncio.to_thread(translate_passage, chunk, source_lang, target_lang) for chunk in chunks]
             return "\n\n".join(translated_chunks)
         else:
-            return await asyncio.to_thread(translator.translate, text)
+            return await asyncio.to_thread(translate_passage, text, source_lang, target_lang)
 
     # ==================== MAIN TRANSLATION API ====================
 
