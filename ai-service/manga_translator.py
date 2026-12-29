@@ -15,6 +15,7 @@ import re
 import json
 import logging
 from typing import List, Dict, Optional, Tuple
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
 from importlib.util import find_spec
@@ -88,6 +89,17 @@ class MangaTranslationResult:
     model_used: str
     provider: str
     tokens_used: int = 0
+
+
+# What the model calls of the page in work used. Per task, because one translator serves many requests.
+_tokens: ContextVar[int] = ContextVar("manga_tokens", default=0)
+
+
+def _counted(response):
+    """Add a model answer's tokens to the page in work."""
+    if response.usage:
+        _tokens.set(_tokens.get() + response.usage.total_tokens)
+    return response
 
 
 class MangaOCRExtractor:
@@ -342,13 +354,13 @@ class MangaTranslator:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
-        )
+        ))
         
         # Parse response
         try:
@@ -405,13 +417,13 @@ Return only a JSON array of translations:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        )
+        ))
         
         try:
             content = response.choices[0].message.content
@@ -497,13 +509,13 @@ Return only a JSON array:
 ```
 """
         
-        response = await client.chat.completions.create(
+        response = _counted(await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
                 {"role": "user", "content": prompt}
             ],
             **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        )
+        ))
         
         try:
             content = response.choices[0].message.content
@@ -785,29 +797,36 @@ class MangaTranslationPipeline:
         regions = self.ocr.extract_text(image)
         
         # Step 2: Translate
-        regions = await self.translator.translate_regions(
-            regions, context, source_lang
-        )
+        _tokens.set(0)
+        try:
+            regions = await self.translator.translate_regions(
+                regions, context, source_lang
+            )
         
-        # Step 3: Render
-        translated_image = self.renderer.render_translation(
-            image, regions, style=render_style
-        )
+            # Step 3: Render
+            translated_image = self.renderer.render_translation(
+                image, regions, style=render_style
+            )
         
-        # Convert to bytes
-        original_bytes = BytesIO()
-        image.save(original_bytes, format='PNG')
+            # Convert to bytes
+            original_bytes = BytesIO()
+            image.save(original_bytes, format='PNG')
         
-        translated_bytes = BytesIO()
-        translated_image.save(translated_bytes, format='PNG')
+            translated_bytes = BytesIO()
+            translated_image.save(translated_bytes, format='PNG')
         
-        return MangaTranslationResult(
-            original_image=original_bytes.getvalue(),
-            translated_image=translated_bytes.getvalue(),
-            regions=regions,
-            model_used=self.translator.model,
-            provider="openai",
-        )
+            return MangaTranslationResult(
+                original_image=original_bytes.getvalue(),
+                translated_image=translated_bytes.getvalue(),
+                regions=regions,
+                model_used=self.translator.model,
+                provider="openai",
+                tokens_used=_tokens.get(),
+            )
+        except Exception as e:
+            # The calls already made are paid for; a batch counts them for the failed page.
+            e.tokens_used = _tokens.get()
+            raise
     
     async def translate_image_file(
         self,
