@@ -554,7 +554,7 @@ export default function ReviewQueuePage() {
                       <button
                         onClick={handlePrev}
                         disabled={items.findIndex(i => i.id === selectedItem.id) === 0}
-                        className="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <ChevronLeft size={20} />
                       </button>
@@ -573,7 +573,7 @@ export default function ReviewQueuePage() {
                       <button
                         onClick={handleNext}
                         disabled={items.findIndex(i => i.id === selectedItem.id) === items.length - 1}
-                        className="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <ChevronRight size={20} />
                       </button>
