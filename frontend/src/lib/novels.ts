@@ -1,3 +1,5 @@
+import { novelApi } from '@/lib/api';
+
 // Featured novels configuration - Chinese and Korean sources
 export interface FeaturedNovel {
   id: string;
@@ -120,6 +122,36 @@ export const KOREAN_SOURCES = [
 // Get novel by ID
 export function getNovelById(id: string): FeaturedNovel | undefined {
   return FEATURED_NOVELS.find(n => n.id === id);
+}
+
+/** A novel by its id: a featured one, else one that is only in the database. Undefined when neither has it. */
+export async function findNovel(id: string): Promise<FeaturedNovel | undefined> {
+  const featured = getNovelById(id);
+  if (featured) return featured;
+  try {
+    const stored = await novelApi.getNovel(id);
+    return {
+      id: stored.id,
+      title: stored.title,
+      titleTh: stored.title,
+      titleZh: stored.original_title,
+      author: stored.author,
+      authorTh: stored.author,
+      description: stored.description,
+      descriptionTh: stored.description,
+      coverUrl: stored.cover_image_url,
+      sourceUrl: stored.source_url,
+      chapterListUrl: stored.source_url,
+      totalChapters: 0,
+      category: '',
+      status: stored.status === 'completed' ? 'completed' : 'ongoing',
+      lastUpdate: stored.updated_at,
+      sourceType: stored.source_language === 'ko' ? 'korean' : 'chinese',
+    };
+  } catch (err: any) {
+    if (err.response?.status === 404) return undefined;
+    throw err;
+  }
 }
 
 // Get all novels

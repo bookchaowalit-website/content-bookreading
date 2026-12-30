@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { novelApi, chapterApi, aiApi, Chapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
+import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
 import SubscribeButton from '@/components/SubscribeButton';
 import Skeleton from '@/components/Skeleton';
 import { useNovelSubscriptions, useNovelSubscriptionStatus } from '@/hooks/useSubscriptions';
@@ -38,13 +38,29 @@ export default function ChaptersPage() {
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
 
   useEffect(() => {
-    if (novelIdParam) {
-      const novel = getNovelById(novelIdParam);
-      if (novel) {
+    if (!novelIdParam) return;
+    let stale = false;
+    setIsLoading(true);
+    setError('');
+    findNovel(novelIdParam)
+      .then(novel => {
+        if (stale) return;
+        if (!novel) {
+          setIsLoading(false);
+          setError('ไม่พบนิยายเรื่องนี้');
+          return;
+        }
         setSelectedNovel(novel);
         loadChaptersFromDatabase(novelIdParam, novel, 1);
-      }
-    }
+      })
+      .catch(() => {
+        if (stale) return;
+        setIsLoading(false);
+        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      });
+    return () => {
+      stale = true;
+    };
   }, [novelIdParam]);
 
   const loadChaptersFromDatabase = async (novelId: string, featuredNovel: FeaturedNovel, page: number) => {

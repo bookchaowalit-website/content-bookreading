@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
+import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
@@ -186,13 +186,29 @@ export default function ReaderPage() {
 
   // Initialize from URL params
   useEffect(() => {
-    if (novelIdParam) {
-      const novel = getNovelById(novelIdParam);
-      if (novel) {
+    if (!novelIdParam) return;
+    let stale = false;
+    setIsLoading(true);
+    setError('');
+    findNovel(novelIdParam)
+      .then(novel => {
+        if (stale) return;
+        if (!novel) {
+          setIsLoading(false);
+          setError('ไม่พบนิยายเรื่องนี้');
+          return;
+        }
         setSelectedNovel(novel);
         loadNovel(novel, chapterParam ? parseInt(chapterParam) : undefined);
-      }
-    }
+      })
+      .catch(() => {
+        if (stale) return;
+        setIsLoading(false);
+        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      });
+    return () => {
+      stale = true;
+    };
   }, [novelIdParam, chapterParam]);
 
   // Load settings
