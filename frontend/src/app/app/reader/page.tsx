@@ -14,7 +14,6 @@ import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { chapterGlossary } from '@/lib/glossary';
 import { storyBefore, storyForTranslating } from '@/lib/story';
-import { chapterPlace } from '@/lib/readingStats';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { usableKeys } from '@/lib/aiKeys';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
@@ -193,6 +192,7 @@ export default function ReaderPage() {
   const [chapterCount, setChapterCount] = useState(0);
   const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
   const isTurningPage = useRef(false);
+  const loads = useRef(0); // Counts the lists opened: what was asked for an earlier one is dropped
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
@@ -276,6 +276,9 @@ export default function ReaderPage() {
   }, [novelData]);
 
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
+    loads.current++;
+    isTurningPage.current = false;
+    setIsLoadingChapter(false);
     setIsLoading(true);
     setError('');
     setUnsaved(null);
@@ -710,12 +713,12 @@ export default function ReaderPage() {
 
         setNovelData(prev => {
           if (!prev) return null;
+          // Its place may have moved while the text was on its way
+          const at = prev.chapters.findIndex(ch => ch.url === targetChapter.url && ch.chapter_number === targetChapter.chapter_number);
+          if (at < 0) return prev;
           const updatedChapters = [...prev.chapters];
-          updatedChapters[index] = {
-            ...updatedChapters[index],
-            content: result.content,
-          };
-          return { ...prev, chapters: updatedChapters, currentChapterIndex: index };
+          updatedChapters[at] = { ...updatedChapters[at], content: result.content };
+          return { ...prev, chapters: updatedChapters, currentChapterIndex: at };
         });
       } catch (err: any) {
         setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -751,12 +754,15 @@ export default function ReaderPage() {
     if (listStart + index < 0 || listStart + index >= chapterCount || !novelData.novelId) return;
 
     const { novelId } = novelData;
+    const load = loads.current;
     const from = by > 0 ? listStart + index : Math.max(0, listStart - CHAPTERS_PER_LOAD);
     isTurningPage.current = true;
     setIsLoadingChapter(true);
     try {
       const { chapters } = await chapterApi.listChapters(novelId, by > 0 ? CHAPTERS_PER_LOAD : listStart - from, from);
-      const more = chapters.map(fromDb);
+      if (load !== loads.current) return;
+      const known = new Set(novelData.chapters.map(ch => ch.chapter_number));
+      const more = chapters.map(fromDb).filter(ch => !known.has(ch.chapter_number));
       if (more.length === 0) return;
       const added = by > 0 ? 0 : more.length;
       const joined = (old: NovelData): NovelData => ({
@@ -764,14 +770,16 @@ export default function ReaderPage() {
         chapters: by > 0 ? [...old.chapters, ...more] : [...more, ...old.chapters],
         currentChapterIndex: old.currentChapterIndex + added,
       });
-      setNovelData(prev => (prev?.novelId === novelId ? joined(prev) : prev));
+      setNovelData(prev => prev && joined(prev));
       setListStart(start => start - added);
       await handleChapterChange(index + added, joined(novelData));
     } catch {
-      setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (load === loads.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
-      isTurningPage.current = false;
-      setIsLoadingChapter(false);
+      if (load === loads.current) {
+        isTurningPage.current = false;
+        setIsLoadingChapter(false);
+      }
     }
   };
   const handlePreviousChapter = () => turnPage(-1);
@@ -1452,7 +1460,7 @@ export default function ReaderPage() {
                   ← บทก่อนหน้า
                 </button>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
-                  {chapterPlace(currentChapter.chapter_number, place, chapterCount)}
+                  {place} / {chapterCount}
                 </span>
                 <button
                   onClick={handleNextChapter}

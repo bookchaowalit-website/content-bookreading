@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const mocks = vi.hoisted(() => ({ listChapters: vi.fn(), chapter: '100' }));
+const mocks = vi.hoisted(() => ({ listChapters: vi.fn(), fetchChapterContent: vi.fn(), chapter: '100' }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(`novel=against-the-gods&chapter=${mocks.chapter}`),
@@ -18,6 +18,7 @@ vi.mock('@/lib/api', async () => {
     ...actual,
     apiClient: { get: vi.fn().mockResolvedValue({ data: { data: [] } }), post: vi.fn().mockResolvedValue({ data: {} }) },
     default: { get: vi.fn().mockRejectedValue(new Error('offline')), post: vi.fn().mockRejectedValue(new Error('offline')) },
+    aiApi: { ...actual.aiApi, fetchChapterContent: mocks.fetchChapterContent },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
     chapterApi: {
       ...actual.chapterApi,
@@ -89,9 +90,55 @@ it('counts places when numbers are missing, and stops at the last chapter', asyn
   novelOf([...range(1, 50), ...range(251, 331)]);
   render(<ReaderPage />);
   await screen.findByText('正文330。');
-  expect(screen.getByText('330 (ลำดับ 130 / 131)')).toBeTruthy();
+  expect(await screen.findByText('บทที่ 330 (ลำดับ 130 / 131)')).toBeTruthy();
   fireEvent.click(next());
   await screen.findByText('正文331。');
   await waitFor(() => expect(next().disabled).toBe(true));
   expect(previous().disabled).toBe(false);
+});
+
+it('keeps a chapter jumped to while the part before was still loading', async () => {
+  mocks.chapter = '101';
+  novelOf(range(1, 330));
+  render(<ReaderPage />);
+  await screen.findByText('正文101。');
+  const answer = mocks.listChapters.getMockImplementation()!;
+  let release = () => {};
+  mocks.listChapters.mockImplementationOnce(async (...args: unknown[]) => {
+    await new Promise<void>(done => (release = done));
+    return answer(...args);
+  });
+  fireEvent.click(previous());
+  fireEvent.click(screen.getByRole('button', { name: /บท 101/ }));
+  const jump = screen.getByPlaceholderText('101');
+  fireEvent.change(jump, { target: { value: '250' } });
+  fireEvent.keyDown(jump, { key: 'Enter' });
+  await screen.findByText('正文250。');
+  release();
+  await new Promise(done => setTimeout(done, 50));
+  expect(screen.getByText('正文250。')).toBeTruthy();
+  expect(screen.getByText('250 / 330')).toBeTruthy();
+});
+
+it('puts a text that arrives late under its own chapter', async () => {
+  mocks.chapter = '101';
+  novelOf(range(1, 130));
+  const answer = mocks.listChapters.getMockImplementation()!;
+  mocks.listChapters.mockImplementation(async (...args: unknown[]) => {
+    const page = await answer(...args);
+    return { ...page, chapters: page.chapters.map((ch: ReturnType<typeof row>) => (ch.chapter_number === 102 ? { ...ch, original_content: '' } : ch)) };
+  });
+  let arrive = (_: object) => {};
+  mocks.fetchChapterContent.mockReturnValue(new Promise(done => (arrive = done)));
+  render(<ReaderPage />);
+  await screen.findByText('正文101。');
+  fireEvent.click(next()); // 102 has no text yet
+  await waitFor(() => expect(mocks.fetchChapterContent).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: /บท 101/ }));
+  fireEvent.click(previous());
+  await waitFor(() => expect(mocks.listChapters).toHaveBeenCalledTimes(2));
+  await new Promise(done => setTimeout(done, 20));
+  arrive({ content: '晚到的正文。' });
+  await screen.findByText('晚到的正文。');
+  expect(screen.getByText('102 / 130')).toBeTruthy();
 });

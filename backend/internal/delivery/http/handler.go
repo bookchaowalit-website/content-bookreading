@@ -560,6 +560,7 @@ func (h *Handler) ListChapters(w http.ResponseWriter, r *http.Request) {
 		limit = 50
 	}
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	offset = max(offset, 0)
 
 	var chapters []*domain.Chapter
 	var total int
