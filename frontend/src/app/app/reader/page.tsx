@@ -1307,7 +1307,7 @@ export default function ReaderPage() {
                   {/* Model Used */}
                   {translationStats && (
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      ใช้: {translationStats.model}
+                      ใช้: {translationStats.model === 'google-translate' ? 'Google Translate (ไม่ใช่ AI)' : translationStats.model}
                       {translationStats.tokens > 0 && <span className="whitespace-nowrap"> ({translationStats.tokens} tokens)</span>}
                     </div>
                   )}
@@ -1334,6 +1334,15 @@ export default function ReaderPage() {
                       ))}
                     </ul>
                   </div>
+                )}
+
+                {/* No key, so no AI: say why the text reads oddly and what helps */}
+                {translationStats?.model === 'google-translate' && translationStats.warnings.length === 0 && (
+                  <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
+                    บทนี้แปลด้วย Google Translate สำนวนและสรรพนามจึงอาจแปลก ถ้าต้องการให้ AI แปล{' '}
+                    <Link href="/app/settings" className="font-medium underline">ใส่คีย์ AI ในหน้าตั้งค่า</Link>{' '}
+                    แล้วกลับมากด “ปรับปรุงการแปล”
+                  </p>
                 )}
 
                 {/* New: Star Rating & Translation Feedback */}

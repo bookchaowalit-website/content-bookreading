@@ -80,7 +80,7 @@ C4Component
 
 Sources: `ai-service/main.py`, `ai-service/service_auth.py`, `ai-service/url_safety.py`, `ai-service/site_routing.py`, `ai-service/scrapers.py`,
 `ai-service/korean_scraper.py`, `ai-service/agentic_translator.py`, `ai-service/multi_agent_translator.py`, `ai-service/manga_translator.py`,
-`ai-service/terminology.py`, `ai-service/name_protect.py`, `ai-service/glossary_loader.py`, `ai-service/translation_cache.py`, `ai-service/db_manager.py`
+`ai-service/terminology.py`, `ai-service/name_protect.py`, `ai-service/site_text.py`, `ai-service/glossary_loader.py`, `ai-service/translation_cache.py`, `ai-service/db_manager.py`
 
 ## Frontend components (โดยย่อ)
 

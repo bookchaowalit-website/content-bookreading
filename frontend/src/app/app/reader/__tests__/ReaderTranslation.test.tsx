@@ -175,7 +175,7 @@ describe('reader translation', () => {
     fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
 
     expect((await screen.findByRole('status')).textContent).toContain('ใช้ Google Translate แทนทั้งบท');
-    expect(screen.getByText(/ใช้: google-translate/)).toBeTruthy();
+    expect(screen.getByText(/ใช้: Google Translate \(ไม่ใช่ AI\)/)).toBeTruthy();
   });
 
   it.each(['incomplete', 'unpolished'])('keeps the old text when the new one is %s', async fault => {

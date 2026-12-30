@@ -6,7 +6,7 @@ import dataclasses
 import asyncio
 import httpx
 import os
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from urllib.parse import urljoin
 import re
 from collections import Counter
@@ -79,6 +79,7 @@ app.add_middleware(
 )
 
 from name_protect import protect_text, restore_text
+from site_text import drop_site_lines
 from llm_models import failure_code
 from name_finder import find_names
 from story_notes import StoryNotes, clean_notes, update_notes
@@ -294,7 +295,8 @@ def postprocess_terminology(text: str, placeholders: dict) -> str:
 
 def format_translated_text(text: str) -> str:
     """Clean up and format translated text for better readability"""
-    # Remove UI artifacts and navigation elements (Thai patterns after translation)
+    # Remove UI artifacts and navigation elements (Thai patterns after translation). Words a story can also use
+    # ("รายงาน", "ดาวน์โหลด") go only when they are the whole line.
     cleanup_patterns = [
         r'\(ปุ่มลัด[^)]*\)',
         r'[\|｜]{2,}',
@@ -302,8 +304,7 @@ def format_translated_text(text: str) -> str:
         r'ชั้นหนังสือของฉัน',
         r'ข้อผิดพลาดของบท',
         r'คลิกที่นี่เพื่อรายงาน',
-        r'รายงาน',
-        r'ดาวน์โหลด',
+        r'(?m)^\s*(?:รายงาน|ดาวน์โหลด)\s*$',
         r'โทรศัพท์อ่าน',
     ]
 
@@ -349,14 +350,14 @@ def clean_source_text(text: str) -> str:
         r'点此举报',
         r'我的藏书架',
         r'手机阅读',
-        r'下载',
+        r'(?m)^\s*下载\s*$',
         r'加入书签',
         r'上一章',
         r'下一章',
         r'返回目录',
     ]
 
-    result = text
+    result = drop_site_lines(text)
     for pattern in cleanup_patterns:
         result = re.sub(pattern, '', result)
 
@@ -409,7 +410,7 @@ def translate_with_google(text: str, source_lang: str, target_lang: str, termino
     else:
         translated = translate_passage(processed_text, src, tgt)
 
-    # Formatting removes site words such as "รายงาน", so the names go back in after it
+    # Formatting removes site words, so the names go back in after it
     return postprocess_terminology(format_translated_text(translated), placeholders)
 
 
@@ -610,6 +611,8 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
 
     # Find all text that looks like novel content
     for elem in body.find_all(text=True):
+        if type(elem) is not NavigableString:  # a comment or the document type
+            continue
         text = elem.strip()
         if not text:
             continue
@@ -635,7 +638,7 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
         text_parts.append(text)
 
     # Join and clean up
-    content = '\n\n'.join(text_parts)
+    content = drop_site_lines('\n\n'.join(text_parts))
 
     # Clean up excessive whitespace
     content = re.sub(r'\n{3,}', '\n\n', content)
