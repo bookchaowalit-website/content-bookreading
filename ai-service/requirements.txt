@@ -606,6 +606,10 @@ pypinyin==0.55.0 \
     --hash=sha256:b5711b3a0c6f76e67408ec6b2e3c4987a3a806b7c528076e7c7b86fcf0eaa66b \
     --hash=sha256:d53b1e8ad2cdb815fb2cb604ed3123372f5a28c6f447571244aca36fc62a286f
     # via bookreading-ai-service
+pythainlp==5.4.1 \
+    --hash=sha256:35a05b5e4f3b266a4ad79c22b742ce50bc9d2bee608bd3c2d3e1ef3054f9229b \
+    --hash=sha256:dc3b1cbc1abb954f67cc3404806f4724fc6670211cb33374dcd69ec2f0f81f45
+    # via bookreading-ai-service
 python-bidi==0.6.12 \
     --hash=sha256:1751855983a261d07ef9638d1570ad4879824254e9593d07e1b6c0ec193663e3 \
     --hash=sha256:178f4d729b8b9698818aa852ff37d648419207cf96da1bab1cc1dbe9e75df649 \
@@ -806,6 +810,10 @@ typing-inspection==0.4.4 \
     #   fastapi
     #   pydantic
     #   pydantic-settings
+tzdata==2026.6 ; sys_platform == 'win32' \
+    --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
+    --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
+    # via pythainlp
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
     --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63

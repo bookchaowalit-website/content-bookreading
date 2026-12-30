@@ -41,9 +41,9 @@ from translation_cache import translation_cache
 from manga_translator import (
     MangaTranslationPipeline,
     MangaTranslationContext,
-    SourceLanguage,
     create_manga_translator,
     EASYOCR_AVAILABLE,
+    source_language,
 )
 
 # Image processing
@@ -2067,14 +2067,12 @@ def get_manga_translator(
     gemini_key: str = None
 ) -> MangaTranslationPipeline:
     """Get or create manga translator instance"""
-    openai_key = openai_key
-    gemini_key = gemini_key
-
     return create_manga_translator(
         openai_api_key=openai_key,
         gemini_api_key=gemini_key,
         model=model,
-        source_lang=source_lang
+        source_lang=source_lang,
+        provider=provider,
     )
 
 
@@ -2096,15 +2094,7 @@ async def translate_manga_image(request: MangaTranslateRequest):
         image_data = base64.b64decode(request.image_base64)
         image = Image.open(BytesIO(image_data))
 
-        # Map source language
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-            "en": SourceLanguage.ENGLISH,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         # Build translation context
         context = MangaTranslationContext(
@@ -2237,13 +2227,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
             gemini_key=request.gemini_api_key,
         )
 
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         for idx, image_base64 in enumerate(request.images):
             page_tokens = 0
@@ -2253,7 +2237,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                 image = Image.open(BytesIO(image_data))
 
                 # Update chapter number for context
-                context.chapter_number = request.chapter_start + idx
+                context.chapter_number = (request.chapter_start or 1) + idx
 
                 # Translate
                 result = await translator.translate_image(
@@ -2850,13 +2834,7 @@ async def translate_manga_from_url(request: MangaTranslateURLRequest):
             gemini_key=gemini_key,
         )
 
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         # Build context
         context = MangaTranslationContext(

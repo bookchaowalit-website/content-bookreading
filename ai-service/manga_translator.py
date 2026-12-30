@@ -10,14 +10,17 @@ Features:
 - Support for Korean (Manhwa), Japanese (Manga), Chinese (Manhua)
 """
 
+import asyncio
 import os
 import re
 import json
 import logging
+import threading
 from typing import List, Dict, Optional, Tuple
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import lru_cache
 from importlib.util import find_spec
 from io import BytesIO
 
@@ -29,13 +32,20 @@ EASYOCR_AVAILABLE = find_spec("easyocr") is not None
 # Image processing
 from PIL import Image, ImageDraw, ImageFont
 
-# OpenAI for translation
+# The models that translate
+from google import genai
 from openai import AsyncOpenAI
 
-from llm_models import openai_chat_params, resolve_openai_model
-
-# Google Gemini (new SDK - import removed as not actively used in this module)
-# Note: If Gemini support is needed, use: from google import genai
+from agentic_translator import MODEL_TIMEOUT_SECONDS
+from llm_models import (
+    GEMINI_THINKING_ROOM,
+    IncompleteAnswer,
+    gemini_text,
+    openai_chat_params,
+    openai_text,
+    resolve_gemini_model,
+    resolve_openai_model,
+)
 
 
 class SourceLanguage(Enum):
@@ -44,6 +54,20 @@ class SourceLanguage(Enum):
     CHINESE = "zh"     # Manhua
     CHINESE_TRAD = "zh-TW"
     ENGLISH = "en"     # English manga/manhwa
+
+
+LANGUAGE_NAMES = {
+    SourceLanguage.KOREAN: "Korean",
+    SourceLanguage.JAPANESE: "Japanese",
+    SourceLanguage.CHINESE: "Chinese",
+    SourceLanguage.CHINESE_TRAD: "Traditional Chinese",
+    SourceLanguage.ENGLISH: "English",
+}
+
+
+def source_language(code: Optional[str]) -> SourceLanguage:
+    """The language a request names; Korean when it names none we know."""
+    return next((lang for lang in SourceLanguage if lang.value == code), SourceLanguage.KOREAN)
 
 
 class TextRegionType(Enum):
@@ -95,11 +119,29 @@ class MangaTranslationResult:
 _tokens: ContextVar[int] = ContextVar("manga_tokens", default=0)
 
 
-def _counted(response):
+def _count(tokens: Optional[int]) -> None:
     """Add a model answer's tokens to the page in work."""
+    _tokens.set(_tokens.get() + (tokens or 0))
+
+
+def _counted(response):
+    """An OpenAI answer, with its tokens counted."""
     if response.usage:
-        _tokens.set(_tokens.get() + response.usage.total_tokens)
+        _count(response.usage.total_tokens)
     return response
+
+
+# Our language codes, in the names EasyOCR uses
+OCR_LANGUAGES = {"zh": "ch_sim", "zh-TW": "ch_tra"}
+# Reading a page takes the processor for seconds and a reader holds its models in memory: one of each at a time.
+_ocr_lock = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _ocr_reader(languages: Tuple[str, ...], use_gpu: bool):
+    import easyocr
+
+    return easyocr.Reader([OCR_LANGUAGES.get(code, code) for code in languages], gpu=use_gpu, download_enabled=True)
 
 
 class MangaOCRExtractor:
@@ -113,27 +155,18 @@ class MangaOCRExtractor:
         Initialize OCR extractor.
         
         Args:
-            languages: List of language codes ['ko', 'ja', 'zh', 'en']
+            languages: List of language codes, such as ['zh', 'en']. EasyOCR reads one Asian language at a time.
             use_gpu: Whether to use GPU for faster processing
         """
-        self.languages = languages or ['ko', 'ja', 'zh', 'en']
+        self.languages = languages or ['ko', 'en']
         self.use_gpu = use_gpu
-        self._reader = None
     
     def _get_reader(self):
         """Lazy load EasyOCR reader"""
         if not EASYOCR_AVAILABLE:
             raise ImportError("EasyOCR not installed. Run: pip install easyocr")
         
-        if self._reader is None:
-            import easyocr
-
-            self._reader = easyocr.Reader(
-                self.languages,
-                gpu=self.use_gpu,
-                download_enabled=True
-            )
-        return self._reader
+        return _ocr_reader(tuple(self.languages), self.use_gpu)
     
     def extract_text(self, image: Image.Image) -> List[TextRegion]:
         """
@@ -145,14 +178,13 @@ class MangaOCRExtractor:
         Returns:
             List of TextRegion objects
         """
-        reader = self._get_reader()
-        
         # Convert PIL image to numpy array
         import numpy as np
         img_array = np.array(image)
         
         # Run OCR
-        results = reader.readtext(img_array, detail=1, paragraph=False)
+        with _ocr_lock:
+            results = self._get_reader().readtext(img_array, detail=1, paragraph=False)
         
         regions = []
         for bbox, text, confidence in results:
@@ -223,6 +255,23 @@ class MangaOCRExtractor:
         return TextRegionType.SPEECH_BUBBLE
 
 
+SOUND_EFFECTS = {
+    # Korean
+    "쾅": "ควั๊ง!",  # Bang
+    "탁": "ตึก!",   # Tap/hit
+    "슈웅": "ชูว์!", # Whoosh
+    "우와": "ว้า!",  # Wow
+    "으악": "แอ๊ก!", # Scream
+    # Japanese
+    "ドン": "ดน!",   # Don/bang
+    "バン": "บัง!",  # Bang
+    "ガッ": "กัซ!",  # Grab
+    # Chinese
+    "砰": "เพิ้ง!",  # Bang
+    "啪": "ปั๊!",    # Slap
+}
+
+
 class MangaTranslator:
     """
     Translate manga text with context awareness.
@@ -234,10 +283,12 @@ class MangaTranslator:
         openai_api_key: str = None,
         gemini_api_key: str = None,
         model: Optional[str] = None,
+        provider: Optional[str] = None,
     ):
         self.openai_api_key = openai_api_key
         self.gemini_api_key = gemini_api_key
-        self.model = resolve_openai_model(model)
+        self.provider = "gemini" if (provider or "").lower() == "gemini" else "openai"
+        self.model = resolve_gemini_model(model) if self.provider == "gemini" else resolve_openai_model(model)
         
         self._openai_client = None
         self._gemini_client = None
@@ -248,6 +299,39 @@ class MangaTranslator:
                 raise ValueError("OpenAI API key required")
             self._openai_client = AsyncOpenAI(api_key=self.openai_api_key)
         return self._openai_client
+
+    def _get_gemini_client(self):
+        if self._gemini_client is None:
+            if not self.gemini_api_key:
+                raise ValueError("Gemini API key required")
+            self._gemini_client = genai.Client(
+                api_key=self.gemini_api_key,
+                http_options=genai.types.HttpOptions(timeout=MODEL_TIMEOUT_SECONDS * 1000),
+            )
+        return self._gemini_client
+
+    async def _ask(self, system: str, prompt: str, max_tokens: int) -> str:
+        """The answer of the provider the reader chose. A cut-off or empty answer is an error."""
+        if self.provider == "gemini":
+            response = await self._get_gemini_client().aio.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=genai.types.GenerateContentConfig(
+                    system_instruction=system,
+                    max_output_tokens=max_tokens + GEMINI_THINKING_ROOM,
+                    temperature=0.3,
+                ),
+            )
+            _count(getattr(response.usage_metadata, "total_token_count", None))
+            return gemini_text(response)
+        response = _counted(await self._get_openai_client().chat.completions.create(
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            **openai_chat_params(self.model, max_tokens=max_tokens, temperature=0.3),
+        ))
+        return openai_text(response)
     
     async def translate_regions(
         self,
@@ -269,13 +353,16 @@ class MangaTranslator:
         if not regions:
             return regions
         
-        # Group regions by type for batch translation
-        speech_regions = [r for r in regions if r.region_type == TextRegionType.SPEECH_BUBBLE]
+        # Group regions by type for batch translation. A short word may be a sound effect or an answer ("No!"):
+        # only the effects we know are filled in here, the model gets the rest with the dialogue.
+        for region in regions:
+            if region.region_type == TextRegionType.SOUND_EFFECT:
+                region.translated_text = SOUND_EFFECTS.get(region.text, "")
+        spoken = (TextRegionType.SPEECH_BUBBLE, TextRegionType.SOUND_EFFECT)
+        speech_regions = [r for r in regions if r.region_type in spoken and not r.translated_text]
         narration_regions = [r for r in regions if r.region_type == TextRegionType.NARRATION_BOX]
-        sfx_regions = [r for r in regions if r.region_type == TextRegionType.SOUND_EFFECT]
-        other_regions = [r for r in regions if r.region_type not in 
-                        [TextRegionType.SPEECH_BUBBLE, TextRegionType.NARRATION_BOX, TextRegionType.SOUND_EFFECT]]
-        
+        other_regions = [r for r in regions if r.region_type not in (*spoken, TextRegionType.NARRATION_BOX)]
+
         # Translate each group
         if speech_regions:
             await self._translate_dialogue(speech_regions, context, source_lang)
@@ -283,14 +370,30 @@ class MangaTranslator:
         if narration_regions:
             await self._translate_narration(narration_regions, context, source_lang)
         
-        if sfx_regions:
-            await self._translate_sfx(sfx_regions, source_lang)
-        
         if other_regions:
             await self._translate_other(other_regions, context, source_lang)
         
         return regions
     
+    async def _fill(self, regions: List[TextRegion], system: str, prompt: str, max_tokens: int) -> None:
+        """Ask for the translations and put one on each region. A list that does not fit is asked for once more."""
+        for _ in range(2):
+            found = re.search(r"\[.*\]", await self._ask(system, prompt, max_tokens), re.DOTALL)
+            try:
+                translations = json.loads(found.group()) if found else None
+            except ValueError:
+                translations = None
+            if (
+                isinstance(translations, list)
+                and len(translations) == len(regions)
+                and all(isinstance(text, str) and text.strip() for text in translations)
+            ):
+                for region, text in zip(regions, translations):
+                    region.translated_text = text
+                return
+        # Text left in its own language must not pass for a translation.
+        raise IncompleteAnswer("The model did not answer with one translation for each text")
+
     async def _translate_dialogue(
         self,
         regions: List[TextRegion],
@@ -298,8 +401,6 @@ class MangaTranslator:
         source_lang: SourceLanguage,
     ):
         """Translate dialogue with character context"""
-        client = self._get_openai_client()
-        
         # Build dialogue context
         dialogue_context = "\n".join([
             f"Speaker: {d['speaker']}, Text: {d['text']}"
@@ -311,13 +412,7 @@ class MangaTranslator:
             for c in context.characters
         ])
         
-        lang_name = {
-            SourceLanguage.KOREAN: "Korean",
-            SourceLanguage.JAPANESE: "Japanese",
-            SourceLanguage.CHINESE: "Chinese",
-            SourceLanguage.CHINESE_TRAD: "Traditional Chinese",
-            SourceLanguage.ENGLISH: "English"
-        }.get(source_lang, "Foreign language")
+        lang_name = LANGUAGE_NAMES[source_lang]
         
         # Build text to translate
         texts_to_translate = [r.text for r in regions]
@@ -354,36 +449,8 @@ class MangaTranslator:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
-        ))
-        
-        # Parse response
-        try:
-            content = response.choices[0].message.content
-            # Extract JSON array from response
-            json_match = re.search(r'\[.*\]', content, re.DOTALL)
-            if json_match:
-                translations = json.loads(json_match.group())
-            else:
-                translations = json.loads(content)
-            
-            # Apply translations
-            for i, region in enumerate(regions):
-                if i < len(translations):
-                    region.translated_text = translations[i]
-                else:
-                    region.translated_text = region.text  # Fallback
-                    
-        except Exception as e:
-            print(f"Translation parsing error: {e}")
-            for region in regions:
-                region.translated_text = region.text
-    
+        await self._fill(regions, "You are a professional manga translator. Always return valid JSON arrays.", prompt, max_tokens=2000)
+
     async def _translate_narration(
         self,
         regions: List[TextRegion],
@@ -391,13 +458,7 @@ class MangaTranslator:
         source_lang: SourceLanguage,
     ):
         """Translate narration text"""
-        client = self._get_openai_client()
-        
-        lang_name = {
-            SourceLanguage.KOREAN: "Korean",
-            SourceLanguage.JAPANESE: "Japanese",
-            SourceLanguage.CHINESE: "Chinese",
-        }.get(source_lang, "Asian language")
+        lang_name = LANGUAGE_NAMES[source_lang]
         
         texts_to_translate = [r.text for r in regions]
         
@@ -417,69 +478,8 @@ Return only a JSON array of translations:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        ))
-        
-        try:
-            content = response.choices[0].message.content
-            json_match = re.search(r'\[.*\]', content, re.DOTALL)
-            if json_match:
-                translations = json.loads(json_match.group())
-            else:
-                translations = json.loads(content)
-            
-            for i, region in enumerate(regions):
-                if i < len(translations):
-                    region.translated_text = translations[i]
-                else:
-                    region.translated_text = region.text
-        except Exception as e:
-            logger.warning(f"Operation failed: {e}")
-            for region in regions:
-                region.translated_text = region.text
-    
-    async def _translate_sfx(
-        self,
-        regions: List[TextRegion],
-        source_lang: SourceLanguage,
-    ):
-        """Translate sound effects"""
-        # Sound effects are often kept as-is or transliterated
-        sfx_map = {
-            # Korean
-            "쾅": "ควั๊ง!",  # Bang
-            "탁": "ตึก!",   # Tap/hit
-            "슈웅": "ชูว์!", # Whoosh
-            "우와": "ว้า!",  # Wow
-            "으악": "แอ๊ก!", # Scream
-            # Japanese
-            "ドン": "ดน!",   # Don/bang
-            "バン": "บัง!",  # Bang
-            "ガッ": "กัซ!",  # Grab
-            # Chinese
-            "砰": "เพิ้ง!",  # Bang
-            "啪": "ปั๊!",    # Slap
-        }
-        
-        for region in regions:
-            # Check if we have a predefined translation
-            if region.text in sfx_map:
-                region.translated_text = sfx_map[region.text]
-            else:
-                # Keep original or transliterate
-                region.translated_text = self._transliterate_sfx(region.text, source_lang)
-    
-    def _transliterate_sfx(self, text: str, source_lang: SourceLanguage) -> str:
-        """Transliterate sound effect to Thai"""
-        # Simple transliteration rules
-        # In production, use proper transliteration library
-        return text  # Keep original for now
-    
+        await self._fill(regions, "You are a manga translator. Return only JSON arrays.", prompt, max_tokens=1000)
+
     async def _translate_other(
         self,
         regions: List[TextRegion],
@@ -487,13 +487,7 @@ Return only a JSON array of translations:
         source_lang: SourceLanguage,
     ):
         """Translate other text types (signs, titles, etc.)"""
-        client = self._get_openai_client()
-        
-        lang_name = {
-            SourceLanguage.KOREAN: "Korean",
-            SourceLanguage.JAPANESE: "Japanese",
-            SourceLanguage.CHINESE: "Chinese",
-        }.get(source_lang, "Asian language")
+        lang_name = LANGUAGE_NAMES[source_lang]
         
         texts_to_translate = [r.text for r in regions]
         
@@ -509,31 +503,10 @@ Return only a JSON array:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        ))
-        
-        try:
-            content = response.choices[0].message.content
-            json_match = re.search(r'\[.*\]', content, re.DOTALL)
-            if json_match:
-                translations = json.loads(json_match.group())
-            else:
-                translations = json.loads(content)
-            
-            for i, region in enumerate(regions):
-                if i < len(translations):
-                    region.translated_text = translations[i]
-                else:
-                    region.translated_text = region.text
-        except Exception as e:
-            logger.warning(f"Operation failed: {e}")
-            for region in regions:
-                region.translated_text = region.text
+        await self._fill(regions, "You are a manga translator. Return only JSON arrays.", prompt, max_tokens=1000)
+
+
+MIN_FONT_SIZE = 8
 
 
 class MangaImageRenderer:
@@ -554,6 +527,7 @@ class MangaImageRenderer:
         
         # Default fonts to try
         self.default_fonts = [
+            "/usr/share/fonts/opentype/tlwg/Loma.otf",  # Thai and Latin; the Dockerfile installs it
             "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "arial.ttf",
@@ -618,43 +592,34 @@ class MangaImageRenderer:
             box_width = x2 - x1
             box_height = y2 - y1
             
-            # Determine font size
-            font_size = self._calculate_font_size(
+            # Largest letters that fit, and the text broken into lines at that size
+            font, wrapped_text = self._fit(
                 region.translated_text,
                 box_width,
                 box_height,
                 region.font_size
             )
             
-            font = self._get_font(font_size)
-            
             if style == "inpaint":
                 # First, remove original text (white fill)
                 draw.rectangle([x1-2, y1-2, x2+2, y2+2], fill="white")
             
-            # Word wrap the text
-            wrapped_text = self._wrap_text(
-                region.translated_text,
-                font,
-                box_width - 4
-            )
-            
             # Calculate text position (center in bbox)
-            text_bbox = draw.textbbox((0, 0), wrapped_text, font=font)
+            text_bbox = draw.multiline_textbbox((0, 0), wrapped_text, font=font, align="center")
             text_width = text_bbox[2] - text_bbox[0]
             text_height = text_bbox[3] - text_bbox[1]
             
-            text_x = x1 + (box_width - text_width) // 2
-            text_y = y1 + (box_height - text_height) // 2
+            text_x = x1 + (box_width - text_width) // 2 - text_bbox[0]
+            text_y = y1 + (box_height - text_height) // 2 - text_bbox[1]
             
             # Draw background for readability (optional)
             if style == "overlay":
-                # Semi-transparent background
+                # Nearly solid: the old letters behind the new ones made both hard to read
                 overlay = Image.new('RGBA', result.size, (255, 255, 255, 0))
                 overlay_draw = ImageDraw.Draw(overlay)
                 overlay_draw.rectangle(
                     [x1-4, y1-4, x2+4, y2+4],
-                    fill=(255, 255, 255, 200)
+                    fill=(255, 255, 255, 240)
                 )
                 result = result.convert('RGBA')
                 result = Image.alpha_composite(result, overlay)
@@ -701,53 +666,28 @@ class MangaImageRenderer:
         
         return result
     
-    def _calculate_font_size(
-        self,
-        text: str,
-        box_width: int,
-        box_height: int,
-        original_size: int
-    ) -> int:
-        """Calculate appropriate font size to fit text in box"""
-        # Start with original size and reduce if needed
-        font_size = original_size
-        
-        # Estimate text dimensions
-        char_width = font_size * 0.6  # Approximate
-        chars_per_line = box_width // char_width
-        lines = len(text) // chars_per_line + 1
-        estimated_height = lines * font_size * 1.2
-        
-        # Reduce if too big
-        while estimated_height > box_height and font_size > 8:
-            font_size -= 1
-            char_width = font_size * 0.6
-            chars_per_line = box_width // char_width
-            lines = len(text) // chars_per_line + 1
-            estimated_height = lines * font_size * 1.2
-        
-        return font_size
-    
+    def _fit(self, text: str, box_width: int, box_height: int, original_size: int) -> Tuple[ImageFont.FreeTypeFont, str]:
+        """The font and the broken text: the original size, or the largest one below it that fits the box."""
+        pen = ImageDraw.Draw(Image.new("L", (1, 1)))
+        for size in range(max(original_size, MIN_FONT_SIZE), MIN_FONT_SIZE - 1, -1):
+            font = self._get_font(size)
+            wrapped = self._wrap_text(text, font, box_width)
+            left, top, right, bottom = pen.multiline_textbbox((0, 0), wrapped, font=font)
+            if right - left <= box_width and bottom - top <= box_height:
+                break
+        return font, wrapped
+
     def _wrap_text(self, text: str, font: ImageFont.FreeTypeFont, max_width: int) -> str:
-        """Wrap text to fit within max_width"""
-        words = text.split()
-        lines = []
-        current_line = ""
-        
-        for word in words:
-            test_line = current_line + " " + word if current_line else word
-            bbox = font.getbbox(test_line)
-            if bbox[2] - bbox[0] <= max_width:
-                current_line = test_line
-            else:
-                if current_line:
-                    lines.append(current_line)
-                current_line = word
-        
-        if current_line:
-            lines.append(current_line)
-        
-        return "\n".join(lines)
+        """Break text into lines of at most max_width. Thai has no spaces between words, so its words are looked up."""
+        # Imported on first use: only manga needs the word list.
+        from pythainlp.tokenize import word_tokenize
+
+        lines = [""]
+        for word in word_tokenize(" ".join(text.split()), engine="newmm", keep_whitespace=True):
+            if lines[-1] and font.getlength((lines[-1] + word).rstrip()) > max_width:
+                lines.append("")
+            lines[-1] = (lines[-1] + word) if lines[-1] else word.lstrip()
+        return "\n".join(line.rstrip() for line in lines)
 
 
 class MangaTranslationPipeline:
@@ -762,12 +702,14 @@ class MangaTranslationPipeline:
         gemini_api_key: str = None,
         model: Optional[str] = None,
         languages: List[str] = None,
+        provider: Optional[str] = None,
     ):
         self.ocr = MangaOCRExtractor(languages=languages)
         self.translator = MangaTranslator(
             openai_api_key=openai_api_key,
             gemini_api_key=gemini_api_key,
             model=model,
+            provider=provider,
         )
         self.renderer = MangaImageRenderer()
     
@@ -793,8 +735,13 @@ class MangaTranslationPipeline:
         if context is None:
             context = MangaTranslationContext()
         
-        # Step 1: Extract text regions
-        regions = self.ocr.extract_text(image)
+        # A print picture (CMYK) cannot be saved as PNG, and see-through parts would turn black
+        if image.mode != "RGB":
+            seen = image.convert("RGBA")
+            image = Image.alpha_composite(Image.new("RGBA", seen.size, "white"), seen).convert("RGB")
+
+        # Step 1: Extract text regions. In a thread, so that other readers' requests go on.
+        regions = await asyncio.to_thread(self.ocr.extract_text, image)
         
         # Step 2: Translate
         _tokens.set(0)
@@ -804,8 +751,8 @@ class MangaTranslationPipeline:
             )
         
             # Step 3: Render
-            translated_image = self.renderer.render_translation(
-                image, regions, style=render_style
+            translated_image = await asyncio.to_thread(
+                self.renderer.render_translation, image, regions, style=render_style
             )
         
             # Convert to bytes
@@ -820,7 +767,7 @@ class MangaTranslationPipeline:
                 translated_image=translated_bytes.getvalue(),
                 regions=regions,
                 model_used=self.translator.model,
-                provider="openai",
+                provider=self.translator.provider,
                 tokens_used=_tokens.get(),
             )
         except Exception as e:
@@ -852,7 +799,8 @@ def create_manga_translator(
     openai_api_key: str = None,
     gemini_api_key: str = None,
     model: Optional[str] = None,
-    source_lang: str = "ko"
+    source_lang: str = "ko",
+    provider: Optional[str] = None,
 ) -> MangaTranslationPipeline:
     """Factory function to create manga translator"""
     
@@ -862,4 +810,5 @@ def create_manga_translator(
         gemini_api_key=gemini_api_key,
         model=model,
         languages=[source_lang, "en"] if source_lang != "en" else ["en"],
+        provider=provider,
     )
