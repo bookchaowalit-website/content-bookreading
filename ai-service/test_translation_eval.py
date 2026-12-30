@@ -106,6 +106,7 @@ async def test_a_judge_that_fails_the_whole_passage_for_one_mistake_is_found_out
     assert len(found["blamed too"]) == beside > len(CASES)
     assert not ev.judge_passes(found, beside)
     assert ev.judge_passes(found | {"blamed too": ["one"]}, beside)
+    assert ev.judge_passes(found | {"blamed too": ["one"]}, 10), "one case by itself"
 
 
 async def test_the_score_counts_the_final_text_and_names_what_was_missed():
@@ -162,7 +163,8 @@ def test_one_good_run_among_failed_ones_is_not_told_as_a_change():
 
 def test_compare_warns_about_what_does_not_compare():
     text = ev.compare(result({"a": True, "b": True}), result({"a": True}, judge="other"))
-    assert "DIFFERENT TEST" in ev.compare(result({"a": True}), result({"a": True}, rubric="new"))
+    other_test = ev.compare(result({"a": True}), result({"a": False}, rubric="new"))
+    assert other_test.startswith("DIFFERENT TEST") and "NOW WRONG" not in other_test
     assert "DIFFERENT TEST" not in text and "DIFFERENT JUDGES" in text and "Only the 1 points" in text
     assert ev.compare(result(), result({"a": True})) == "No point was measured in both files"
 

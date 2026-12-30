@@ -169,7 +169,7 @@ async def _gather(jobs: List[Awaitable[Any]]) -> List[Any]:
 
 
 def judge_passes(found: Dict[str, List[str]], beside: int) -> bool:
-    return not found["false alarm"] and not found["overlooked"] and len(found["blamed too"]) <= beside * MAX_BLAMED_TOO
+    return not found["false alarm"] and not found["overlooked"] and len(found["blamed too"]) <= max(1, beside * MAX_BLAMED_TOO)
 
 
 def _left_alone(case: Case, mistake: Point) -> List[Point]:
@@ -294,6 +294,8 @@ def _rates(result: Dict[str, Any]) -> Dict[str, float]:
 def compare(before: Dict[str, Any], after: Dict[str, Any]) -> str:
     """What changed between two results. A point that only some runs got differently is listed apart, because the same
     translator does not answer the same way twice."""
+    if before.get("rubric") != after.get("rubric"):
+        return "DIFFERENT TEST: the passages, points or judge's instructions changed, so measure both again with one version"
     old, new = _rates(before), _rates(after)
     both = sorted(old.keys() & new.keys())
     if not both:
@@ -301,8 +303,6 @@ def compare(before: Dict[str, Any], after: Dict[str, Any]) -> str:
     lines = [f"{name}: {100 * sum(rates[key] for key in both) / len(both):.0f}%" for name, rates in (("Before", old), ("After", new))]
     if before.get("judge") != after.get("judge"):
         lines.append(f"DIFFERENT JUDGES ({before.get('judge')}, {after.get('judge')}): the scores do not compare")
-    if before.get("rubric") != after.get("rubric"):
-        lines.append("DIFFERENT TEST: the passages, points or judge's instructions changed, so measure both again with one version")
     if len(both) < len(old.keys() | new.keys()):
         lines.append(f"Only the {len(both)} points measured in both files count")
     partly = sorted({key.split("/")[0] for key in both} - {key.split("/")[0] for key in _in_every_run(before) & _in_every_run(after)})
@@ -359,10 +359,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.runs < 1:
         parser.error("--runs must be 1 or more")
     translator = functools.partial(translate, model=args.model, earlier=args.earlier)
+    marked_by = rubric()  # Before the run: the file may be edited while it lasts
     rows = asyncio.run(run_all(cases, openai_judge(args.judge), translator, args.runs))
     model = resolve_openai_model(args.model)
     if args.out:
-        result = {"model": model, "judge": args.judge, "rubric": rubric(), "runs": args.runs, "earlier": args.earlier, "rows": rows}
+        result = {"model": model, "judge": args.judge, "rubric": marked_by, "runs": args.runs, "earlier": args.earlier, "rows": rows}
         args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{model}, {len(cases)} passages, {args.runs} run(s), judge {args.judge}")
     print(report(cases, rows))
