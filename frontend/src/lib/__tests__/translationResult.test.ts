@@ -42,9 +42,9 @@ describe('fallbackWarning', () => {
 
 describe('providerWithKey', () => {
   it('uses the provider that has a key', () => {
-    expect(providerWithKey('openai', { geminiApiKey: 'k' })).toBe('gemini');
-    expect(providerWithKey('gemini', { openaiApiKey: 'k' })).toBe('openai');
-    expect(providerWithKey('openai', { openaiApiKey: 'k', geminiApiKey: 'k' })).toBe('openai');
-    expect(providerWithKey('openai', {})).toBe('openai');
+    expect(providerWithKey('openai', { openai: false, gemini: true })).toBe('gemini');
+    expect(providerWithKey('gemini', { openai: true, gemini: false })).toBe('openai');
+    expect(providerWithKey('openai', { openai: true, gemini: true })).toBe('openai');
+    expect(providerWithKey('openai', { openai: false, gemini: false })).toBe('openai');
   });
 });

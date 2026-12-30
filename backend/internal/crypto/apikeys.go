@@ -22,9 +22,7 @@ var (
 // base64-encoded 32 bytes or a raw 32-character string.
 func newAEAD(keyStr string) (cipher.AEAD, error) {
 	if keyStr == "" {
-		// No encryption key set - keys will be stored in plaintext
-		// This is a fallback for development; production MUST set this
-		return nil, errors.New("API_KEY_ENCRYPTION_KEY not set - API keys stored in plaintext")
+		return nil, errors.New("API_KEY_ENCRYPTION_KEY not set")
 	}
 
 	key, err := base64.StdEncoding.DecodeString(keyStr)
@@ -63,13 +61,19 @@ func initCipher() {
 	})
 }
 
+// Ready reports why users' API keys cannot be stored, or nil when they can.
+func Ready() error {
+	initCipher()
+	return errInit
+}
+
 // Encrypt encrypts a plaintext string using AES-256-GCM
-// Returns base64-encoded ciphertext
+// Returns base64-encoded ciphertext, or an error when there is no usable
+// encryption key: the caller must not store the plaintext instead.
 func Encrypt(plaintext string) (string, error) {
 	initCipher()
 	if encrypter == nil {
-		// No encryption available, return plaintext
-		return plaintext, errInit
+		return "", errInit
 	}
 	return encryptWith(encrypter, plaintext)
 }
@@ -84,38 +88,25 @@ func encryptWith(aead cipher.AEAD, plaintext string) (string, error) {
 	return base64.StdEncoding.EncodeToString(ciphertext), nil
 }
 
-// Decrypt decrypts a base64-encoded ciphertext string using AES-256-GCM.
-// Values that are not valid ciphertext are treated as legacy plaintext
-// (stored before encryption was enabled) and returned unchanged.
+// Decrypt decrypts a value made by Encrypt. Anything else is an error, so a
+// damaged value or one made with another encryption key is never used as a key.
 func Decrypt(ciphertext string) (string, error) {
 	initCipher()
 	if decrypter == nil {
-		// No decryption available, return as-is (plaintext)
-		return ciphertext, errInit
+		return "", errInit
 	}
-	return decryptWith(decrypter, ciphertext), nil
+	return decryptWith(decrypter, ciphertext)
 }
 
-func decryptWith(aead cipher.AEAD, ciphertext string) string {
+func decryptWith(aead cipher.AEAD, ciphertext string) (string, error) {
 	data, err := base64.StdEncoding.DecodeString(ciphertext)
-	if err != nil {
-		// Not base64 - legacy plaintext
-		return ciphertext
+	if err != nil || len(data) < aead.NonceSize()+aead.Overhead() {
+		return "", errors.New("not an encrypted value")
 	}
-
-	if len(data) < aead.NonceSize()+aead.Overhead() {
-		// Too short to be encrypted data - legacy plaintext that happens to
-		// be valid base64. Return the original string, not the decoded bytes.
-		return ciphertext
-	}
-
 	nonce := data[:aead.NonceSize()]
 	plaintext, err := aead.Open(nil, nonce, data[aead.NonceSize():], nil)
 	if err != nil {
-		// Authentication failed - legacy plaintext, return it unchanged
-		// (previously this returned the decoded ciphertext bytes).
-		return ciphertext
+		return "", errors.New("encrypted with another key, or damaged")
 	}
-
-	return string(plaintext)
+	return string(plaintext), nil
 }

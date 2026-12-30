@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bookreading/backend/internal/crypto"
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/bookreading/backend/internal/infrastructure/aiservice"
 	"github.com/bookreading/backend/internal/infrastructure/mailer"
@@ -118,6 +119,11 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 
 	// Initialize API key usecase
 	apiKeyUseCase := usecase.NewAPIKeyUseCase(apiKeyRepo)
+	if err := crypto.Ready(); err != nil {
+		log.Printf("[WARN] users cannot store AI keys: %v", err)
+	} else {
+		log.Println("[INFO] users' AI keys are stored encrypted")
+	}
 
 	return &ServerDependencies{
 		DB:                         db,
@@ -401,7 +407,11 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 
 	// ai-service proxy: the browser calls /api/ai/<allow-listed path> with its
 	// session; the backend forwards with AI_SERVICE_TOKEN via the aiservice client.
-	mux.Handle(AIProxyPrefix+"/", NewAIProxyHandler(deps.AIClient, h.AuthMiddleware, h.AdminMiddleware))
+	var userKeys UserAPIKeys
+	if deps.APIKeyUseCase != nil {
+		userKeys = deps.APIKeyUseCase.GetAPIKeys
+	}
+	mux.Handle(AIProxyPrefix+"/", NewAIProxyHandler(deps.AIClient, h.AuthMiddleware, h.AdminMiddleware, userKeys))
 
 	// Health check (basic - just checks if server is running)
 	mux.HandleFunc("/api/health", readOnly(func(w http.ResponseWriter, r *http.Request) {

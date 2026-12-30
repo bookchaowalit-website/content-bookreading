@@ -22,7 +22,7 @@
 | Novel auto-update scheduler | `ownership_test.go` (`TestTriggerUpdateIsAdminOnly`, subscriptions) | — | — | `novel_update_usecase.go`, `scheduler/novel_update.go` ไม่มี test |
 | Billing / Stripe webhook | `payment_handler_test.go`, `payment_ordering_test.go`, `payment_subscription_test.go`, `billing_plans_test.go` | — | — | ไม่มี test กับ Stripe test mode |
 | Subscription status labels | `frontend/src/lib/__tests__/subscriptionStatus.test.ts` | — | — | หน้า `/app/subscription` ไม่มี test |
-| API key encryption | `backend/internal/crypto/apikeys_test.go` | — | — | `api_key_handler.go` ไม่มี test |
+| API key encryption | `backend/internal/crypto/apikeys_test.go`, `usecase/api_key_usecase_test.go`, `delivery/http/user_api_keys_test.go`, `settings/__tests__/ApiKeys.test.tsx` | — | — | |
 | Rate limiting | `backend/internal/middleware/rate_limit_test.go` | — | — | — |
 | HTTP server config | `server_config_test.go` | — | — | — |
 | gRPC auth / pagination | `delivery/grpc/auth_test.go`, `delivery/grpc/pagination_test.go` | — | — | server ไม่ได้ start |

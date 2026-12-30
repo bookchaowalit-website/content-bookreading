@@ -4,10 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 
 	"github.com/bookreading/backend/internal/crypto"
 	"github.com/bookreading/backend/internal/domain"
 )
+
+// ErrAPIKeyStorage means keys cannot be kept safely (no usable API_KEY_ENCRYPTION_KEY).
+var ErrAPIKeyStorage = errors.New("API key storage is not available")
+
+// Providers whose keys a user can store
+var apiKeyProviders = []string{"openai", "gemini"}
+
+// The shape of both providers' keys. It also keeps a key free of anything JSON
+// would escape, so the proxy can find it in an answer and take it out.
+var allowedShape = regexp.MustCompile(`^[A-Za-z0-9._-]{20,512}$`)
 
 // APIKeyUseCase handles user API key management
 type APIKeyUseCase struct {
@@ -32,36 +44,24 @@ func (uc *APIKeyUseCase) SaveAPIKey(ctx context.Context, userID, provider, apiKe
 	}
 
 	// Validate provider
-	if provider != "openai" && provider != "gemini" {
+	if !slices.Contains(apiKeyProviders, provider) {
 		return fmt.Errorf("invalid provider: %s", provider)
 	}
 
-	// Validate key format
-	if provider == "openai" && len(apiKey) < 10 {
-		return errors.New("invalid OpenAI API key format")
-	}
-	if provider == "gemini" && len(apiKey) < 10 {
-		return errors.New("invalid Gemini API key format")
+	if !allowedShape.MatchString(apiKey) {
+		return errors.New("invalid API key format")
 	}
 
-	// Store key prefix for display (first 8 chars)
-	keyPrefix := apiKey
-	if len(apiKey) > 8 {
-		keyPrefix = apiKey[:8]
-	}
-
-	// Encrypt the API key before storing
+	// Never stored without encryption
 	encryptedKey, err := crypto.Encrypt(apiKey)
 	if err != nil {
-		// Log warning but continue with plaintext (development mode)
-		fmt.Printf("[WARN] API key encryption not available: %v\n", err)
-		encryptedKey = apiKey
+		return fmt.Errorf("%w: %v", ErrAPIKeyStorage, err)
 	}
 
 	key := &domain.UserAPIKey{
 		UserID:       userID,
 		Provider:     provider,
-		KeyPrefix:    keyPrefix,
+		KeyPrefix:    apiKey[:8], // for display
 		EncryptedKey: encryptedKey,
 	}
 
@@ -91,15 +91,27 @@ func (uc *APIKeyUseCase) GetAPIKey(ctx context.Context, userID, provider string)
 		return "", nil // No key stored
 	}
 
-	// Decrypt the API key
 	decryptedKey, err := crypto.Decrypt(key.EncryptedKey)
 	if err != nil {
-		// Log warning but return as-is (probably plaintext key)
-		fmt.Printf("[WARN] API key decryption failed: %v\n", err)
-		return key.EncryptedKey, nil
+		return "", fmt.Errorf("stored %s key: %w", provider, err)
 	}
 
 	return decryptedKey, nil
+}
+
+// GetAPIKeys retrieves every key the user stored, by provider (for server-side use only)
+func (uc *APIKeyUseCase) GetAPIKeys(ctx context.Context, userID string) (map[string]string, error) {
+	keys := map[string]string{}
+	for _, provider := range apiKeyProviders {
+		key, err := uc.GetAPIKey(ctx, userID, provider)
+		if err != nil {
+			return nil, err
+		}
+		if key != "" {
+			keys[provider] = key
+		}
+	}
+	return keys, nil
 }
 
 // DeleteAPIKey removes an API key

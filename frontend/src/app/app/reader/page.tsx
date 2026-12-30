@@ -15,6 +15,7 @@ import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { chapterGlossary } from '@/lib/glossary';
 import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
+import { usableKeys } from '@/lib/aiKeys';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
@@ -227,7 +228,7 @@ export default function ReaderPage() {
       setTextWidth(parsed.textWidth || 768);
     }
     // Start with the provider that has a key; after that the reader's choice counts.
-    setSelectedProvider(providerWithKey('openai', JSON.parse(localStorage.getItem('appSettings') || '{}')));
+    usableKeys().then(keys => setSelectedProvider(chosen => providerWithKey(chosen, keys))).catch(() => {});
   }, []);
 
   // Save settings
@@ -537,16 +538,17 @@ export default function ReaderPage() {
         setTranslateProgress(prev => Math.min(prev + 10, 90));
       }, 500);
 
-      // Use agentic translation if API keys are available
+      // Use agentic translation if the reader has an AI key
+      const keys = await usableKeys();
+      const provider = providerWithKey(selectedProvider, keys);
       let translatedText: string;
       let report: AgenticReport;
 
-      if (settings.openaiApiKey || settings.geminiApiKey) {
-        // Use agentic translation with user's API keys
+      if (keys.openai || keys.gemini) {
+        setSelectedProvider(provider);
         const glossary = await glossaryFor(currentChapter, {
-          provider: selectedProvider,
-          openaiApiKey: settings.openaiApiKey,
-          geminiApiKey: settings.geminiApiKey,
+          provider,
+          ...keys.own,
         });
         const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
           novelId: novelData.novelId,
@@ -557,13 +559,12 @@ export default function ReaderPage() {
           chapterTitle: currentChapter.title,
           genre: settings.defaultGenre || 'fantasy',
           tone: settings.defaultTone || 'dark',
-          provider: selectedProvider,
+          provider,
           twoStep: settings.twoStepTranslation !== false,
           terminology: glossary.terms,
           story: glossary.story,
           pronounStyle: settings.pronounStyle || 'traditional',
-          openaiApiKey: settings.openaiApiKey,
-          geminiApiKey: settings.geminiApiKey,
+          ...keys.own,
         });
         translatedText = agenticResult.translated_text;
         report = toReport(agenticResult, glossary);
@@ -610,13 +611,13 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
+      const { own } = await usableKeys();
       const providerToUse = options.provider || selectedProvider;
       setSelectedProvider(providerToUse);
 
       const glossary = await glossaryFor(currentChapter, {
         provider: providerToUse,
-        openaiApiKey: settings.openaiApiKey,
-        geminiApiKey: settings.geminiApiKey,
+        ...own,
       });
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
@@ -632,8 +633,7 @@ export default function ReaderPage() {
         terminology: glossary.terms,
         story: glossary.story,
         pronounStyle: settings.pronounStyle || 'traditional',
-        openaiApiKey: settings.openaiApiKey,
-        geminiApiKey: settings.geminiApiKey,
+        ...own,
       });
 
       // A Google translation, one with text missing or an unpolished draft may not replace the one the reader wanted to improve.

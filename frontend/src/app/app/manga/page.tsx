@@ -1,5 +1,7 @@
 'use client';
 
+import { usableKeys } from '@/lib/aiKeys';
+import { providerWithKey } from '@/lib/translationResult';
 import { currentUserId } from '@/lib/session';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { mangaApi, MangaTextRegion } from '@/lib/api';
@@ -59,9 +61,7 @@ export default function MangaTranslatorPage() {
   const [provider, setProvider] = useState<Provider>('openai');
   const [tone, setTone] = useState('casual');
 
-  // API Keys (loaded from settings)
-  const [openaiKey, setOpenaiKey] = useState('');
-  const [geminiKey, setGeminiKey] = useState('');
+  const [hasApiKeys, setHasApiKeys] = useState(false);
 
   // Health status
   const [healthStatus, setHealthStatus] = useState<{
@@ -90,16 +90,15 @@ export default function MangaTranslatorPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  // Load API keys from settings on mount
+  // Load settings on mount
   useEffect(() => {
     const settings = localStorage.getItem('appSettings');
     if (settings) {
       const parsed = JSON.parse(settings);
-      setOpenaiKey(parsed.openaiApiKey || '');
-      setGeminiKey(parsed.geminiApiKey || '');
       setProvider(parsed.translationProvider || 'openai');
       setTone(parsed.defaultTone || 'casual');
     }
+    usableKeys().then(keys => setHasApiKeys(keys.openai || keys.gemini)).catch(() => {});
   }, []);
 
   // Check health on mount
@@ -149,16 +148,22 @@ export default function MangaTranslatorPage() {
     }
   };
 
+  // The reader's keys, or undefined after saying what is missing
+  const keysToTranslate = async () => {
+    const keys = await usableKeys().catch(() => undefined);
+    if (!keys) showError('ตรวจ API Key ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    else if (!keys.openai && !keys.gemini) warning('กรุณาตั้งค่า API Key ในหน้าการตั้งค่าก่อน');
+    else return keys;
+  };
+
   // URL Mode: Translate with progress
   const handleTranslateUrl = async () => {
     if (!mangaUrl.trim()) {
       warning('กรุณาวางลิงก์มังงะ');
       return;
     }
-    if (!openaiKey && !geminiKey) {
-      warning('กรุณาตั้งค่า API Key ในหน้าการตั้งค่าก่อน');
-      return;
-    }
+    const keys = await keysToTranslate();
+    if (!keys) return;
 
     setIsTranslatingUrl(true);
     setReaderReady(false);
@@ -170,9 +175,8 @@ export default function MangaTranslatorPage() {
         sourceLang,
         renderStyle,
         tone,
-        provider,
-        openaiApiKey: openaiKey,
-        geminiApiKey: geminiKey,
+        provider: providerWithKey(provider, keys),
+        ...keys.own,
       });
 
       // Simulate progressive display for better UX
@@ -256,10 +260,8 @@ export default function MangaTranslatorPage() {
       warning('กรุณาเพิ่มรูปก่อน');
       return;
     }
-    if (!openaiKey && !geminiKey) {
-      warning('กรุณาตั้งค่า API Key ในหน้าการตั้งค่าก่อน');
-      return;
-    }
+    const keys = await keysToTranslate();
+    if (!keys) return;
 
     setIsTranslating(true);
     const newResults: { imageId: string; originalBase64: string; translatedBase64: string; regions: MangaTextRegion[] }[] = [];
@@ -273,9 +275,8 @@ export default function MangaTranslatorPage() {
           sourceLang,
           renderStyle,
           tone,
-          provider,
-          openaiApiKey: openaiKey,
-          geminiApiKey: geminiKey,
+          provider: providerWithKey(provider, keys),
+          ...keys.own,
         });
 
         newResults.push({
@@ -320,8 +321,6 @@ export default function MangaTranslatorPage() {
     zh: 'จีน (ม่านฮวา)',
     'zh-TW': 'จีนตัวเต็ม',
   };
-
-  const hasApiKeys = openaiKey || geminiKey;
 
   return (
     <div className="max-w-6xl mx-auto">

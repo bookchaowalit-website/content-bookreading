@@ -67,9 +67,9 @@ export function toTranslationStats(report: AgenticReport): TranslationStats {
 // The chosen provider, or the other one when only that one has a key.
 export function providerWithKey(
   chosen: AIProvider,
-  keys: { openaiApiKey?: string; geminiApiKey?: string },
+  keys: { openai: boolean; gemini: boolean },
 ): AIProvider {
-  if (chosen === 'openai' && !keys.openaiApiKey && keys.geminiApiKey) return 'gemini';
-  if (chosen === 'gemini' && !keys.geminiApiKey && keys.openaiApiKey) return 'openai';
+  if (chosen === 'openai' && !keys.openai && keys.gemini) return 'gemini';
+  if (chosen === 'gemini' && !keys.gemini && keys.openai) return 'openai';
   return chosen;
 }

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   updateStory: vi.fn(),
   storyBefore: vi.fn(),
   saveStory: vi.fn(),
+  accountKeys: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -29,6 +30,7 @@ vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
   return {
     ...actual,
+    apiClient: { get: mocks.accountKeys },
     default: { get: vi.fn().mockRejectedValue(new Error('offline')), post: vi.fn().mockRejectedValue(new Error('offline')) },
     authApi: { ...actual.authApi, getMe: mocks.getMe },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
@@ -103,6 +105,9 @@ function openChapter(content: string, report?: object) {
   render(<ReaderPage />);
 }
 
+// What the account answers: which keys it has, never the keys
+const keysOf = (provider: string) => ({ data: { data: [{ provider, key_prefix: 'example' }] } });
+
 async function refine() {
   fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
   fireEvent.click(await screen.findByRole('button', { name: /ปรับปรุงการแปล/ }));
@@ -111,7 +116,7 @@ async function refine() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.setItem('appSettings', JSON.stringify({ openaiApiKey: 'test-value' }));
+  mocks.accountKeys.mockResolvedValue(keysOf('openai'));
   mocks.getMe.mockResolvedValue({ id: 'u1', role: 'admin' });
   mocks.saveTranslation.mockResolvedValue({});
   mocks.getChapter.mockResolvedValue({ is_translated: false, content: '' });
@@ -205,7 +210,7 @@ describe('reader translation', () => {
   });
 
   it('starts with the provider that has a key, and never swaps an explicit choice', async () => {
-    localStorage.setItem('appSettings', JSON.stringify({ geminiApiKey: 'test-value' }));
+    mocks.accountKeys.mockResolvedValue(keysOf('gemini'));
     openChapter('คำแปลเดิม');
     fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
     fireEvent.click(await screen.findByRole('button', { name: /ปรับปรุงการแปล/ }));
