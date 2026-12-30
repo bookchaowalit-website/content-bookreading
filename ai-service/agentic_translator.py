@@ -544,10 +544,12 @@ class AgenticTranslator:
         _, all_names = self._preprocess_terminology_for_llm(cleaned_text, terminology, context.main_characters)
         chunks = self._split_into_chunks(cleaned_text, names=all_names)
         slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
+        # Of its own: the check of one chunk may not hold up the polishing of another.
+        check_slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
         started = asyncio.get_running_loop().time()
 
         tasks = [
-            asyncio.ensure_future(self._translate_chunk(chunk, context, terminology, two_step, started, slots))
+            asyncio.ensure_future(self._translate_chunk(chunk, context, terminology, two_step, started, slots, check_slots))
             for chunk in chunks
         ]
         try:
@@ -604,6 +606,7 @@ class AgenticTranslator:
         two_step: bool,
         started: float,
         slots: asyncio.Semaphore,
+        check_slots: asyncio.Semaphore,
     ) -> _Chunk:
         # A slot is taken for each step of the model, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
@@ -618,7 +621,7 @@ class AgenticTranslator:
         async def checked(polished: str, tokens: int, **details) -> _Chunk:
             """The last step: mistakes in meaning are put right, one by one. Without it the text is still a whole translation."""
             try:
-                async with asyncio.timeout_at(started + CHECK_BY_SECONDS), slots:
+                async with asyncio.timeout_at(started + CHECK_BY_SECONDS), check_slots:
                     final, corrections, check_tokens = await self._proofread(chunk, polished, names, context.story)
             except Exception as e:
                 print(f"Checking against the source failed: {e!r}, keeping the translation as it is")

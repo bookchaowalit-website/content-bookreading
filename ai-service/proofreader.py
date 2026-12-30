@@ -7,13 +7,15 @@ name a mistake: the source words, the Thai words that are wrong, and what to put
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from llm_models import IncompleteAnswer
 
 MAX_CORRECTIONS = 30
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
-_THAI = re.compile(r"[\u0e00-\u0e7f]")
+_THAI_OR_NUMBER = re.compile(r"[\u0e00-\u0e7f\d]")
+_NUMBER_BEFORE = re.compile(r"\d[.,:]?$")
+_NUMBER_AFTER = re.compile(r"[.,:]?\d")
 # The model at times copies Thai with the wide marks of the source
 _WIDE = str.maketrans("！？，：；（）", "!?,:;()")
 _COMBINING = re.compile(r"[\u0e31\u0e33-\u0e3a\u0e47-\u0e4e]")
@@ -77,40 +79,55 @@ def read_corrections(answer: str) -> List[Correction]:
     if not isinstance(rows, list):
         raise IncompleteAnswer("The model did not answer with a list of mistakes")
 
-    def text(row: Dict[str, Any], key: str) -> str:
-        return row[key].strip() if isinstance(row.get(key), str) else ""
-
+    keys = ("source", "thai", "fix")
+    readable = [row for row in rows if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in keys)]
+    if rows and not readable:
+        raise IncompleteAnswer("The model named mistakes in a form that cannot be read")
     return [
-        Correction(text(row, "source"), text(row, "thai").translate(_WIDE), text(row, "fix").translate(_WIDE), text(row, "why"))
-        for row in rows
-        if isinstance(row, dict)
-    ][:MAX_CORRECTIONS]
+        Correction(row["source"].strip(), *(row[key].strip().translate(_WIDE) for key in keys[1:]), str(row.get("why") or ""))
+        for row in readable[:MAX_CORRECTIONS]
+    ]
 
 
-def _put_in(row: Correction, source: str, translation: str, names: Iterable[str]) -> str:
-    """The translation with this correction, or "" when it cannot be trusted: nobody reads it before it goes into the text."""
-    if not row.thai or not row.fix or row.thai == row.fix or translation.count(row.thai) != 1:
-        return ""
-    if not row.source or row.source not in source or _HAN.search(row.fix) or not _THAI.search(row.fix):
-        return ""
-    before, after = translation.split(row.thai)
-    if _COMBINING.match(after) or _COMBINING.match(row.fix):  # It would cut a syllable in two
-        return ""
-    corrected = before + row.fix + after
-    # "Who did it" is often the mistake, so one name may take the place of another, but none may disappear.
-    if any(name in translation and name not in corrected for name in names):
-        return ""
-    return corrected
+def _place(row: Correction, source: str, translation: str) -> Optional[Tuple[int, int]]:
+    """Where the wrong words stand, or None when the correction cannot be trusted: nobody reads it before it goes in."""
+    text = translation.translate(_WIDE)  # Mark for mark, so a place in it is the same place in the translation
+    if not row.thai or not row.fix or row.thai == row.fix or text.count(row.thai) != 1:
+        return None
+    if not row.source or row.source not in source or _HAN.search(row.fix) or not _THAI_OR_NUMBER.search(row.fix):
+        return None
+    start = text.index(row.thai)
+    end = start + len(row.thai)
+    if _COMBINING.match(text, end) or _COMBINING.match(row.fix):  # It would cut a syllable in two
+        return None
+    if (row.thai[0].isdigit() and _NUMBER_BEFORE.search(text[:start])) or (
+        row.thai[-1].isdigit() and _NUMBER_AFTER.match(text, end)
+    ):  # It is a part of a longer number
+        return None
+    return start, end
+
+
+def _put_in(translation: str, done: List[Tuple[int, int, Correction]]) -> str:
+    for start, end, row in sorted(done, key=lambda item: item[0], reverse=True):
+        translation = translation[:start] + row.fix + translation[end:]
+    return translation
 
 
 def apply_corrections(
     translation: str, source: str, rows: List[Correction], names: Iterable[str]
 ) -> Tuple[str, List[Correction]]:
-    """The translation with the corrections that can be put in safely, and which those are."""
-    names, done = list(names), []
+    """The translation with the corrections that can be put in safely, and which those are.
+
+    Every place is looked up in the translation the model read, not in one that an earlier correction changed.
+    """
+    present = [name for name in names if name in translation]
+    done: List[Tuple[int, int, Correction]] = []
     for row in rows:
-        corrected = _put_in(row, source, translation, names)
-        if corrected:
-            translation = corrected
-            done.append(row)
-    return translation, done
+        place = _place(row, source, translation)
+        if place is None or any(place[0] < end and start < place[1] for start, end, _ in done):
+            continue
+        corrected = _put_in(translation, [*done, (*place, row)])
+        # "Who did it" is often the mistake, so one name may take the place of another, but none may disappear.
+        if all(name in corrected for name in present):
+            done.append((*place, row))
+    return _put_in(translation, done), [row for _, _, row in done]

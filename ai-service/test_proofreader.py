@@ -60,10 +60,33 @@ def test_wide_marks_copied_from_the_source_are_read_as_the_ones_in_the_text():
     assert (rows[0].thai, rows[0].fix) == ("ไป!", "อย่าไป!")
 
 
+def test_wide_marks_in_the_translation_itself_do_not_hide_the_place():
+    text, done = corrected(Correction("林远", "ไป!", "อย่าไป!"), text="“ไป！” เขาพูด：“เร็ว！”")
+    assert (text, len(done)) == ("“อย่าไป!” เขาพูด：“เร็ว！”", 1)
+
+
+def test_a_correction_does_not_make_the_next_one_ambiguous():
+    first, second = Correction("林远", "เขามาแล้ว", "เขาไปแล้ว"), Correction("裴寂", "เขาไปแล้ว", "เขากลับมาแล้ว")
+    assert corrected(first, second, text="เขามาแล้ว\n\nเขาไปแล้ว") == ("เขาไปแล้ว\n\nเขากลับมาแล้ว", [first, second])
+
+
+def test_of_two_corrections_of_the_same_words_the_first_counts():
+    inside = Correction("差点没来成", "มาไม่ทัน", "มาไม่ได้")
+    assert corrected(LATE, inside)[1] == [LATE]
+
+
+@pytest.mark.parametrize(
+    "text, right",
+    [("เขาอายุ 30 ปี", "เขาอายุ 20 ปี"), ("เขาอายุ 130 ปี", None), ("ราคา 30,000 เหรียญ", None), ("ยาว 2.30 เมตร", None)],
+)
+def test_a_number_alone_can_be_corrected_but_not_a_part_of_one(text, right):
+    assert corrected(Correction("林远", "30", "20"), text=text)[0] == (right or text)
+
+
 def test_an_answer_is_read_whatever_stands_around_it_and_bad_rows_are_skipped():
     assert read_corrections("```json\n" + answer(LATE) + "\n```") == [LATE]
-    assert read_corrections('{"mistakes": ["x", {"thai": 5}]}') == [Correction("", "", "")]
-    for bad in ("ไม่มีที่ผิด", "{}", '{"mistakes": "none"}', "[]"):
+    assert read_corrections(answer(LATE).replace("[", '["x", {"thai": 5}, ', 1)) == [LATE]
+    for bad in ("ไม่มีที่ผิด", "{}", '{"mistakes": "none"}', "[]", '{"mistakes": [null]}', '{"mistakes": [{"thai": 5}]}'):
         with pytest.raises(llm_models.IncompleteAnswer):
             read_corrections(bad)
 

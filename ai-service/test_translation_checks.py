@@ -314,17 +314,21 @@ async def test_a_slow_model_does_not_hold_the_chapter_past_the_sites_limit(monke
 async def test_all_chunks_are_translated_before_the_first_is_polished(monkeypatch):
     monkeypatch.setattr(agentic_translator, "CHUNKS_AT_ONCE", 1)
     translator = AgenticTranslator()
-    prompts = []
+    prompts, checks = [], []
 
     async def model(prompt, max_tokens=0, model=None):
+        if is_check(prompt):  # Has slots of its own, so a slow one holds nothing up
+            await asyncio.sleep(0.05)
+            checks.append(len(prompts))
+            return NOTHING_FOUND, 5
         prompts.append(prompt)
         await asyncio.sleep(0.01)
-        return (NOTHING_FOUND if is_check(prompt) else "เมฆ" * 1000), 5
+        return "เมฆ" * 1000, 5
 
     monkeypatch.setattr(translator, "translate_with_openai", model)
     await translator.translate_text("\n\n".join(["云" * 1400] * 3))
-    assert [is_polish(prompt) for prompt in prompts] == [False] * 3 + [True] * 3 + [False] * 3
-    assert [is_check(prompt) for prompt in prompts] == [False] * 6 + [True] * 3
+    assert [is_polish(prompt) for prompt in prompts] == [False] * 3 + [True] * 3
+    assert checks == [6] * 3
 
 
 async def test_a_slow_google_translate_ends_the_chapter_with_an_error(monkeypatch):

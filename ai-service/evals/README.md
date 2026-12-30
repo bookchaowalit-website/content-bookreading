@@ -42,6 +42,8 @@ only those right: on the right translations, which it should leave alone, and on
 - In a prototype of the same prompt, on the 148 planted mistakes of the short passages: `gpt-6-luna` put 126 right,
   `gpt-6.1-terra` 142, `gpt-6.2-sol` with some reasoning 144 but it also changed 7 of 33 right translations.
 - With Gemini the check runs on the same model that translates. That is not measured.
+- Measured before a last change to how corrections are put in: a number alone can now be corrected too, and each place is
+  looked up in the text the model read. The corrections of the baseline give the same translations with it.
 
 ## Results of 2026-12-30: with and without story notes
 
