@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
+import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
@@ -186,13 +186,31 @@ export default function ReaderPage() {
 
   // Initialize from URL params
   useEffect(() => {
-    if (novelIdParam) {
-      const novel = getNovelById(novelIdParam);
-      if (novel) {
+    if (!novelIdParam) return;
+    let stale = false;
+    setIsLoading(true);
+    setSelectedNovel(null);
+    setNovelData(null);
+    setError('');
+    findNovel(novelIdParam)
+      .then(novel => {
+        if (stale) return;
+        if (!novel) {
+          setIsLoading(false);
+          setError('ไม่พบนิยายเรื่องนี้');
+          return;
+        }
         setSelectedNovel(novel);
         loadNovel(novel, chapterParam ? parseInt(chapterParam) : undefined);
-      }
-    }
+      })
+      .catch(() => {
+        if (stale) return;
+        setIsLoading(false);
+        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      });
+    return () => {
+      stale = true;
+    };
   }, [novelIdParam, chapterParam]);
 
   // Load settings
@@ -978,7 +996,7 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => (unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel && loadNovel(selectedNovel))}
+            onClick={() => (unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             {unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
@@ -991,7 +1009,7 @@ export default function ReaderPage() {
         <div className="space-y-4">
           {/* Novel Header */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
               <img
                 src={novelData.cover_image_url || selectedNovel?.coverUrl}
                 alt={novelData.title}
@@ -1024,7 +1042,7 @@ export default function ReaderPage() {
                   setSelectedNovel(null);
                   setNovelData(null);
                 }}
-                className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="w-full sm:w-auto min-h-11 sm:min-h-0 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 เปลี่ยนนิยาย
               </button>

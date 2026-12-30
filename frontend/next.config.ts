@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: 'https', hostname: 'www.piaotia.com' }],
   },
   experimental: {
+    // Without Vercel (docker compose, next start) a proxied request ends after 30 s; a chapter takes longer to translate.
+    proxyTimeout: 120_000,
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
   async rewrites() {

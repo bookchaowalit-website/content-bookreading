@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { novelApi, chapterApi, aiApi, Chapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
+import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
 import SubscribeButton from '@/components/SubscribeButton';
 import Skeleton from '@/components/Skeleton';
 import { useNovelSubscriptions, useNovelSubscriptionStatus } from '@/hooks/useSubscriptions';
@@ -38,13 +38,32 @@ export default function ChaptersPage() {
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
 
   useEffect(() => {
-    if (novelIdParam) {
-      const novel = getNovelById(novelIdParam);
-      if (novel) {
+    if (!novelIdParam) return;
+    let stale = false;
+    setIsLoading(true);
+    setSelectedNovel(null);
+    setNovelFromDb(null);
+    setChapters([]);
+    setError('');
+    findNovel(novelIdParam)
+      .then(novel => {
+        if (stale) return;
+        if (!novel) {
+          setIsLoading(false);
+          setError('ไม่พบนิยายเรื่องนี้');
+          return;
+        }
         setSelectedNovel(novel);
         loadChaptersFromDatabase(novelIdParam, novel, 1);
-      }
-    }
+      })
+      .catch(() => {
+        if (stale) return;
+        setIsLoading(false);
+        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      });
+    return () => {
+      stale = true;
+    };
   }, [novelIdParam]);
 
   const loadChaptersFromDatabase = async (novelId: string, featuredNovel: FeaturedNovel, page: number) => {
@@ -263,7 +282,7 @@ export default function ChaptersPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => selectedNovel && loadChaptersFromDatabase(novelIdParam!, selectedNovel, 1)}
+            onClick={() => (selectedNovel ? loadChaptersFromDatabase(novelIdParam!, selectedNovel, 1) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             ลองอีกครั้ง
@@ -276,7 +295,7 @@ export default function ChaptersPage() {
         <div className="space-y-4">
           {/* Novel Header */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
               <img
                 src={displayCover}
                 alt={displayTitle}
@@ -296,7 +315,7 @@ export default function ChaptersPage() {
                   {totalChapters} บท • {displayStatus === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => {
                     setSelectedNovel(null);
@@ -309,7 +328,7 @@ export default function ChaptersPage() {
                 </button>
                 {/* New: Subscribe Button */}
                 {novelIdParam && selectedNovel && (
-                  <div className="w-48">
+                  <div className="w-full sm:w-48">
                     <SubscribeButton
                       novelId={novelIdParam}
                       sourceUrl={selectedNovel.chapterListUrl}
