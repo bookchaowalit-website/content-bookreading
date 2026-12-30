@@ -484,6 +484,9 @@ export default function SettingsPage() {
               <p className="text-sm text-gray-500 dark:text-gray-400">แจ้งเตือนเมื่อนิยายที่ติดตามมีบทใหม่</p>
             </div>
             <button
+              role="switch"
+              aria-checked={autoUpdateNotifications}
+              aria-label="แจ้งเตือนอัพเดทนิยาย"
               onClick={() => {
                 setAutoUpdateNotifications(!autoUpdateNotifications);
                 if (!autoUpdateNotifications) {
