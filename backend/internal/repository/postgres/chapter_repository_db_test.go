@@ -114,3 +114,55 @@ func TestTranslationReportBelongsToTheTextItWasMadeFor(t *testing.T) {
 		t.Fatal("a save without a report kept the old one")
 	}
 }
+
+func TestStoryComesFromTheClosestChapterBefore(t *testing.T) {
+	ctx := context.Background()
+	db := initSQLDB(t)
+	repo := NewChapterRepository(db)
+	ids := map[string]string{}
+	for _, novel := range []string{"one", "two"} {
+		db.MustExec(`INSERT INTO novels (id, title, original_title, author, source_url) VALUES ($1, 't', 't', 'a', $2)`, novel, "https://example.test/"+novel)
+	}
+	for _, c := range []struct {
+		novel  string
+		number int
+	}{{"one", 1}, {"one", 3}, {"one", 5}, {"two", 4}} {
+		id := uuid.NewString()
+		ids[c.novel+string(rune('0'+c.number))] = id
+		if err := repo.Create(ctx, &domain.Chapter{ID: id, NovelID: c.novel, ChapterNumber: c.number, Title: "t"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save := func(chapter, soFar string) {
+		t.Helper()
+		story := domain.Story{People: []domain.StoryPerson{{Name: "天火", Who: "มือสังหาร"}}, SoFar: soFar}
+		if err := repo.SaveStory(ctx, ids[chapter], story); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("one1", "ร่างแรก")
+	save("one1", "หนึ่ง")
+	save("one3", "สาม")
+	save("two4", "เรื่องอื่น")
+
+	for before, want := range map[int]string{1: "", 2: "หนึ่ง", 3: "หนึ่ง", 4: "สาม", 5: "สาม", 9: "สาม"} {
+		got, err := repo.StoryBefore(ctx, "one", before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" {
+			if got != nil {
+				t.Errorf("before %d: %+v, want nothing", before, got)
+			}
+			continue
+		}
+		if got == nil || got.Story.SoFar != want || got.ChapterNumber >= before || got.Story.People[0].Name != "天火" {
+			t.Errorf("before %d: %+v, want %q", before, got, want)
+		}
+	}
+	for _, unknown := range []string{uuid.NewString(), "not-a-uuid"} {
+		if err := repo.SaveStory(ctx, unknown, domain.Story{SoFar: "x"}); err != domain.ErrNotFound {
+			t.Errorf("SaveStory(%s): %v", unknown, err)
+		}
+	}
+}

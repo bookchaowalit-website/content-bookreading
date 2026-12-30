@@ -123,6 +123,22 @@ const aiCases: Case[] = [
       aiApi.findNames('你好', [{ original: '林远', translation: 'หลินหย่วน' }], { novelId: 'n1', provider: 'gemini', geminiApiKey: 'test-value' }),
   },
   {
+    name: 'updateStory',
+    method: 'post',
+    url: '/api/ai/story/update',
+    body: {
+      text: '你好',
+      novel_id: 'n1',
+      terminology: [],
+      story: { people: [], so_far: 'ก่อน' },
+      provider: 'openai',
+      openai_api_key: 'test-value',
+      gemini_api_key: undefined,
+    },
+    call: ({ aiApi }) =>
+      aiApi.updateStory('你好', [], { novelId: 'n1', story: { people: [], so_far: 'ก่อน' }, provider: 'openai', openaiApiKey: 'test-value' }),
+  },
+  {
     name: 'extractTerminology',
     method: 'post',
     url: '/api/ai/extract-terminology',

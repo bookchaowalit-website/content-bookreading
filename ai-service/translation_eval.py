@@ -17,13 +17,14 @@ import json
 import os
 import sys
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from agentic_translator import AgenticTranslator, ChapterContext, NovelContext, TerminologyTerm
+from agentic_translator import AgenticTranslator, NovelContext, TerminologyTerm
 from llm_models import EVAL_JUDGE_MODEL, openai_chat_params, openai_text, resolve_openai_model
 from name_finder import find_names
+from story_notes import for_translating, update_notes
 
 CASES_FILE = Path(__file__).parent / "evals" / "cases.json"
 KINDS = ("who", "meaning", "negation", "number", "idiom", "relation", "tone")
@@ -86,7 +87,8 @@ class Case:
     glossary: List[Dict[str, str]]
     reference: str
     points: List[Point]
-    earlier: str = ""  # What the chapter before said, in its Thai translation
+    earlier: str = ""  # What a reader knows from the chapters before, in Thai: for the judge
+    earlier_sources: List[str] = field(default_factory=list)  # Those chapters, oldest first: for the translator
 
     def with_mistake(self, point: Point) -> str:
         return self.reference.replace(point.right_text, point.wrong_text)
@@ -203,20 +205,27 @@ async def check_judge(cases: List[Case], judge: Judge) -> Dict[str, List[str]]:
 # ==================== The translator's score ====================
 
 
-async def translate(case: Case, model: Optional[str], earlier: bool = False) -> Dict[str, Any]:
-    """The passage as a reader gets it: new names are found first, then it is translated and polished."""
+async def translate(case: Case, model: Optional[str], story: bool = True) -> Dict[str, Any]:
+    """The passage as a reader gets it: names and notes of every chapter first, then it is translated and polished."""
     translator = AgenticTranslator(openai_api_key=os.environ["OPENAI_API_KEY"], model_name=model)
-    glossary = [TerminologyTerm(row["original"], row["translation"], row["type"]) for row in case.glossary]
-    try:
-        names, _ = await find_names(translator, case.source, glossary)
-    except Exception:  # The app then translates with the names it has, so that is what is measured
-        names = []
-    terms = glossary + names
-    before = [ChapterContext(1, "", "", case.earlier)] if earlier and case.earlier else []
+    terms = [TerminologyTerm(row["original"], row["translation"], row["type"]) for row in case.glossary]
+    before = notes = None
+    for chapter in [*case.earlier_sources, case.source]:
+        # When a step fails the app goes on with the names and notes it has, so that is what is measured.
+        found, updated = await asyncio.gather(
+            find_names(translator, chapter, terms, notes.text() if notes else ""),
+            update_notes(translator, chapter, notes, terms) if story else asyncio.sleep(0, (None, 0)),
+            return_exceptions=True,
+        )
+        terms = terms + ([] if isinstance(found, BaseException) else found[0])
+        before, notes = notes, notes if isinstance(updated, BaseException) else updated[0]
+    notes = for_translating(before, notes)
     result = await translator.translate_chapter(
         text=case.source,
-        # What the reader page sends when nothing was changed in the settings; it does not send the chapter before
-        context=NovelContext("Unknown", "ไม่ทราบชื่อ", "", "fantasy", "dark", [], terms, before, "traditional"),
+        # What the reader page sends when nothing was changed in the settings
+        context=NovelContext(
+            "Unknown", "ไม่ทราบชื่อ", "", "fantasy", "dark", [], terms, [], "traditional", notes.text() if notes else ""
+        ),
         terminology=terms,
         two_step=True,
     )
@@ -227,6 +236,7 @@ async def translate(case: Case, model: Optional[str], earlier: bool = False) -> 
         "literal": result.literal_translation,
         "final": result.translated_text,
         "tokens": result.tokens_used,
+        "notes": notes.text() if notes else "",
         "issues": result.issues,
     }
 
@@ -327,7 +337,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if name == "run":
             command.add_argument("--runs", type=int, default=1, help="translate every case this many times")
             command.add_argument("--model", help="the model that translates (default: the app's)")
-            command.add_argument("--earlier", action="store_true", help="also send the chapter before, which the app does not do")
+            command.add_argument("--no-story", action="store_true", help="without the notes on who is who and the story so far")
             command.add_argument("--out", type=Path, help="keep translations and marks in this file")
     command = commands.add_parser("compare")
     command.add_argument("before", type=Path)
@@ -358,12 +368,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.runs < 1:
         parser.error("--runs must be 1 or more")
-    translator = functools.partial(translate, model=args.model, earlier=args.earlier)
+    translator = functools.partial(translate, model=args.model, story=not args.no_story)
     marked_by = rubric()  # Before the run: the file may be edited while it lasts
     rows = asyncio.run(run_all(cases, openai_judge(args.judge), translator, args.runs))
     model = resolve_openai_model(args.model)
     if args.out:
-        result = {"model": model, "judge": args.judge, "rubric": marked_by, "runs": args.runs, "earlier": args.earlier, "rows": rows}
+        result = {"model": model, "judge": args.judge, "rubric": marked_by, "runs": args.runs, "story": not args.no_story, "rows": rows}
         args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{model}, {len(cases)} passages, {args.runs} run(s), judge {args.judge}")
     print(report(cases, rows))

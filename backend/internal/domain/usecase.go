@@ -19,6 +19,8 @@ type ChapterUseCase interface {
 	SaveChapter(ctx context.Context, novelID string, chapter *ScrapedChapter) error
 	SaveTranslatedContent(ctx context.Context, chapterID, translatedText, targetLang string, report *TranslationReport) error
 	UpdateChapter(ctx context.Context, chapter *Chapter) error
+	SaveStory(ctx context.Context, chapterID string, story Story) error
+	StoryBefore(ctx context.Context, novelID string, chapterNumber int) (*ChapterStory, error)
 }
 
 type TerminologyUseCase interface {

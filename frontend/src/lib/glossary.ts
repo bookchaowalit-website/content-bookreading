@@ -1,4 +1,4 @@
-import { AI_PROXY_PATH, aiApi, novelTermsApi, type GlossaryTerm, type Terminology } from './api';
+import { AI_PROXY_PATH, aiApi, novelTermsApi, type GlossaryTerm, type Story, type Terminology } from './api';
 import type { AIProvider } from './translationResult';
 
 export const TERM_TYPES: { value: string; label: string }[] = [
@@ -27,6 +27,7 @@ function merge(...lists: GlossaryTerm[][]): GlossaryTerm[] {
 export interface ChapterGlossary {
   terms: GlossaryTerm[]; // those that occur in the chapter
   found: GlossaryTerm[]; // those the novel's stored glossary does not have
+  story?: Story; // the story with this chapter added; undefined when the AI could not add it
   tokens: number;
   warnings: string[];
 }
@@ -40,6 +41,7 @@ export async function chapterGlossary(options: {
   novelId: string;
   canSave: boolean; // an admin, and the novel is in the shared catalog
   found: GlossaryTerm[]; // names found earlier on this page, by someone who cannot store them
+  storyBefore?: Story;
   ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string };
 }): Promise<ChapterGlossary> {
   const { text, novelId, ai } = options;
@@ -57,17 +59,23 @@ export async function chapterGlossary(options: {
 
   // The names of this chapter, and enough others to show the model how this novel spells them.
   const known = merge(inText(terms), terms).slice(0, 500).map(({ original, translation }) => ({ original, translation }));
-  const answer = await aiApi.findNames(text, known, { novelId, ...ai }).catch(() => null);
-  const tokens = answer?.tokens_used ?? 0;
+  const asked = { novelId, story: options.storyBefore, ...ai };
+  const [answer, told] = await Promise.all([
+    aiApi.findNames(text, known, asked).catch(() => null),
+    aiApi.updateStory(text, known, asked).catch(() => null),
+  ]);
+  const story = told?.story ?? undefined;
+  const tokens = (answer?.tokens_used ?? 0) + (told?.tokens_used ?? 0);
   const warnings: string[] = [];
+  if (!story) warnings.push('จดบันทึกเรื่องของบทนี้ไม่สำเร็จ สรรพนามและคำเรียกญาติอาจไม่ตรงกับเรื่อง');
   if (!answer || answer.failed_reason) {
     warnings.push('หาชื่อใหม่ในบทนี้ไม่สำเร็จ ชื่อที่ยังไม่อยู่ในคลังคำอาจสะกดไม่ตรงกับบทอื่น');
   }
   const found = missing(merge(answer?.names ?? [], options.found));
   const all = merge(found, stored);
-  if (!found.length || !options.canSave) return { terms: inText(all), found, tokens, warnings };
+  if (!found.length || !options.canSave) return { terms: inText(all), found, story, tokens, warnings };
   // Someone may have stored one of these names meanwhile; the answer has the spelling that counts. A failure stops the
   // translation: a chapter saved for everyone must not have names the glossary does not know.
   const saved = (await novelTermsApi.save(novelId, found, true)).map(toGlossaryTerm);
-  return { terms: inText(merge(all, saved)), found: [], tokens, warnings };
+  return { terms: inText(merge(all, saved)), found: [], story, tokens, warnings };
 }

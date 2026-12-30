@@ -205,6 +205,30 @@ export interface GlossaryTerm {
   description?: string;
 }
 
+// What a translator must remember between chapters: who is who, and the story so far.
+export interface Story {
+  people: { name: string; who: string }[];
+  so_far: string;
+}
+
+export interface ChapterStory {
+  chapter_number: number;
+  story: Story;
+}
+
+export const storyApi = {
+  // Of the closest chapter before this one that has it
+  async before(novelId: string, chapterNumber: number): Promise<ChapterStory | null> {
+    const response = await apiClient.get('/api/chapters/story', { params: { novel_id: novelId, chapter_number: chapterNumber } });
+    return response.data.data ?? null;
+  },
+
+  // Admin only
+  async save(chapterId: string, story: Story): Promise<void> {
+    await apiClient.post('/api/chapters/story', { chapter_id: chapterId, story });
+  },
+};
+
 export const novelTermsApi = {
   async list(novelId: string): Promise<Terminology[]> {
     const response = await apiClient.get('/api/novels/terms', { params: { novel_id: novelId } });
@@ -387,12 +411,31 @@ export const aiApi = {
   async findNames(
     text: string,
     terminology: GlossaryTerm[],
-    options: { novelId?: string; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+    options: { novelId?: string; story?: Story; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
   ): Promise<{ names: GlossaryTerm[]; tokens_used: number; failed_reason?: string | null }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/names/find`, {
       text,
       novel_id: options.novelId,
       terminology,
+      story: options.story,
+      provider: options.provider,
+      openai_api_key: options.openaiApiKey,
+      gemini_api_key: options.geminiApiKey,
+    });
+    return response.data;
+  },
+
+  // The story up to the chapter before (`story`) with this chapter added
+  async updateStory(
+    text: string,
+    terminology: GlossaryTerm[],
+    options: { novelId?: string; story?: Story; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+  ): Promise<{ story: Story | null; tokens_used: number; failed_reason?: string | null }> {
+    const response = await aiClient.post(`${AI_PROXY_PATH}/story/update`, {
+      text,
+      novel_id: options.novelId,
+      terminology,
+      story: options.story,
       provider: options.provider,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
@@ -433,6 +476,7 @@ export const aiApi = {
       chapterNumber?: number;
       chapterTitle?: string;
       terminology?: GlossaryTerm[];
+      story?: Story; // see storyForTranslating
       translationContext?: { chapter_number: number; source_text: string; translated_text: string }[];
       provider?: 'openai' | 'gemini';
       twoStep?: boolean;
@@ -471,6 +515,7 @@ export const aiApi = {
       chapter_title: options.chapterTitle,
       terminology: options.terminology || [],
       translation_context: options.translationContext || [],
+      story: options.story,
       provider: options.provider,
       two_step: options.twoStep !== false,
       pronoun_style: options.pronounStyle || 'traditional',

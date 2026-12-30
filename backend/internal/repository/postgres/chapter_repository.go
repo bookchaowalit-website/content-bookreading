@@ -114,3 +114,36 @@ func (r *chapterRepository) GetByNovelIDAndNumber(ctx context.Context, novelID s
 	}
 	return chapter, err
 }
+
+func (r *chapterRepository) SaveStory(ctx context.Context, chapterID string, story domain.Story) error {
+	result, err := r.db.ExecContext(ctx, `
+		INSERT INTO chapter_stories (chapter_id, story)
+		SELECT id, $2::jsonb FROM chapters WHERE id::text = $1
+		ON CONFLICT (chapter_id) DO UPDATE SET story = EXCLUDED.story, updated_at = NOW()
+	`, chapterID, story)
+	if err != nil {
+		return err
+	}
+	saved, err := result.RowsAffected()
+	if err == nil && saved == 0 {
+		return domain.ErrNotFound
+	}
+	return err
+}
+
+func (r *chapterRepository) StoryBefore(ctx context.Context, novelID string, chapterNumber int) (*domain.ChapterStory, error) {
+	story := &domain.ChapterStory{}
+	err := r.db.GetContext(ctx, story, `
+		SELECT c.chapter_number, s.story
+		FROM chapter_stories s JOIN chapters c ON c.id = s.chapter_id
+		WHERE c.novel_id = $1 AND c.chapter_number < $2
+		ORDER BY c.chapter_number DESC LIMIT 1
+	`, novelID, chapterNumber)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return story, nil
+}

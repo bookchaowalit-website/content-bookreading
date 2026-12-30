@@ -43,6 +43,7 @@ var aiProxyRoutes = map[string]aiRoute{
 	"/translate":                 {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
 	"/translate/agentic":         {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
 	"/names/find":                {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
+	"/story/update":              {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
 	"/extract-terminology":       {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
 	"/terminology/known":         {method: http.MethodGet},
 	"/context/initialize":        {method: http.MethodPost, maxBody: aiProxyDefaultMaxBody},
