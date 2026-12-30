@@ -1368,7 +1368,7 @@ async def translate_agentic(request: AgenticTranslateRequest):
         raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
         # Each part already tried the free translators, so a second round would only use up the site's time limit.
-        print(f"Agentic translation failed: {e!r}")
+        print(f"Agentic translation failed: {type(e).__name__} {failure_code(e)}")
         raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
 
 
@@ -2300,7 +2300,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
 
             except Exception as e:
                 # Log error but continue with other images
-                print(f"Failed to translate image {idx}: {e}")
+                print(f"Failed to translate image {idx}: {type(e).__name__}")
                 page_tokens = page_tokens or getattr(e, "tokens_used", 0)
                 results.append(MangaTranslateResponse(
                     translated_image_base64=image_base64,  # Return original
