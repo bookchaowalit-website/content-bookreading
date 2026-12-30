@@ -34,11 +34,19 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 			}
 
 			progress := NewReadingProgressRepository(db)
-			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 1, ProgressPercentage: 10}))
-			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 2, ProgressPercentage: 30}))
+			first := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 1, ProgressPercentage: 10}, first))
+			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 1, ProgressPercentage: 20}, first))
+			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 1, ProgressPercentage: 25}, first.AddDate(0, 0, 1)))
+			must(progress.Upsert(ctx, &domain.ReadingProgress{UserID: user.ID, NovelID: novelID, ChapterNumber: 2, ProgressPercentage: 30}, first.AddDate(0, 0, 1)))
 			read, err := progress.GetByUserID(ctx, user.ID)
 			if err != nil || len(read) != 1 || read[0].ChapterNumber != 2 {
 				t.Fatalf("progress: %+v %v", read, err)
+			}
+
+			days, err := progress.ReadingDays(ctx, user.ID)
+			if err != nil || len(days) != 2 || days[0].Chapters != 2 || days[1].Chapters != 1 || days[1].Day.Format(time.DateOnly) != "2026-12-30" {
+				t.Fatalf("days: %+v %v", days, err)
 			}
 
 			bookmarks := NewBookmarkRepository(db)

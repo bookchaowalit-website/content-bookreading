@@ -16,6 +16,18 @@ type ReadingProgress struct {
 	CreatedAt        time.Time `db:"created_at" json:"created_at"`
 }
 
+// ReadingDay is one calendar day in Thailand on which the user read
+type ReadingDay struct {
+	Day      time.Time `db:"read_on"` // midnight UTC of that date
+	Chapters int       `db:"chapters"`
+}
+
+// ReadingStats sums up the days on which the user read
+type ReadingStats struct {
+	StreakDays     int     `json:"streak_days"`
+	ChaptersPerDay float64 `json:"chapters_per_day"`
+}
+
 // Bookmark represents a user's bookmark in a novel
 type Bookmark struct {
 	ID            string     `db:"id" json:"id"`
@@ -54,7 +66,10 @@ type ReadingProgressRepository interface {
 	GetByUserID(ctx context.Context, userID string) ([]ReadingProgress, error)
 	GetByNovelID(ctx context.Context, userID, novelID string) (*ReadingProgress, error)
 	Update(ctx context.Context, progress *ReadingProgress) error
-	Upsert(ctx context.Context, progress *ReadingProgress) error
+	// Upsert keeps the place in the novel and notes the chapter as read on the day `on`
+	Upsert(ctx context.Context, progress *ReadingProgress, on time.Time) error
+	// ReadingDays lists the days with reading, the newest first
+	ReadingDays(ctx context.Context, userID string) ([]ReadingDay, error)
 	Delete(ctx context.Context, id string) error
 }
 

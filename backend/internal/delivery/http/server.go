@@ -345,6 +345,7 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 		}
 	})))
 	mux.Handle("/api/reading-progress/novel", h.AuthMiddleware(http.HandlerFunc(h.GetNovelProgress)))
+	mux.Handle("/api/reading-stats", h.AuthMiddleware(http.HandlerFunc(h.GetReadingStats)))
 
 	// Bookmark routes (protected)
 	mux.Handle("/api/bookmarks", h.AuthMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

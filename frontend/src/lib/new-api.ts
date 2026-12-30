@@ -78,6 +78,17 @@ export async function getReadingProgress(userId: string) {
   return response.data;
 }
 
+export interface ReadingStats {
+  streak_days: number;
+  chapters_per_day: number;
+}
+
+/** Counted by the server from the days with reading (days of Thailand). */
+export async function getReadingStats(): Promise<ReadingStats> {
+  const response = await apiClient.get('/api/reading-stats');
+  return response.data.data;
+}
+
 export async function getNovelProgress(userId: string, novelId: string) {
   const response = await apiClient.get('/api/reading-progress/novel', {
     params: { user_id: userId, novel_id: novelId },

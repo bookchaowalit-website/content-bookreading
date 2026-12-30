@@ -379,3 +379,12 @@ CREATE TABLE IF NOT EXISTS password_resets (
     used_at TIMESTAMP WITH TIME ZONE
 );
 CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);
+
+-- Which chapters a reader read on which day (same as migration 016)
+CREATE TABLE IF NOT EXISTS reading_days (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_on DATE NOT NULL,
+    novel_id VARCHAR(100) NOT NULL,
+    chapter_number INTEGER NOT NULL,
+    PRIMARY KEY (user_id, read_on, novel_id, chapter_number)
+);
