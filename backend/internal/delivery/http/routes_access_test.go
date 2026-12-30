@@ -86,6 +86,7 @@ var routeAccess = map[string]map[string]accessLevel{
 	"/api/subscriptions/history":        anyMethod(levelAuth),
 	"/api/reading-progress":             {http.MethodGet: levelAuth, http.MethodPost: levelAuth},
 	"/api/reading-progress/novel":       anyMethod(levelAuth),
+	"/api/reading-stats":                {http.MethodGet: levelAuth},
 	"/api/bookmarks":                    {http.MethodGet: levelAuth, http.MethodPost: levelAuth, http.MethodDelete: levelAuth},
 	"/api/bookmarks/novel":              anyMethod(levelAuth),
 	"/api/feedback":                     {http.MethodGet: levelAuth, http.MethodPost: levelAuth},

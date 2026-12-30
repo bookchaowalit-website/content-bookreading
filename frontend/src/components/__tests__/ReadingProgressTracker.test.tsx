@@ -37,6 +37,16 @@ describe('ReadingProgressTracker', () => {
     expect(save).toHaveBeenCalledTimes(3);
   });
 
+  it('waits until the chapter has text, and never sends more than 100%', async () => {
+    const chapter = (hasText: boolean) => <ReadingProgressTracker novelId="n" chapterNumber={102} totalChapters={100} hasText={hasText} />;
+    const { rerender } = render(chapter(false));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(save).not.toHaveBeenCalled();
+    rerender(chapter(true));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save.mock.calls).toEqual([[102, 100]]);
+  });
+
   it('tries again when a save failed, and never says it was saved', async () => {
     save.mockResolvedValue(false);
     const { queryByText } = render(at(1, 10));

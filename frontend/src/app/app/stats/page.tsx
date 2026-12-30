@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useLibrary } from '@/hooks/useLibrary';
 import { BookOpen, Clock, Trophy, TrendingUp, Award, Calendar, Share2, ExternalLink, Flame, Gem, Star, Crown, Zap } from 'lucide-react';
 import { shareReadingProgress, shareAchievement } from '@/lib/sharing';
-import { readingStreak } from '@/lib/readingStats';
+import { getReadingStats, type ReadingStats } from '@/lib/new-api';
 
 interface ReadingSession {
   novelId: string;
@@ -17,61 +17,27 @@ interface ReadingSession {
 export default function StatsPage() {
   const { novels: library } = useLibrary();
 
-  const [stats, setStats] = useState({
-    totalNovels: 0,
-    totalChapters: 0,
-    readingStreak: 0,
-    lastReadDate: '',
-    avgDailyChapters: 0,
-  });
-
-  const [sessions, setSessions] = useState<ReadingSession[]>([]);
-
+  // null until the server answers, and when it does not: a made-up 0 would look like a lost streak
+  const [days, setDays] = useState<ReadingStats | null>(null);
   useEffect(() => {
-    const readingHistory = JSON.parse(localStorage.getItem('readingHistory') || '[]');
+    getReadingStats()
+      .then(setDays)
+      .catch(err => console.error('Failed to load the reading stats:', err));
+  }, []);
 
-    // Calculate total chapters read
-    const totalChapters = library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0);
-
-    // Calculate reading streak
-    const streak = calculateStreak(readingHistory);
-
-    // Calculate average daily chapters
-    const avgDaily = calculateAvgDaily(readingHistory);
-
-    setStats({
-      totalNovels: library.length,
-      totalChapters,
-      readingStreak: streak,
-      lastReadDate: library.length > 0 ? new Date(library[0].last_read_at).toLocaleDateString('th-TH') : '-',
-      avgDailyChapters: avgDaily,
-    });
-
-    // Build reading sessions
-    const sessionsList: ReadingSession[] = library
-      .slice(0, 10)
-      .map(n => ({
-        novelId: n.novel_id,
-        title: n.title,
-        chaptersRead: n.last_chapter_read || 0,
-        lastReadAt: new Date(n.last_read_at).getTime(),
-        totalProgress: n.reading_progress || 0,
-      }));
-
-    setSessions(sessionsList);
-  }, [library]);
-
-  const calculateStreak = (history: any[]) => readingStreak(history);
-
-  const calculateAvgDaily = (history: any[]) => {
-    if (history.length === 0) return 0;
-
-    const totalChapters = history.reduce((acc: number, h: any) => acc + (h.chaptersRead || 0), 0);
-    const firstDate = new Date(Math.min(...history.map((h: any) => h.date || h.timestamp || h.lastReadAt || Date.now())));
-    const days = Math.max(1, Math.floor((Date.now() - firstDate.getTime()) / (1000 * 60 * 60 * 24)));
-
-    return Math.round((totalChapters / days) * 10) / 10;
+  const stats = {
+    totalNovels: library.length,
+    totalChapters: library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0),
+    readingStreak: days?.streak_days ?? 0,
   };
+
+  const sessions: ReadingSession[] = library.slice(0, 10).map(n => ({
+    novelId: n.novel_id,
+    title: n.title,
+    chaptersRead: n.last_chapter_read || 0,
+    lastReadAt: new Date(n.last_read_at).getTime(),
+    totalProgress: Math.round((n.reading_progress || 0) * 10) / 10,
+  }));
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -115,7 +81,7 @@ export default function StatsPage() {
               <Award size={20} className="text-purple-600 dark:text-purple-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.readingStreak}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{days ? days.streak_days : '-'}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">วันต่อเนื่อง</p>
             </div>
           </div>
@@ -127,7 +93,7 @@ export default function StatsPage() {
               <Clock size={20} className="text-orange-600 dark:text-orange-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.avgDailyChapters}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{days ? days.chapters_per_day : '-'}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">บท/วัน</p>
             </div>
           </div>
@@ -147,8 +113,8 @@ export default function StatsPage() {
             { icon: <Gem size={24} />, label: 'อ่าน 100 บท', unlocked: stats.totalChapters >= 100 },
             { icon: <Star size={24} />, label: 'อ่าน 500 บท', unlocked: stats.totalChapters >= 500 },
             { icon: <Crown size={24} />, label: 'อ่าน 1000 บท', unlocked: stats.totalChapters >= 1000 },
-            { icon: <Zap size={24} />, label: 'Streak 7 วัน', unlocked: stats.readingStreak >= 7 },
-            { icon: <Trophy size={24} />, label: 'Streak 30 วัน', unlocked: stats.readingStreak >= 30 },
+            { icon: <Zap size={24} />, label: 'อ่านต่อเนื่อง 7 วัน', unlocked: stats.readingStreak >= 7 },
+            { icon: <Trophy size={24} />, label: 'อ่านต่อเนื่อง 30 วัน', unlocked: stats.readingStreak >= 30 },
           ].map((milestone, i) => (
             <div
               key={i}
@@ -157,7 +123,7 @@ export default function StatsPage() {
                 : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 opacity-50'
                 }`}
             >
-              <div className="text-2xl mb-1">{milestone.icon}</div>
+              <div className="text-2xl mb-1 flex justify-center">{milestone.icon}</div>
               <p className="text-xs text-gray-600 dark:text-gray-400">{milestone.label}</p>
               {milestone.unlocked && (
                 <p className="text-xs text-green-600 dark:text-green-400 mt-1">✓ ปลดล็อกแล้ว</p>
@@ -241,7 +207,7 @@ export default function StatsPage() {
                 }}
                 className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm flex items-center gap-2"
               >
-                <ExternalLink size={16} /> แชร์ Streak
+                <ExternalLink size={16} /> แชร์วันต่อเนื่อง
               </button>
             )}
             {stats.totalChapters >= 50 && (

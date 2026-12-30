@@ -131,10 +131,11 @@ func (r *fakeBookmarkRepo) Delete(_ context.Context, id string) error {
 type fakeProgressRepo struct {
 	mu   sync.Mutex
 	rows []domain.ReadingProgress
+	on   time.Time
 }
 
 func (r *fakeProgressRepo) Create(ctx context.Context, p *domain.ReadingProgress) error {
-	return r.Upsert(ctx, p)
+	return r.Upsert(ctx, p, time.Now())
 }
 func (r *fakeProgressRepo) GetByUserID(_ context.Context, userID string) ([]domain.ReadingProgress, error) {
 	r.mu.Lock()
@@ -157,12 +158,20 @@ func (r *fakeProgressRepo) GetByNovelID(ctx context.Context, userID, novelID str
 	return nil, nil
 }
 func (r *fakeProgressRepo) Update(ctx context.Context, p *domain.ReadingProgress) error {
-	return r.Upsert(ctx, p)
+	return r.Upsert(ctx, p, time.Now())
 }
-func (r *fakeProgressRepo) Upsert(_ context.Context, p *domain.ReadingProgress) error {
+func (r *fakeProgressRepo) ReadingDays(ctx context.Context, userID string) ([]domain.ReadingDay, error) {
+	rows, err := r.GetByUserID(ctx, userID)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return []domain.ReadingDay{{Day: r.on, Chapters: len(rows)}}, nil
+}
+func (r *fakeProgressRepo) Upsert(_ context.Context, p *domain.ReadingProgress, on time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rows = append(r.rows, *p)
+	r.on = on
 	return nil
 }
 func (r *fakeProgressRepo) Delete(context.Context, string) error { return nil }
@@ -413,6 +422,17 @@ func TestReadingProgressIsScopedToSessionUser(t *testing.T) {
 	w, body = f.do(t, f.aliceToken, http.MethodGet, "/api/reading-progress", "")
 	if w.Code != http.StatusOK || dataLen(t, body) != 1 {
 		t.Fatalf("alice's own progress: %d %s", w.Code, w.Body)
+	}
+	for token, want := range map[string]string{
+		f.aliceToken: `"streak_days":1,"chapters_per_day":1`,
+		f.bobToken:   `"streak_days":0,"chapters_per_day":0`,
+	} {
+		if w, _ := f.do(t, token, http.MethodGet, "/api/reading-stats", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("reading stats: %d %s, want %s", w.Code, w.Body, want)
+		}
+	}
+	if w, _ := f.do(t, f.bobToken, http.MethodGet, "/api/reading-stats?user_id=alice", ""); w.Code != http.StatusForbidden {
+		t.Fatalf("bob reading alice's stats: %d, want 403", w.Code)
 	}
 }
 

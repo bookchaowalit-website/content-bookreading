@@ -175,7 +175,7 @@ export default function LibraryPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredLibrary.map(novel => {
             const apiProgress = apiProgressMap[novel.novel_id] || null;
-            const progressPercent = apiProgress?.progress_percentage || novel.reading_progress || 0;
+            const progressPercent = Math.round((apiProgress?.progress_percentage || novel.reading_progress || 0) * 10) / 10;
             const chapterNum = apiProgress?.chapter_number || novel.last_chapter_read || 1;
 
             return (
