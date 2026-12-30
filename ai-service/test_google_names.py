@@ -36,3 +36,17 @@ def test_the_footer_of_the_source_site_goes_and_the_story_stays():
     text = f"他走了。\n\n{footer}\n\n小说阅读网"
     assert drop_site_lines(text).strip() == "他走了。"
     assert drop_site_lines("他在小说阅读网看书。") == "他在小说阅读网看书。"
+    said = "她指着屏幕说：“这些文章均由网友发表或上传。”"
+    assert drop_site_lines(said) == said
+
+
+def test_a_stand_in_the_story_already_has_is_left_alone():
+    sent, held = name_protect.protect_text("云澈看到任务[[0]]，绝云崖[[1]]。", NAMES)
+    assert name_protect.restore_text(sent, held) == "หยุนเช่อ看到任务[[0]]，ผาบรรจบเมฆ[[1]]。"
+
+
+def test_the_document_type_and_comments_are_not_story_text():
+    page = "<!DOCTYPE html PUBLIC '-//W3C//DTD'><body><h1>第一章</h1><!-- 广告 -->他望着<ruby>师父<rt>弑父仇人</rt></ruby>。</body>"
+    text = main.parse_piaotia_chapter_content(main.BeautifulSoup(page, "lxml"))
+    assert "广告" not in text and "DTD" not in text
+    assert "师父" in text and "弑父仇人" in text

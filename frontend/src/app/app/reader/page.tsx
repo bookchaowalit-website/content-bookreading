@@ -1346,11 +1346,11 @@ export default function ReaderPage() {
                   </div>
                 )}
 
-                {/* No key, so no AI: say why the text reads oddly and what helps */}
+                {/* No key, so no AI: say why the text reads oddly and what helps. A new tab: this text may not be saved. */}
                 {translationStats?.model === 'google-translate' && translationStats.warnings.length === 0 && (
                   <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
                     บทนี้แปลด้วย Google Translate สำนวนและสรรพนามจึงอาจแปลก ถ้าต้องการให้ AI แปล{' '}
-                    <Link href="/app/settings" className="font-medium underline">ใส่คีย์ AI ในหน้าตั้งค่า</Link>{' '}
+                    <Link href="/app/settings" target="_blank" className="font-medium underline">ใส่คีย์ AI ในหน้าตั้งค่า</Link>{' '}
                     แล้วกลับมากด “ปรับปรุงการแปล”
                   </p>
                 )}

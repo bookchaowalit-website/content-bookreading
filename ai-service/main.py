@@ -6,7 +6,8 @@ import dataclasses
 import asyncio
 import httpx
 import os
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup
+from bs4.element import PreformattedString
 from urllib.parse import urljoin
 import re
 from collections import Counter
@@ -611,7 +612,7 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
 
     # Find all text that looks like novel content
     for elem in body.find_all(text=True):
-        if type(elem) is not NavigableString:  # a comment or the document type
+        if isinstance(elem, PreformattedString):  # a comment or the document type
             continue
         text = elem.strip()
         if not text:

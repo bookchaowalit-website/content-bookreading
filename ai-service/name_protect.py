@@ -7,6 +7,7 @@ guessing them from the text (any words before 门, 宗 or 山) took parts of ord
 from __future__ import annotations
 
 import re
+from itertools import count
 from typing import Dict, Tuple
 
 from glossary_loader import terms_longest_first
@@ -24,12 +25,15 @@ def replace_name(text: str, name: str, new: str) -> str:
 def protect_text(text: str, glossary: Dict[str, Dict]) -> Tuple[str, Dict[str, str]]:
     """Replace the names of the glossary with [[N]]. Google read the earlier #N# as "number N"."""
     placeholders: Dict[str, str] = {}
+    free = (n for n in count() if f"[[{n}]]" not in text)  # the story may have one of its own
+    number = next(free)
     for original, info in terms_longest_first(glossary):
-        token = f"[[{len(placeholders)}]]"
+        token = f"[[{number}]]"
         replaced = replace_name(text, original, token)
         if replaced != text:
             placeholders[token] = info["translation"]
             text = replaced
+            number = next(free)
     return text, placeholders
 
 
