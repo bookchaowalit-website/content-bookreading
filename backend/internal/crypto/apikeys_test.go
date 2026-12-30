@@ -43,29 +43,24 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 	if enc == enc2 {
 		t.Fatal("random nonce must make ciphertexts differ")
 	}
-	if got := decryptWith(aead, enc); got != secret {
-		t.Fatalf("round trip = %q, want %q", got, secret)
+	if got, err := decryptWith(aead, enc); err != nil || got != secret {
+		t.Fatalf("round trip = %q, %v, want %q", got, err, secret)
 	}
 }
 
-func TestDecryptLegacyPlaintextIsReturnedUnchanged(t *testing.T) {
+func TestDecryptRefusesWhatIsNotEncrypted(t *testing.T) {
 	aead, err := newAEAD(rawKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []string{
-		"sk-not-base64!",                    // not base64
-		"abcd",                              // valid base64 but too short
-		"AIzaSyA1234567890abcdefghijklmnop", // valid base64, long enough, fails auth
-	}
-	for _, c := range cases {
-		if got := decryptWith(aead, c); got != c {
-			t.Errorf("decryptWith(%q) = %q, want unchanged", c, got)
+	for _, c := range []string{"", "not-base64!", "abcd", strings.Repeat("abcd", 10)} {
+		if got, err := decryptWith(aead, c); err == nil || got != "" {
+			t.Errorf("decryptWith(%q) = %q, %v, want an error", c, got, err)
 		}
 	}
 }
 
-func TestDecryptWithWrongKeyDoesNotLeakGarbage(t *testing.T) {
+func TestDecryptWithWrongKeyIsAnError(t *testing.T) {
 	a, err := newAEAD(rawKey)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +70,7 @@ func TestDecryptWithWrongKeyDoesNotLeakGarbage(t *testing.T) {
 		t.Fatal(err)
 	}
 	enc, _ := encryptWith(a, "secret")
-	if got := decryptWith(b, enc); got != enc {
-		t.Fatalf("wrong key should return stored value unchanged, got %q", got)
+	if got, err := decryptWith(b, enc); err == nil || got != "" {
+		t.Fatalf("wrong key: %q, %v, want an error", got, err)
 	}
 }

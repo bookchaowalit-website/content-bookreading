@@ -629,7 +629,7 @@ class AgenticTranslator:
                 async with asyncio.timeout_at(started + CHECK_BY_SECONDS), check_slots:
                     final, corrections, check_tokens = await self._proofread(chunk, polished, names, context.story)
             except Exception as e:
-                print(f"Checking against the source failed: {e!r}, keeping the translation as it is")
+                print(f"Checking against the source failed: {type(e).__name__} {failure_code(e)}, keeping the translation as it is")
                 return result(literal, polished, tokens=tokens + getattr(e, "tokens", 0), unchecked=True, **details)
             return result(literal, polished, final, tokens=tokens + check_tokens, corrections=corrections, **details)
 
@@ -644,7 +644,7 @@ class AgenticTranslator:
             async with asyncio.timeout_at(started + TRANSLATE_BY_SECONDS), slots:
                 literal, tokens = await self._literal_translation(chunk, context, terminology)
         except Exception as e:
-            print(f"LLM translation failed: {e!r}, falling back to Google Translate")
+            print(f"LLM translation failed: {type(e).__name__} {failure_code(e)}, falling back to Google Translate")
             # An error here ends the chapter: untranslated text must not pass for a translation.
             literal = await google()
             return result(literal, literal, tokens=getattr(e, "tokens", 0), fallback_reason=failure_code(e))
@@ -658,7 +658,7 @@ class AgenticTranslator:
                 raise IncompleteAnswer("Polishing dropped part of the text")
         except Exception as e:
             # The literal translation is complete: keep it instead of starting over.
-            print(f"Polishing failed: {e!r}, keeping the literal translation")
+            print(f"Polishing failed: {type(e).__name__} {failure_code(e)}, keeping the literal translation")
             return await checked(literal, tokens + getattr(e, "tokens", 0), unpolished=True)
         return await checked(polished, tokens)
 

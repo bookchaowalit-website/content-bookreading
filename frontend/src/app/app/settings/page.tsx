@@ -1,7 +1,9 @@
 'use client';
 
 import { authApi, libraryApi } from '@/lib/api';
+import { accountKeysApi, browserKeys, HAS_ACCOUNT_KEYS, setBrowserKey } from '@/lib/aiKeys';
 import { signOut } from '@/lib/session';
+import type { AIProvider } from '@/lib/translationResult';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -34,89 +36,107 @@ export default function SettingsPage() {
   const [showOpenaiKey, setShowOpenaiKey] = useState(false);
   const [showGeminiKey, setShowGeminiKey] = useState(false);
 
-  // Load API keys from backend if authenticated
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  useEffect(() => {
-    if (token) {
-      fetch('/api/settings/api-keys', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data?.data) {
-            data.data.forEach((key: any) => {
-              if (key.provider === 'openai') {
-                setOpenaiKeyLoaded(true);
-                setOpenaiKeyMasked(`${key.key_prefix}...`);
-              }
-              if (key.provider === 'gemini') {
-                setGeminiKeyLoaded(true);
-                setGeminiKeyMasked(`${key.key_prefix}...`);
-              }
-            });
-          }
-        })
-        .catch(() => {
-          // Fall back to localStorage if API fails
-          const settings = localStorage.getItem('appSettings');
-          if (settings) {
-            const parsed = JSON.parse(settings);
-            setOpenaiApiKey(parsed.openaiApiKey || '');
-            setGeminiApiKey(parsed.geminiApiKey || '');
-          }
-        });
-    } else {
-      // No token, load from localStorage
-      const settings = localStorage.getItem('appSettings');
-      if (settings) {
-        const parsed = JSON.parse(settings);
-        setOpenaiApiKey(parsed.openaiApiKey || '');
-        setGeminiApiKey(parsed.geminiApiKey || '');
-      }
-    }
-  }, [token]);
+  const [accountKeys, setAccountKeys] = useState<Partial<Record<AIProvider, string>>>({});
+  // Kept in this browser before. Moved only when asked: the browser may be shared, and the key someone else's.
+  const [keysHere, setKeysHere] = useState<Partial<Record<AIProvider, string>>>({});
+  const setKeyField = { openai: setOpenaiApiKey, gemini: setGeminiApiKey };
 
-  const [openaiKeyLoaded, setOpenaiKeyLoaded] = useState(false);
-  const [openaiKeyMasked, setOpenaiKeyMasked] = useState('');
-  const [geminiKeyLoaded, setGeminiKeyLoaded] = useState(false);
-  const [geminiKeyMasked, setGeminiKeyMasked] = useState('');
-
-  const handleSaveApiKey = async (provider: 'openai' | 'gemini', key: string) => {
-    if (!token) {
-      // Save to localStorage if not authenticated
-      const settings = JSON.parse(localStorage.getItem('appSettings') || '{}');
-      settings[provider === 'openai' ? 'openaiApiKey' : 'geminiApiKey'] = key;
-      localStorage.setItem('appSettings', JSON.stringify(settings));
-      success(`บันทึก ${provider === 'openai' ? 'OpenAI' : 'Gemini'} API Key แล้ว`);
-      return;
-    }
-
+  const loadKeys = async () => {
     try {
-      const res = await fetch('/api/settings/api-keys', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ provider, api_key: key }),
-      });
-
-      if (res.ok) {
-        if (provider === 'openai') {
-          setOpenaiKeyLoaded(true);
-          setOpenaiKeyMasked(`${key.substring(0, 8)}...`);
-        } else {
-          setGeminiKeyLoaded(true);
-          setGeminiKeyMasked(`${key.substring(0, 8)}...`);
-        }
-        success(`บันทึก ${provider === 'openai' ? 'OpenAI' : 'Gemini'} API Key บนเซิร์ฟเวอร์แล้ว`);
-      } else {
-        error('ไม่สามารถบันทึก API Key ได้');
-      }
-    } catch (err) {
-      error('เกิดข้อผิดพลาดในการบันทึก API Key');
+      const account = await accountKeysApi.list();
+      const { openaiApiKey, geminiApiKey } = browserKeys();
+      setAccountKeys(account);
+      setKeysHere({ openai: account.openai ? undefined : openaiApiKey, gemini: account.gemini ? undefined : geminiApiKey });
+      return account;
+    } catch {
+      error('โหลด API Key ที่บันทึกไว้ไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่');
     }
   };
+
+  useEffect(() => {
+    loadKeys();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSaveApiKey = async (provider: AIProvider, value: string) => {
+    const key = value.trim();
+    try {
+      await accountKeysApi.save(provider, key);
+    } catch (err: any) {
+      const name = provider === 'openai' ? 'OpenAI' : 'Gemini';
+      error(err.response?.status === 400 ? `API Key ของ ${name} ไม่ถูกต้อง กรุณาตรวจแล้วใส่ใหม่` : `บันทึก API Key ของ ${name} ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง`);
+      return false;
+    }
+    setKeyField[provider]('');
+    await loadKeys();
+    return true;
+  };
+
+  const handleMoveApiKey = async (provider: AIProvider) => {
+    const account = await loadKeys(); // another device may have saved a newer key since
+    if (!account) return;
+    if (account[provider]) info('บัญชีนี้มีคีย์อยู่แล้ว จึงไม่ได้ย้ายคีย์เดิมมาทับ');
+    else if (await handleSaveApiKey(provider, keysHere[provider]!)) success('ย้ายคีย์เข้าบัญชีแล้ว ใช้ได้ทุกเครื่อง');
+  };
+
+  const handleForgetApiKeyHere = (provider: AIProvider) => {
+    if (!confirm('ลบคีย์นี้ออกจากเครื่องนี้? คีย์นี้ไม่ได้เก็บอยู่ในบัญชี')) return;
+    setBrowserKey(provider);
+    setKeysHere(here => ({ ...here, [provider]: undefined }));
+  };
+
+  const handleRemoveApiKey = async (provider: AIProvider) => {
+    if (!confirm('ลบ API Key นี้ออกจากบัญชี? ทุกเครื่องจะใช้คีย์นี้แปลไม่ได้อีก')) return;
+    try {
+      await accountKeysApi.remove(provider);
+    } catch {
+      error('ลบ API Key ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
+    await loadKeys();
+    success('ลบ API Key แล้ว');
+  };
+
+  const keyStatus = (provider: AIProvider) => (
+    <>
+      {accountKeys[provider] && (
+        <>
+          <span className="text-green-700 dark:text-green-400">✓ เก็บในบัญชีแล้ว</span>
+          <button
+            type="button"
+            onClick={() => handleRemoveApiKey(provider)}
+            aria-label={`ลบคีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
+          >
+            ลบคีย์
+          </button>
+        </>
+      )}
+      {keysHere[provider] && (
+        <>
+          <span className="text-amber-800 dark:text-amber-300">คีย์อยู่ในเครื่องนี้เท่านั้น</span>
+          {HAS_ACCOUNT_KEYS && (
+            <button
+              type="button"
+              onClick={() => handleMoveApiKey(provider)}
+              aria-label={`ย้ายเข้าบัญชีนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+              className="inline-flex min-h-11 items-center px-2 text-blue-700 hover:underline dark:text-blue-400"
+            >
+              ย้ายเข้าบัญชีนี้
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleForgetApiKeyHere(provider)}
+            aria-label={`ลบจากเครื่องนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
+          >
+            ลบจากเครื่องนี้
+          </button>
+        </>
+      )}
+    </>
+  );
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
@@ -136,16 +156,15 @@ export default function SettingsPage() {
       setPronounStyle(parsed.pronounStyle || 'traditional');
       setDefaultGenre(parsed.defaultGenre || 'fantasy');
       setDefaultTone(parsed.defaultTone || 'dark');
-      setOpenaiApiKey(parsed.openaiApiKey || '');
-      setGeminiApiKey(parsed.geminiApiKey || '');
       setAutoUpdateNotifications(parsed.autoUpdateNotifications !== false);
       setUpdateCheckInterval(parsed.updateCheckInterval || 6);
     }
   }, []);
 
   const handleSaveSettings = async () => {
-    // Save general settings to localStorage
+    // The reader page and old keys share this entry
     localStorage.setItem('appSettings', JSON.stringify({
+      ...JSON.parse(localStorage.getItem('appSettings') || '{}'),
       defaultFontSize,
       defaultViewMode,
       autoTranslate,
@@ -158,21 +177,11 @@ export default function SettingsPage() {
       updateCheckInterval,
     }));
 
-    // Save API keys to backend if authenticated
-    if (token) {
-      if (openaiApiKey) {
-        await handleSaveApiKey('openai', openaiApiKey);
-      }
-      if (geminiApiKey) {
-        await handleSaveApiKey('gemini', geminiApiKey);
-      }
-    } else {
-      // Save API keys to localStorage if not authenticated
-      const settings = JSON.parse(localStorage.getItem('appSettings') || '{}');
-      settings.openaiApiKey = openaiApiKey;
-      settings.geminiApiKey = geminiApiKey;
-      localStorage.setItem('appSettings', JSON.stringify(settings));
-    }
+    const saved = [
+      !openaiApiKey.trim() || (await handleSaveApiKey('openai', openaiApiKey)),
+      !geminiApiKey.trim() || (await handleSaveApiKey('gemini', geminiApiKey)),
+    ];
+    if (saved.includes(false)) return;
 
     success('บันทึกการตั้งค่าแล้ว');
   };
@@ -334,8 +343,9 @@ export default function SettingsPage() {
               <input
                 type={showOpenaiKey ? 'text' : 'password'}
                 value={openaiApiKey}
+                autoComplete="off"
                 onChange={(e) => setOpenaiApiKey(e.target.value)}
-                placeholder={openaiKeyLoaded ? openaiKeyMasked : 'sk-...'}
+                placeholder={accountKeys.openai ? `${accountKeys.openai}...` : 'sk-...'}
                 className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -349,10 +359,10 @@ export default function SettingsPage() {
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-600 dark:text-gray-400">
               ใช้สำหรับโมเดล OpenAI GPT
-              {openaiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
-            </p>
+              {keyStatus('openai')}
+            </div>
           </div>
 
           {/* Gemini API Key */}
@@ -374,8 +384,9 @@ export default function SettingsPage() {
               <input
                 type={showGeminiKey ? 'text' : 'password'}
                 value={geminiApiKey}
+                autoComplete="off"
                 onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder={geminiKeyLoaded ? geminiKeyMasked : 'AIza...'}
+                placeholder={accountKeys.gemini ? `${accountKeys.gemini}...` : 'AIza...'}
                 className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -389,10 +400,10 @@ export default function SettingsPage() {
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-600 dark:text-gray-400">
               ใช้สำหรับโมเดล Google Gemini
-              {geminiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
-            </p>
+              {keyStatus('gemini')}
+            </div>
           </div>
 
           <div className="flex items-center justify-between">

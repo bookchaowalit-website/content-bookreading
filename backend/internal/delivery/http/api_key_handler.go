@@ -2,7 +2,11 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
+
+	"github.com/bookreading/backend/internal/usecase"
 )
 
 // SaveAPIKey handles POST /api/settings/api-keys
@@ -17,7 +21,7 @@ func (h *Handler) SaveAPIKey(w http.ResponseWriter, r *http.Request) {
 		APIKey   string `json:"api_key"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		BadRequest(w, err, "Invalid request body")
 		return
 	}
@@ -28,7 +32,11 @@ func (h *Handler) SaveAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.apiKeyUseCase.SaveAPIKey(r.Context(), userID, req.Provider, req.APIKey); err != nil {
+	if err := h.apiKeyUseCase.SaveAPIKey(r.Context(), userID, req.Provider, strings.TrimSpace(req.APIKey)); err != nil {
+		if errors.Is(err, usecase.ErrAPIKeyStorage) {
+			InternalServerError(w, err, "API key storage is not available")
+			return
+		}
 		BadRequest(w, err, "Failed to save API key")
 		return
 	}
