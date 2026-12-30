@@ -94,6 +94,9 @@ func TestProxyNeverAnswersWithAStoredKey(t *testing.T) {
 	if strings.Contains(w.Body.String(), storedOpenAI) {
 		t.Fatal("the stored key is in the answer")
 	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("a browser may guess the type of the answer")
+	}
 }
 
 func TestProxyStopsWhenStoredKeysCannotBeRead(t *testing.T) {

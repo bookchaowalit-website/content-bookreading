@@ -209,6 +209,7 @@ func (p *AIProxyHandler) forward(w http.ResponseWriter, r *http.Request, upstrea
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff") // text of a novel or an error is never a page
 	w.Header().Set("Cache-Control", "no-store")
 	status := resp.StatusCode
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
@@ -218,22 +219,21 @@ func (p *AIProxyHandler) forward(w http.ResponseWriter, r *http.Request, upstrea
 		writeAIProxyError(w, http.StatusBadGateway, "AI service rejected the backend")
 		return
 	}
+	var answer io.Reader = resp.Body
 	if status >= http.StatusBadRequest && len(userKeys) > 0 {
 		// A refusal can quote the request, with the keys added here.
-		answer, err := io.ReadAll(resp.Body)
+		text, err := io.ReadAll(resp.Body)
 		if err != nil {
 			writeAIProxyError(w, http.StatusBadGateway, "AI service unavailable")
 			return
 		}
 		for _, key := range userKeys {
-			answer = bytes.ReplaceAll(answer, []byte(key), []byte("***"))
+			text = bytes.ReplaceAll(text, []byte(key), []byte("***"))
 		}
-		w.WriteHeader(status)
-		_, _ = w.Write(answer)
-		return
+		answer = bytes.NewReader(text)
 	}
 	w.WriteHeader(status)
-	_, _ = io.Copy(w, resp.Body)
+	_, _ = io.Copy(w, answer)
 }
 
 func writeAIProxyError(w http.ResponseWriter, status int, msg string) {
