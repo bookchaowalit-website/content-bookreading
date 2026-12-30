@@ -447,8 +447,9 @@ class AgenticTranslator:
         max_tokens: int = MAX_ANSWER_TOKENS,
         model: Optional[str] = None,
         effort: str = "none",
+        as_json: bool = False,
     ) -> Tuple[str, int]:
-        """Translate using OpenAI GPT"""
+        """Translate using OpenAI GPT. With `as_json` the answer is one JSON object, never a broken one."""
         client = self._get_openai_client()
 
         response = await client.chat.completions.create(
@@ -458,6 +459,7 @@ class AgenticTranslator:
             ],
             # Lower temperature for consistency
             **openai_chat_params(model or self.openai_model, max_tokens=max_tokens, temperature=0.3, effort=effort),
+            **({"response_format": {"type": "json_object"}} if as_json else {}),
         )
 
         return openai_text(response), response.usage.total_tokens
@@ -660,9 +662,12 @@ class AgenticTranslator:
             return await checked(literal, tokens + getattr(e, "tokens", 0), unpolished=True)
         return await checked(polished, tokens)
 
-    async def _ask_model(self, prompt: str, openai_model: Optional[str] = None, effort: str = "none") -> Tuple[str, int]:
+    async def _ask_model(
+        self, prompt: str, openai_model: Optional[str] = None, effort: str = "none", as_json: bool = False
+    ) -> Tuple[str, int]:
         if self.provider == LLMProvider.OPENAI:
-            return await self.translate_with_openai(prompt, model=openai_model, effort=effort)
+            wanted = {"as_json": True} if as_json else {}
+            return await self.translate_with_openai(prompt, model=openai_model, effort=effort, **wanted)
         return await self.translate_with_gemini(prompt)
 
     async def _proofread(
