@@ -41,6 +41,9 @@ export default function ChaptersPage() {
     if (!novelIdParam) return;
     let stale = false;
     setIsLoading(true);
+    setSelectedNovel(null);
+    setNovelFromDb(null);
+    setChapters([]);
     setError('');
     findNovel(novelIdParam)
       .then(novel => {

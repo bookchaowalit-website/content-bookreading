@@ -189,6 +189,8 @@ export default function ReaderPage() {
     if (!novelIdParam) return;
     let stale = false;
     setIsLoading(true);
+    setSelectedNovel(null);
+    setNovelData(null);
     setError('');
     findNovel(novelIdParam)
       .then(novel => {
