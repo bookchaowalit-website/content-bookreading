@@ -366,13 +366,16 @@ export interface OwnTranslation {
 
 /** The signed-in reader's own translations; no other reader sees them. */
 export const myTranslationApi = {
-  async get(chapterId: string): Promise<OwnTranslation | null> {
-    const response = await apiClient.get('/api/my-translations', { params: { chapter_id: chapterId } });
+  /** readerId is whose page asks; both calls answer 409 when someone else is signed in by now. */
+  async get(chapterId: string, readerId?: string): Promise<OwnTranslation | null> {
+    const response = await apiClient.get('/api/my-translations', { params: { chapter_id: chapterId, reader_id: readerId } });
     return response.data.data ?? null;
   },
 
-  async save(chapterId: string, translatedText: string, report: AgenticReport): Promise<void> {
-    await apiClient.post('/api/my-translations', { chapter_id: chapterId, translated_text: translatedText, report });
+  async save(chapterId: string, translatedText: string, report: AgenticReport, readerId?: string): Promise<void> {
+    await apiClient.post('/api/my-translations', {
+      chapter_id: chapterId, translated_text: translatedText, report, reader_id: readerId,
+    });
   },
 };
 

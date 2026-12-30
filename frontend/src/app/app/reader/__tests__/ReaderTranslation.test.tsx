@@ -156,7 +156,7 @@ describe('reader translation', () => {
 
     expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
     expect(mocks.saveTranslation).not.toHaveBeenCalled();
-    await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report));
+    await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report, undefined));
   });
 
   describe("a reader's own translation", () => {
@@ -204,6 +204,90 @@ describe('reader translation', () => {
       arrive(own);
       await new Promise(resolve => setTimeout(resolve, 20));
       expect(screen.getByText('คำแปลใหม่')).toBeTruthy();
+    });
+
+    it('is not replaced while nobody knows whether there is one', async () => {
+      mocks.getOwn.mockRejectedValue(new Error('offline'));
+      openChapter('');
+      fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+      await waitFor(() => expect(mocks.getOwn).toHaveBeenCalledTimes(2));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(mocks.translateAgentic).not.toHaveBeenCalled();
+      expect(mocks.saveOwn).not.toHaveBeenCalled();
+    });
+
+    it('leaves the view the reader chose while it was loading', async () => {
+      let arrive = (_: unknown) => {};
+      mocks.getOwn.mockReturnValueOnce(new Promise(resolve => { arrive = resolve; }));
+      openChapter('');
+      await waitFor(() => expect(mocks.getOwn).toHaveBeenCalled());
+      fireEvent.click(await screen.findByLabelText('ดูต้นฉบับ'));
+      arrive(own);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(screen.queryByText('คำแปลของฉัน')).toBeNull();
+      fireEvent.click(screen.getByLabelText('ดูคำแปลไทย'));
+      expect(await screen.findByText('คำแปลของฉัน')).toBeTruthy();
+      expect(mocks.translateAgentic).not.toHaveBeenCalled();
+    });
+
+    it('is saved for the reader whose page it is, and says so when another one signed in', async () => {
+      localStorage.setItem('user', JSON.stringify({ id: 'u2' }));
+      mocks.saveOwn.mockImplementation(async () => {
+        throw Object.assign(new Error('conflict'), { response: { status: 409 } });
+      });
+      openChapter('');
+      fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+      expect(await screen.findByText(/บัญชีอื่น/)).toBeTruthy();
+      expect(mocks.saveOwn).toHaveBeenCalledWith('c1', 'คำแปลใหม่', report, 'u2');
+      expect(screen.queryByText('บันทึกอีกครั้ง')).toBeNull();
+      expect(screen.getByText('โหลดหน้าใหม่')).toBeTruthy();
+      localStorage.removeItem('user');
+    });
+
+    it('is written last when an older save is still on its way', async () => {
+      mocks.saveOwn.mockRejectedValueOnce(new Error('offline'));
+      openChapter('');
+      fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+      let finish = () => {};
+      mocks.saveOwn.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+      fireEvent.click(await screen.findByText('บันทึกอีกครั้ง'));
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(2));
+      mocks.translateAgentic.mockResolvedValue({ ...(await mocks.translateAgentic.mock.results[0].value), translated_text: 'คำแปลล่าสุด' });
+      await refine();
+      expect(await screen.findByText('คำแปลล่าสุด')).toBeTruthy();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(mocks.saveOwn).toHaveBeenCalledTimes(2);
+      finish();
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(3));
+      expect(mocks.saveOwn.mock.calls[2][1]).toBe('คำแปลล่าสุด');
+    });
+
+    it('is shown, not replaced, when it could not be read before improving the one everyone sees', async () => {
+      mocks.getOwn.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(own);
+      openChapter('คำแปลเดิม');
+      await refine();
+      expect(await screen.findByText('คำแปลของฉัน')).toBeTruthy();
+      expect(mocks.translateAgentic).not.toHaveBeenCalled();
+      expect(mocks.saveOwn).not.toHaveBeenCalled();
+    });
+
+    it('does not offer an old text again when a newer one is on its way', async () => {
+      mocks.saveOwn.mockRejectedValueOnce(new Error('offline'));
+      openChapter('');
+      fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+      let fail = (_: Error) => {};
+      mocks.saveOwn.mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+      fireEvent.click(await screen.findByText('บันทึกอีกครั้ง'));
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(2));
+      let finish = () => {};
+      mocks.saveOwn.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+      mocks.translateAgentic.mockResolvedValue({ ...answer, translated_text: 'คำแปลล่าสุด' });
+      await refine();
+      expect(await screen.findByText('คำแปลล่าสุด')).toBeTruthy();
+      fail(new Error('offline'));
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(3));
+      expect(screen.queryByText('บันทึกอีกครั้ง')).toBeNull();
+      finish();
     });
 
     it('says when it could not be saved', async () => {
