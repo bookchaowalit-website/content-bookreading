@@ -279,7 +279,7 @@ export default function ChaptersPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => selectedNovel && loadChaptersFromDatabase(novelIdParam!, selectedNovel, 1)}
+            onClick={() => (selectedNovel ? loadChaptersFromDatabase(novelIdParam!, selectedNovel, 1) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             ลองอีกครั้ง

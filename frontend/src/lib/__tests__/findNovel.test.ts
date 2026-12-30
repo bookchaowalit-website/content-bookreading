@@ -21,6 +21,8 @@ describe('findNovel', () => {
   it('tells a novel that does not exist from a server that does not answer', async () => {
     getNovel.mockRejectedValueOnce({ response: { status: 404 } });
     expect(await findNovel('nothing')).toBeUndefined();
+    getNovel.mockResolvedValueOnce(undefined);
+    expect(await findNovel('nothing')).toBeUndefined();
     getNovel.mockRejectedValueOnce(new Error('offline'));
     await expect(findNovel('nothing')).rejects.toThrow('offline');
   });

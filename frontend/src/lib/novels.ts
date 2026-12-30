@@ -1,4 +1,4 @@
-import { novelApi } from '@/lib/api';
+import { novelApi, type Novel } from '@/lib/api';
 
 // Featured novels configuration - Chinese and Korean sources
 export interface FeaturedNovel {
@@ -129,7 +129,8 @@ export async function findNovel(id: string): Promise<FeaturedNovel | undefined> 
   const featured = getNovelById(id);
   if (featured) return featured;
   try {
-    const stored = await novelApi.getNovel(id);
+    const stored: Novel | null | undefined = await novelApi.getNovel(id);
+    if (!stored) return undefined; // The server answers an unknown id with 200 and no data
     return {
       id: stored.id,
       title: stored.title,
