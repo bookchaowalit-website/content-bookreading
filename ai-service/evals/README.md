@@ -16,7 +16,8 @@ python translation_eval.py compare evals/baseline.json after.json
 ```
 
 `check-judge` gives the judge a right translation of every passage, and the same with one mistake put in for each
-point. It must pass every point of the first, find the mistake in the second, and still pass the points beside it.
+point. It must pass every point of the first, find the mistake in the second, and still pass the points beside it
+(up to 1 in 20 may fall with the mistake).
 Trust a score only when it does; look there first after a change to a case, the judge's model or its prompt.
 
 ## Results of 2026-12-30
@@ -25,7 +26,7 @@ Trust a score only when it does; look there first after a change to a case, the 
 
 | | Whole | Told by the chapter itself | Told only by the chapter before |
 |---|---|---|---|
-| As the app does it | 244/249 (97%) | 230/231 (99%) | 14/18 (77%) |
+| As the app does it | 242/249 (97%) | 228/231 (98%) | 14/18 (77%) |
 | With the chapter before sent along (`--earlier`) | 244/249 (97%) | 231/231 (100%) | 13/18 (72%) |
 
 - The judge, twice: 83 of 83 points passed in the right translations, 83 of 83 mistakes found, and 318 of 321 points
@@ -49,4 +50,4 @@ Trust a score only when it does; look there first after a change to a case, the 
 Write the passage yourself: this repository is public, so no text from a novel that is under copyright. Every point
 needs a `claim` and `wrong`: words of the `reference`, and what to put in their place to get that point wrong. A point that
 only the chapter before tells gets `"needs_earlier": true`, and the case an `earlier` text of at most 200 characters. Then
-run `check-judge --case <id>`, and make a new baseline.
+run `check-judge --case <id>`, and make a new baseline: a test fails until it belongs to the changed cases.

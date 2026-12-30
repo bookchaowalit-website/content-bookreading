@@ -12,6 +12,7 @@ the other way round"). A second model, the judge, says which of them a translati
 import argparse
 import asyncio
 import functools
+import hashlib
 import json
 import os
 import sys
@@ -29,6 +30,8 @@ KINDS = ("who", "meaning", "negation", "number", "idiom", "relation", "tone")
 JUDGE_ANSWER_TOKENS = 8000  # Its hidden reasoning counts too
 AT_ONCE = 12
 TRIES = 3
+# One mistake can make another point wrong too: who hits is also who is held. More than this is a judge that fails the lot.
+MAX_BLAMED_TOO = 0.05
 
 _JUDGE_PROMPT = """You check a Thai translation of a Chinese novel passage. For each numbered statement decide whether \
 the translation makes it.
@@ -108,6 +111,11 @@ def load_cases(only: Optional[List[str]] = None) -> List[Case]:
     return cases
 
 
+def rubric() -> str:
+    """Changes with the passages, the points and the judge's instructions: marks given by another rubric do not compare."""
+    return hashlib.sha256(CASES_FILE.read_bytes() + _JUDGE_PROMPT.encode()).hexdigest()[:12]
+
+
 def read_verdicts(answer: str, case: Case) -> Dict[str, bool]:
     """The judge's answer by point. A point without one clear verdict must pass for neither right nor wrong."""
     rows = json.loads(answer)["verdicts"]
@@ -158,6 +166,10 @@ async def _gather(jobs: List[Awaitable[Any]]) -> List[Any]:
 
 
 # ==================== Can the judge be trusted? ====================
+
+
+def judge_passes(found: Dict[str, List[str]], beside: int) -> bool:
+    return not found["false alarm"] and not found["overlooked"] and len(found["blamed too"]) <= beside * MAX_BLAMED_TOO
 
 
 def _left_alone(case: Case, mistake: Point) -> List[Point]:
@@ -289,6 +301,8 @@ def compare(before: Dict[str, Any], after: Dict[str, Any]) -> str:
     lines = [f"{name}: {100 * sum(rates[key] for key in both) / len(both):.0f}%" for name, rates in (("Before", old), ("After", new))]
     if before.get("judge") != after.get("judge"):
         lines.append(f"DIFFERENT JUDGES ({before.get('judge')}, {after.get('judge')}): the scores do not compare")
+    if before.get("rubric") != after.get("rubric"):
+        lines.append("DIFFERENT TEST: the passages, points or judge's instructions changed, so measure both again with one version")
     if len(both) < len(old.keys() | new.keys()):
         lines.append(f"Only the {len(both)} points measured in both files count")
     partly = sorted({key.split("/")[0] for key in both} - {key.split("/")[0] for key in _in_every_run(before) & _in_every_run(after)})
@@ -340,8 +354,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         for name, keys in found.items():
             for key in keys:
                 print(f"  {name}: {key}")
-        # One mistake can make another point wrong too (who hits is also who is held), so that list is for reading.
-        return int(bool(found["false alarm"] or found["overlooked"]))
+        return int(not judge_passes(found, beside))
 
     if args.runs < 1:
         parser.error("--runs must be 1 or more")
@@ -349,7 +362,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     rows = asyncio.run(run_all(cases, openai_judge(args.judge), translator, args.runs))
     model = resolve_openai_model(args.model)
     if args.out:
-        result = {"model": model, "judge": args.judge, "runs": args.runs, "earlier": args.earlier, "rows": rows}
+        result = {"model": model, "judge": args.judge, "rubric": rubric(), "runs": args.runs, "earlier": args.earlier, "rows": rows}
         args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{model}, {len(cases)} passages, {args.runs} run(s), judge {args.judge}")
     print(report(cases, rows))

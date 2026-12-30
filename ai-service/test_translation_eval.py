@@ -102,7 +102,10 @@ async def test_a_judge_that_fails_the_whole_passage_for_one_mistake_is_found_out
 
     found = await ev.check_judge(CASES, all_or_nothing)
     assert found["false alarm"] == found["overlooked"] == []
-    assert len(found["blamed too"]) > len(CASES)
+    beside = sum(len(ev._left_alone(case, point)) for case in CASES for point in case.points)
+    assert len(found["blamed too"]) == beside > len(CASES)
+    assert not ev.judge_passes(found, beside)
+    assert ev.judge_passes(found | {"blamed too": ["one"]}, beside)
 
 
 async def test_the_score_counts_the_final_text_and_names_what_was_missed():
@@ -130,8 +133,14 @@ async def test_a_passage_that_failed_is_told_and_not_counted():
     assert f"NOT MEASURED {CASES[0].id}: RuntimeError: the model did not finish" in text
 
 
-def result(*runs, judge="j"):
-    return {"judge": judge, "rows": [{"case": "c", "marks": marks} for marks in runs] + [{"case": "d", "error": "x"}]}
+def test_the_baseline_belongs_to_this_test():
+    baseline = json.loads((ev.CASES_FILE.parent / "baseline.json").read_text(encoding="utf-8"))
+    assert baseline["rubric"] == ev.rubric(), "the test changed: measure a new evals/baseline.json"
+    assert not [row for row in baseline["rows"] if "error" in row]
+
+
+def result(*runs, judge="j", rubric="r"):
+    return {"judge": judge, "rubric": rubric, "rows": [{"case": "c", "marks": marks} for marks in runs] + [{"case": "d", "error": "x"}]}
 
 
 def test_compare_tells_a_real_change_from_a_chance_one():
@@ -153,7 +162,8 @@ def test_one_good_run_among_failed_ones_is_not_told_as_a_change():
 
 def test_compare_warns_about_what_does_not_compare():
     text = ev.compare(result({"a": True, "b": True}), result({"a": True}, judge="other"))
-    assert "DIFFERENT JUDGES" in text and "Only the 1 points" in text
+    assert "DIFFERENT TEST" in ev.compare(result({"a": True}), result({"a": True}, rubric="new"))
+    assert "DIFFERENT TEST" not in text and "DIFFERENT JUDGES" in text and "Only the 1 points" in text
     assert ev.compare(result(), result({"a": True})) == "No point was measured in both files"
 
 
