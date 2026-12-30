@@ -75,6 +75,14 @@ func (uc *chapterUseCase) SaveTranslatedContent(ctx context.Context, chapterID, 
 	return nil
 }
 
+func (uc *chapterUseCase) SaveStory(ctx context.Context, chapterID string, story domain.Story) error {
+	return uc.chapterRepo.SaveStory(ctx, chapterID, story)
+}
+
+func (uc *chapterUseCase) StoryBefore(ctx context.Context, novelID string, chapterNumber int) (*domain.ChapterStory, error) {
+	return uc.chapterRepo.StoryBefore(ctx, novelID, chapterNumber)
+}
+
 func (uc *chapterUseCase) UpdateChapter(ctx context.Context, chapter *domain.Chapter) error {
 	return uc.chapterRepo.Update(ctx, chapter)
 }

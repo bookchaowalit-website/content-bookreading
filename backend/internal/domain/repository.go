@@ -47,6 +47,10 @@ type ChapterRepository interface {
 	// SaveTranslation replaces the translated text and its report (nil: none is known).
 	SaveTranslation(ctx context.Context, chapterID, text string, report *TranslationReport) error
 	GetByNovelIDAndNumber(ctx context.Context, novelID string, chapterNumber int) (*Chapter, error)
+	// SaveStory returns ErrNotFound when there is no such chapter.
+	SaveStory(ctx context.Context, chapterID string, story Story) error
+	// StoryBefore is the story of the closest chapter before this one that has it, or nil.
+	StoryBefore(ctx context.Context, novelID string, chapterNumber int) (*ChapterStory, error)
 }
 
 type TerminologyRepository interface {

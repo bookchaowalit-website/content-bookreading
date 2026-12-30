@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Dict, List, Optional, Sequence
+import dataclasses
 import asyncio
 import httpx
 import os
@@ -80,6 +81,7 @@ app.add_middleware(
 from name_protect import protect_text, restore_text
 from llm_models import failure_code
 from name_finder import find_names
+from story_notes import StoryNotes, clean_notes, update_notes
 from terminology import KNOWN_TERMINOLOGY
 
 
@@ -157,6 +159,20 @@ class ExtractTerminologyResponse(BaseModel):
 
 # ==================== Agentic Translation Models ====================
 
+class Person(BaseModel):
+    name: str  # as the source writes it
+    who: str
+
+
+class Story(BaseModel):
+    """What a translator must remember between chapters, see story_notes"""
+    people: List[Person] = []
+    so_far: str = ""
+
+    def notes(self) -> StoryNotes:
+        return clean_notes([person.model_dump() for person in self.people], self.so_far)
+
+
 class AgenticTranslateRequest(BaseModel):
     """Request for agentic AI translation with full context"""
     text: str
@@ -172,6 +188,7 @@ class AgenticTranslateRequest(BaseModel):
     chapter_title: Optional[str] = None
     terminology: List[Term] = []
     translation_context: List[TranslationContext] = []
+    story: Optional[Story] = None  # the people with this chapter's, the story before it: see story_notes.for_translating
     provider: Optional[str] = None  # "openai" or "gemini", defaults to config
     two_step: bool = True  # Enable two-step translation (literal → polish)
     pronoun_style: Optional[str] = "traditional"
@@ -206,6 +223,7 @@ class FindNamesRequest(BaseModel):
     text: str
     novel_id: Optional[str] = None
     terminology: List[Term] = []
+    story: Optional[Story] = None  # as the chapter before left it
     provider: str = "openai"
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
@@ -215,6 +233,12 @@ class FindNamesResponse(BaseModel):
     names: List[Term]
     tokens_used: int = 0
     failed_reason: Optional[str] = None  # A code from llm_models.failure_code; no names were found then
+
+
+class UpdateStoryResponse(BaseModel):
+    story: Optional[Story] = None  # with this chapter added
+    tokens_used: int = 0
+    failed_reason: Optional[str] = None  # A code from llm_models.failure_code; there is no story then
 
 
 class InitializeContextRequest(BaseModel):
@@ -1215,7 +1239,8 @@ async def find_new_names(request: FindNamesRequest):
     """Names in a chapter that the glossary does not have, each with the one Thai spelling to use from now on."""
     translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
     try:
-        names, tokens = await find_names(translator, request.text, novel_terms(request.novel_id, request.terminology))
+        story = request.story.notes().text() if request.story else ""
+        names, tokens = await find_names(translator, request.text, novel_terms(request.novel_id, request.terminology), story)
     except Exception as e:
         # The chapter can still be translated with the names the glossary has, so the caller gets the reason, not an error.
         print(f"Finding names failed: {type(e).__name__}")
@@ -1233,6 +1258,21 @@ async def find_new_names(request: FindNamesRequest):
         ],
         tokens_used=tokens,
     )
+
+
+@app.post("/story/update", response_model=UpdateStoryResponse)
+async def update_story(request: FindNamesRequest):
+    """The notes of the chapter before with this chapter added: who is who, and the story so far."""
+    translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+    before = request.story.notes() if request.story else None
+    try:
+        notes, tokens = await update_notes(translator, request.text, before, novel_terms(request.novel_id, request.terminology))
+    except Exception as e:
+        # The chapter can still be translated with the notes of the chapter before, so the caller gets the reason.
+        print(f"Updating the story failed: {type(e).__name__}")
+        return UpdateStoryResponse(tokens_used=getattr(e, "tokens", 0), failed_reason=failure_code(e))
+    people = [Person(name=name, who=who) for name, who in notes.people]
+    return UpdateStoryResponse(story=Story(people=people, so_far=notes.so_far), tokens_used=tokens)
 
 
 @app.post("/translate/agentic", response_model=AgenticTranslateResponse)
@@ -1280,6 +1320,10 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 pronoun_style=request.pronoun_style,
             )
         
+        if request.story:
+            # A copy: a stored context is shared with the other requests for this novel
+            context = dataclasses.replace(context, story=request.story.notes().text())
+
         # Perform translation
         result = await translator.translate_chapter(
             text=request.text,

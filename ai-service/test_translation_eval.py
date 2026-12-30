@@ -47,9 +47,9 @@ def test_glossary_names_are_in_the_source_and_the_reference(case):
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.id)
-def test_what_needs_the_chapter_before_has_one_that_fits_the_prompt(case):
-    assert bool(case.earlier) == any(point.needs_earlier for point in case.points)
-    assert len(case.earlier) <= 200  # _build_previous_chapters_section cuts there
+def test_what_needs_the_chapter_before_has_one(case):
+    assert bool(case.earlier) == bool(case.earlier_sources)
+    assert case.earlier or not any(point.needs_earlier for point in case.points)
 
 
 async def test_points_that_need_the_chapter_before_are_counted_apart():
@@ -172,3 +172,25 @@ def test_compare_warns_about_what_does_not_compare():
 def test_an_unknown_case_is_refused():
     with pytest.raises(SystemExit):
         ev.load_cases(["no-such-case"])
+
+
+@pytest.mark.parametrize("story", [True, False])
+async def test_the_notes_of_every_chapter_before_reach_the_translation(monkeypatch, story):
+    case = next(case for case in CASES if len(case.earlier_sources) == 2)
+    asked = []
+
+    async def model(self, prompt, max_tokens=0):
+        asked.append(prompt)
+        if "people" in prompt:
+            chapter = sum("people" in seen for seen in asked)
+            return json.dumps({"people": [{"name": "何大山", "who": f"พี่ชายของแม่ ครั้งที่ {chapter}"}], "so_far": ""}), 1
+        return ("[]" if "คลังคำที่มีแล้ว" in prompt else case.reference), 1
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-value")
+    monkeypatch.setattr(ev.AgenticTranslator, "translate_with_openai", model)
+    answer = await ev.translate(case, None, story=story)
+    notes = [prompt for prompt in asked if "people" in prompt]
+    assert len(notes) == (3 if story else 0)
+    if story:
+        assert "ครั้งที่ 1" in notes[1] and "ครั้งที่ 2" in notes[2]
+    assert ("ครั้งที่ 3" in asked[-1]) is story is bool(answer["notes"])

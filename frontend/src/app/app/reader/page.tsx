@@ -5,12 +5,13 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
+import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
 import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { chapterGlossary } from '@/lib/glossary';
+import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
@@ -160,6 +161,8 @@ export default function ReaderPage() {
   const [translateProgress, setTranslateProgress] = useState(0);
   // Names found on this page, by novel: readers cannot store them.
   const foundNames = useRef<Record<string, GlossaryTerm[]>>({});
+  // Stories made on this page, by novel: a reader cannot store them.
+  const madeStories = useRef<Record<string, ChapterStory[]>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('original');
   const [fontSize, setFontSize] = useState<FontSize>('medium');
   const [fontFamily, setFontFamily] = useState<FontFamily>('sarabun');
@@ -480,15 +483,27 @@ export default function ReaderPage() {
   // The names to translate a chapter with; new ones are found (and stored by an admin) first.
   const glossaryFor = async (chapter: Chapter, ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string }) => {
     const novelId = novelData?.novelId || '';
+    const before = ai ? await storyBefore(novelId, chapter.chapter_number, madeStories.current[novelId] ?? []) : {};
     const glossary = await chapterGlossary({
       text: chapter.content,
       novelId,
       canSave: isAdmin && Boolean(chapter.id),
       found: foundNames.current[novelId] ?? [],
+      storyBefore: before.story,
       ai,
     });
     foundNames.current[novelId] = glossary.found;
-    return glossary;
+    const warnings = [...glossary.warnings, ...(before.warning ? [before.warning] : [])];
+    // One made without the chapters before it would make every later chapter forget them.
+    if (glossary.story && !before.warning) {
+      const number = chapter.chapter_number;
+      const others = (madeStories.current[novelId] ?? []).filter(made => made.chapter_number !== number);
+      madeStories.current[novelId] = [...others, { chapter_number: number, story: glossary.story }];
+      if (isAdmin && chapter.id) {
+        await storyApi.save(chapter.id, glossary.story).catch(() => warnings.push('บันทึกเรื่องของบทนี้ไม่ได้ บทต่อไปอาจไม่รู้เรื่องในบทนี้'));
+      }
+    }
+    return { ...glossary, story: storyForTranslating(before.story, glossary.story), warnings };
   };
 
   const handleTranslate = async () => {
@@ -544,6 +559,7 @@ export default function ReaderPage() {
           provider: selectedProvider,
           twoStep: settings.twoStepTranslation !== false,
           terminology: glossary.terms,
+          story: glossary.story,
           pronounStyle: settings.pronounStyle || 'traditional',
           openaiApiKey: settings.openaiApiKey,
           geminiApiKey: settings.geminiApiKey,
@@ -613,6 +629,7 @@ export default function ReaderPage() {
         provider: providerToUse,
         twoStep: true, // Always use two-step for refinement
         terminology: glossary.terms,
+        story: glossary.story,
         pronounStyle: settings.pronounStyle || 'traditional',
         openaiApiKey: settings.openaiApiKey,
         geminiApiKey: settings.geminiApiKey,

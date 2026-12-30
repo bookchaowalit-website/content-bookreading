@@ -70,6 +70,7 @@ var routeAccess = map[string]map[string]accessLevel{
 	"/api/chapters":           {http.MethodGet: levelPublic},
 	"/api/chapters/detail":    {http.MethodGet: levelPublic},
 	"/api/chapters/by-number": {http.MethodGet: levelPublic},
+	"/api/chapters/story":     {http.MethodGet: levelPublic, http.MethodPost: levelAdmin},
 	"/api/chapters/update":    {http.MethodPost: levelAdmin, http.MethodPut: levelAdmin},
 	// Server-side AI translation: signed in. Saving translated_text needs
 	// admin too (TestTranslateSaveIsAdminOnly).
@@ -260,6 +261,7 @@ type fakeChapterUC struct {
 	mu     sync.Mutex
 	saved  map[string]string
 	report *domain.TranslationReport
+	story  domain.Story
 }
 
 func (f *fakeChapterUC) GetChapter(_ context.Context, id string) (*domain.Chapter, error) {
@@ -283,6 +285,19 @@ func (f *fakeChapterUC) SaveTranslatedContent(_ context.Context, id, text, _ str
 	f.saved[id] = text
 	f.report = report
 	return nil
+}
+func (f *fakeChapterUC) SaveStory(_ context.Context, id string, story domain.Story) error {
+	if id != "c1" {
+		return domain.ErrNotFound
+	}
+	f.story = story
+	return nil
+}
+func (f *fakeChapterUC) StoryBefore(_ context.Context, _ string, number int) (*domain.ChapterStory, error) {
+	if number < 2 {
+		return nil, nil
+	}
+	return &domain.ChapterStory{ChapterNumber: number - 1, Story: f.story}, nil
 }
 func (f *fakeChapterUC) UpdateChapter(_ context.Context, c *domain.Chapter) error {
 	f.mu.Lock()
@@ -336,6 +351,49 @@ func TestChapterWritesNeedAdmin(t *testing.T) {
 	}
 	if chapters.saved["c1"] != "vandal" || chapters.saved["c2"] != "fixed" {
 		t.Fatalf("admin writes not saved: %v", chapters.saved)
+	}
+}
+
+func TestStoryIsReadByAllAndWrittenByAdmins(t *testing.T) {
+	chapters := &fakeChapterUC{saved: map[string]string{}}
+	f := newOwnershipFixtureWith(t, func(d *ServerDependencies) { d.ChapterUsecase = chapters })
+	const target = "/api/chapters/story"
+	good := `{"chapter_id":"c1","story":{"people":[{"name":"天火","who":"มือสังหาร"}],"so_far":"เริ่มเรื่อง"}}`
+
+	for _, tc := range []struct {
+		name, token, body string
+		want              int
+	}{
+		{"anonymous", "", good, http.StatusUnauthorized},
+		{"user", f.aliceToken, good, http.StatusForbidden},
+		{"not JSON", f.adminToken, `{`, http.StatusBadRequest},
+		{"no story", f.adminToken, `{"chapter_id":"c1","story":{}}`, http.StatusBadRequest},
+		{"no chapter id", f.adminToken, `{"story":{"so_far":"x"}}`, http.StatusBadRequest},
+		{"too many people", f.adminToken, `{"chapter_id":"c1","story":{"people":[{}` + strings.Repeat(",{}", storyMaxPeople) + `]}}`, http.StatusBadRequest},
+		{"unknown chapter", f.adminToken, strings.Replace(good, "c1", "c9", 1), http.StatusNotFound},
+	} {
+		if w, _ := f.do(t, tc.token, http.MethodPost, target, tc.body); w.Code != tc.want {
+			t.Errorf("%s: %d %s, want %d", tc.name, w.Code, w.Body, tc.want)
+		}
+	}
+	if chapters.story.SoFar != "" {
+		t.Fatalf("a refused request saved a story: %+v", chapters.story)
+	}
+	if w, _ := f.do(t, f.adminToken, http.MethodPost, target, good); w.Code != http.StatusOK {
+		t.Fatalf("admin save: %d %s", w.Code, w.Body)
+	}
+	w, _ := f.do(t, "", http.MethodGet, target+"?novel_id=n1&chapter_number=2", "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `{"chapter_number":1,"story":{"people":[{"name":"天火","who":"มือสังหาร"}],"so_far":"เริ่มเรื่อง"}}`) {
+		t.Fatalf("read: %d %s", w.Code, w.Body)
+	}
+	if w, _ := f.do(t, f.adminToken, http.MethodPost, target, `{"chapter_id":"c1","story":{"so_far":"x"}}`); w.Code != http.StatusOK || chapters.story.People == nil {
+		t.Fatalf("a story without people: %d %+v", w.Code, chapters.story)
+	}
+	if w, _ := f.do(t, "", http.MethodGet, target+"?novel_id=n1&chapter_number=1", ""); w.Code != http.StatusOK {
+		t.Fatalf("the first chapter has no story before it: %d %s", w.Code, w.Body)
+	}
+	if w, _ := f.do(t, "", http.MethodGet, target+"?novel_id=n1", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("no chapter number: %d", w.Code)
 	}
 }
 

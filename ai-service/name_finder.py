@@ -26,7 +26,7 @@ _PROMPT = """จากบทนิยายด้านล่าง หา "ช�
 ## คลังคำที่มีแล้ว (ห้ามเสนอซ้ำ และชื่อใหม่ต้องสะกดไปทางเดียวกัน เช่น แซ่เดียวกันสะกดเหมือนกัน)
 {known}
 
-## กติกา
+{story}## กติกา
 1. เอาเฉพาะชื่อเฉพาะ: ตัวละคร สถานที่ สำนักหรือองค์กร อาวุธหรือของวิเศษที่มีชื่อ และวิชาที่มีชื่อ
 2. ไม่เอาคำทั่วไป สรรพนาม คำเรียกญาติ ตำแหน่ง (เช่น อาจารย์ ศิษย์พี่) หน่วยนับ หรือชื่อบท
 3. original ต้องคัดมาจากบทตรงตัวทุกอักษร และเป็นชื่อเต็มที่สุดที่ปรากฏ ถ้ามีชื่อย่อหรือฉายาที่ใช้แยก ให้ใส่เป็นอีกรายการ
@@ -70,7 +70,7 @@ def read_names(answer: str, text: str, known: List[TerminologyTerm]) -> List[Ter
 
 
 async def find_names(
-    translator: AgenticTranslator, text: str, known: List[TerminologyTerm]
+    translator: AgenticTranslator, text: str, known: List[TerminologyTerm], story: str = ""
 ) -> Tuple[List[TerminologyTerm], int]:
     """New names in the text with one Thai spelling each, and the tokens it took. Raises when the model fails."""
     text = translator._clean_source_text(text)
@@ -80,6 +80,7 @@ async def find_names(
     prompt = _PROMPT.format(
         known="\n".join(f"- {term.original} → {term.translation}" for term in listed) or "ยังไม่มี",
         types=", ".join(TERM_TYPES),
+        story=f"## บันทึกเรื่องจากบทก่อน (บอกว่าชื่อไหนเป็นคน สัตว์ หรือสิ่งของ)\n{story}\n\n" if story else "",
         text=text,
     )
     async with asyncio.timeout(FIND_BY_SECONDS):

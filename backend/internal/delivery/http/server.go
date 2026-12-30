@@ -273,6 +273,17 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 	mux.HandleFunc("/api/chapters", readOnly(h.ListChapters))
 	mux.HandleFunc("/api/chapters/detail", readOnly(h.GetChapter))
 	mux.HandleFunc("/api/chapters/by-number", readOnly(h.GetChapterByNumber))
+	// The story so far, for the translator: every chapter is translated with the same one.
+	mux.HandleFunc("/api/chapters/story", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetStoryBefore(w, r)
+		case http.MethodPost:
+			h.AdminMiddleware(h.SaveStory)(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 	mux.HandleFunc("/api/chapters/update", h.AdminMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost && r.Method != http.MethodPut {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   findNames: vi.fn(),
   listTerms: vi.fn(),
   saveTerms: vi.fn(),
+  updateStory: vi.fn(),
+  storyBefore: vi.fn(),
+  saveStory: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -30,7 +33,8 @@ vi.mock('@/lib/api', async () => {
     authApi: { ...actual.authApi, getMe: mocks.getMe },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
     chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, getChapter: mocks.getChapter, saveTranslation: mocks.saveTranslation },
-    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic, findNames: mocks.findNames },
+    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic, findNames: mocks.findNames, updateStory: mocks.updateStory },
+    storyApi: { before: mocks.storyBefore, save: mocks.saveStory },
     novelTermsApi: { ...actual.novelTermsApi, list: mocks.listTerms, save: mocks.saveTerms },
   };
 });
@@ -61,6 +65,8 @@ const answer = {
   fallback_chunks: 0,
   fallback_reason: null,
 };
+
+const storyOf = (soFar: string, who = 'ชาย') => ({ people: [{ name: '林远', who }], so_far: soFar });
 
 // What is saved with the text: the answer without the text itself.
 const report = expect.objectContaining({ model_used: 'model-a', grade: 'A', fallback_chunks: 0 });
@@ -112,6 +118,9 @@ beforeEach(() => {
   mocks.translateAgentic.mockResolvedValue(answer);
   mocks.findNames.mockResolvedValue({ names: [], tokens_used: 0 });
   mocks.listTerms.mockResolvedValue([]);
+  mocks.updateStory.mockResolvedValue({ story: storyOf('บทหนึ่ง'), tokens_used: 0 });
+  mocks.storyBefore.mockResolvedValue(null);
+  mocks.saveStory.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -256,6 +265,67 @@ describe('reader translation', () => {
 
     expect(await screen.findByRole('button', { name: 'ลองอีกครั้ง' })).toBeTruthy();
     expect(mocks.translateAgentic).not.toHaveBeenCalled();
+  });
+
+  it('translates with the story up to this chapter and keeps it for the next one', async () => {
+    mocks.storyBefore.mockResolvedValue({ chapter_number: 1, story: storyOf('บทหนึ่ง') });
+    mocks.updateStory.mockResolvedValue({ story: storyOf('บทสอง', 'ชายชรา'), tokens_used: 3 });
+    openChapter('คำแปลเดิม');
+    fireEvent.click((await screen.findAllByRole('button', { name: /บทถัดไป/ }))[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    await refine();
+
+    await waitFor(() => expect(mocks.saveTranslation).toHaveBeenCalledWith('c2', 'คำแปลใหม่', expect.objectContaining({ tokens_used: 8 })));
+    expect(mocks.storyBefore).toHaveBeenCalledWith('against-the-gods', 2);
+    expect(mocks.updateStory.mock.calls[0][2].story).toEqual(storyOf('บทหนึ่ง'));
+    expect(mocks.findNames.mock.calls[0][2].story).toEqual(storyOf('บทหนึ่ง'));
+    // The people as they are now, but not a retelling of the very chapter that is translated
+    expect(mocks.translateAgentic.mock.calls[0][1].story).toEqual(storyOf('บทหนึ่ง', 'ชายชรา'));
+    expect(mocks.saveStory).toHaveBeenCalledWith('c2', storyOf('บทสอง', 'ชายชรา'));
+  });
+
+  it('keeps the story a reader made for the next chapter, without storing it for everyone', async () => {
+    mocks.getMe.mockResolvedValue({ id: 'u2', role: 'user' });
+    openChapter('คำแปลเดิม');
+    await refine();
+    expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    await refine();
+
+    await waitFor(() => expect(mocks.updateStory).toHaveBeenCalledTimes(2));
+    expect(mocks.updateStory.mock.calls[0][2].story).toBeUndefined();
+    expect(mocks.updateStory.mock.calls[1][2].story).toEqual(storyOf('บทหนึ่ง'));
+    expect(mocks.saveStory).not.toHaveBeenCalled();
+  });
+
+  it('translates with the older story when this chapter could not be added, and says so', async () => {
+    mocks.storyBefore.mockResolvedValue({ chapter_number: 0, story: storyOf('บทนำ') });
+    mocks.updateStory.mockResolvedValue({ story: null, tokens_used: 0, failed_reason: 'TIMEOUT' });
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('จดบันทึกเรื่องของบทนี้ไม่สำเร็จ');
+    expect(mocks.translateAgentic.mock.calls[0][1].story).toEqual(storyOf('บทนำ'));
+    expect(mocks.saveStory).not.toHaveBeenCalled();
+  });
+
+  it('does not store a story made without the chapters before it', async () => {
+    mocks.storyBefore.mockRejectedValue(new Error('offline'));
+    openChapter('');
+    fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+
+    expect((await screen.findByRole('status')).textContent).toContain('อ่านบันทึกเรื่องของบทก่อนไม่ได้');
+    expect(mocks.translateAgentic).toHaveBeenCalled();
+    expect(mocks.saveStory).not.toHaveBeenCalled();
+
+    // Nor does the next chapter build on it
+    mocks.storyBefore.mockResolvedValue({ chapter_number: 0, story: storyOf('บทนำ') });
+    fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+    expect(await screen.findByText('บทสองเดิม')).toBeTruthy();
+    await refine();
+    await waitFor(() => expect(mocks.updateStory).toHaveBeenCalledTimes(2));
+    expect(mocks.updateStory.mock.calls[1][2].story).toEqual(storyOf('บทนำ'));
   });
 
   it('says when the save failed', async () => {

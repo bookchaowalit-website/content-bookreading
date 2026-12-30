@@ -107,6 +107,7 @@ class NovelContext:
     terminology: List[TerminologyTerm]
     previous_chapters: List[ChapterContext]
     pronoun_style: str = "traditional"  # traditional (ข้า/เจ้า), modern (ฉัน/คุณ)
+    story: str = ""  # Who is who and the story so far, see story_notes
 
 
 @dataclass
@@ -269,7 +270,7 @@ class AgenticTranslator:
         characters = self._build_character_section(context)
 
         # Build context from previous chapters
-        prev_context = self._build_previous_chapters_section(context.previous_chapters[-5:])
+        prev_context = self._build_previous_chapters_section(context.previous_chapters[-5:], bool(context.story))
 
         # Build list of protected names for the prompt
         protected_names = "\n".join([f"- [[{thai}]] → {thai}" for _, thai in placeholders.items()]) if placeholders else "ไม่มี"
@@ -294,7 +295,7 @@ class AgenticTranslator:
 ## ชื่อที่ถูกป้องกัน (ห้ามเปลี่ยนแปลง!)
 {protected_names}
 
-## บริบทจากบทก่อนหน้า
+{self._build_story_section(context)}## บริบทจากบทก่อนหน้า
 {prev_context}
 
 ## ข้อความที่ต้องแปล
@@ -341,7 +342,7 @@ class AgenticTranslator:
 ## ชื่อที่ห้ามเปลี่ยนแปลง
 {protected_names}
 
-## ต้นฉบับภาษาจีน (ใช้ตรวจความหมาย)
+{self._build_story_section(context)}## ต้นฉบับภาษาจีน (ใช้ตรวจความหมาย)
 {original_text}
 
 ## การแปลคร่าว (Literal Translation)
@@ -387,8 +388,24 @@ class AgenticTranslator:
 
         return "\n".join(lines)
 
-    def _build_previous_chapters_section(self, chapters: List[ChapterContext]) -> str:
+    def _build_story_section(self, context: NovelContext) -> str:
+        """Who is who and the story so far; nothing when the novel has no notes"""
+        if not context.story:
+            return ""
+        return f"""## บันทึกเรื่อง (จากบทก่อน ๆ และบทนี้)
+{context.story}
+
+วิธีใช้บันทึกเรื่อง:
+- ใช้เลือกสรรพนาม คำลงท้าย คำเรียกญาติ และดูว่าชื่อไหนเป็นคน สัตว์ หรือสิ่งของ บันทึกที่บอกความสัมพันธ์ชัดเจนสำคัญกว่าการเดาจากคำจีน
+- คำเรียกญาติที่บันทึกกำหนดไว้ใน [ ] ให้ใช้ตามนั้นเสมอ แม้คำจีนจะแปลเป็นคำอื่นได้
+- ห้ามเพิ่มเรื่องจากบันทึกลงในคำแปล และห้ามเฉลยสิ่งที่ข้อความตรงนั้นยังไม่ได้บอกผู้อ่าน
+
+"""
+
+    def _build_previous_chapters_section(self, chapters: List[ChapterContext], has_story: bool = False) -> str:
         """Build previous chapters context section"""
+        if not chapters and has_story:
+            return "ดูบันทึกเรื่อง"
         if not chapters:
             return "นี่เป็นบทแรก ไม่มีบริบทก่อนหน้า"
 
