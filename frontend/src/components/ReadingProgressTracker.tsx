@@ -43,7 +43,10 @@ export default function ReadingProgressTracker({
       const now = latest.current;
       if (now.overallProgress === saved || now.chapterNumber !== chapterNumber) return false;
       const progress = now.overallProgress;
-      const done = queue.current.then(() => now.save(chapterNumber, progress)).catch(() => false);
+      const done = queue.current
+        // A save that never answers must not hold back the next ones
+        .then(() => Promise.race([now.save(chapterNumber, progress), new Promise<boolean>(r => setTimeout(r, 15000, false))]))
+        .catch(() => false);
       queue.current = done;
       if (!(await done)) return false; // Not kept: the next tick tries again
       saved = progress;

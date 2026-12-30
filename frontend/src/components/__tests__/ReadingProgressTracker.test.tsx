@@ -48,6 +48,14 @@ describe('ReadingProgressTracker', () => {
     expect(queryByText('บันทึกแล้ว')).not.toBeNull();
   });
 
+  it('goes on when a save never answers', async () => {
+    save.mockImplementationOnce(() => new Promise(() => {}));
+    const { rerender } = render(at(1, 0));
+    rerender(at(2, 0));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(save.mock.calls.at(-1)).toEqual([2, 50]);
+  });
+
   it('sends the end of a chapter before the start of the next', async () => {
     let release = (_: boolean) => {};
     const { rerender } = render(at(1, 0));

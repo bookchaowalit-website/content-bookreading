@@ -5,7 +5,9 @@ import { FEATURED_NOVELS, fromStored, type FeaturedNovel } from '@/lib/novels';
 async function everyStoredNovel(): Promise<Novel[]> {
   const all: Novel[] = [];
   for (;;) {
-    const { novels, total } = await novelApi.listNovels(100, all.length);
+    const page = await novelApi.listNovels(100, all.length).catch(() => null);
+    if (!page) return all; // Show what did arrive
+    const { novels, total } = page;
     all.push(...(novels || []));
     if (!novels?.length || all.length >= total) return all;
   }
@@ -23,7 +25,7 @@ export function useNovelCatalog(): FeaturedNovel[] {
         const featured = new Set(FEATURED_NOVELS.map(n => n.id));
         setNovels([...FEATURED_NOVELS, ...stored.filter(n => !featured.has(n.id)).map(fromStored)]);
       })
-      .catch(() => {}); // The featured novels are still there
+      .catch(() => {});
     return () => {
       stale = true;
     };
