@@ -292,7 +292,7 @@ export default function ChaptersPage() {
         <div className="space-y-4">
           {/* Novel Header */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
               <img
                 src={displayCover}
                 alt={displayTitle}
@@ -312,7 +312,7 @@ export default function ChaptersPage() {
                   {totalChapters} บท • {displayStatus === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => {
                     setSelectedNovel(null);
@@ -325,7 +325,7 @@ export default function ChaptersPage() {
                 </button>
                 {/* New: Subscribe Button */}
                 {novelIdParam && selectedNovel && (
-                  <div className="w-48">
+                  <div className="w-full sm:w-48">
                     <SubscribeButton
                       novelId={novelIdParam}
                       sourceUrl={selectedNovel.chapterListUrl}

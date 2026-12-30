@@ -1007,7 +1007,7 @@ export default function ReaderPage() {
         <div className="space-y-4">
           {/* Novel Header */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
               <img
                 src={novelData.cover_image_url || selectedNovel?.coverUrl}
                 alt={novelData.title}
@@ -1040,7 +1040,7 @@ export default function ReaderPage() {
                   setSelectedNovel(null);
                   setNovelData(null);
                 }}
-                className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="w-full sm:w-auto min-h-11 sm:min-h-0 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 เปลี่ยนนิยาย
               </button>
