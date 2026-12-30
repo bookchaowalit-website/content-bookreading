@@ -97,3 +97,30 @@ def test_a_title_of_two_lines_stays_a_title():
         one.region_type = mt.TextRegionType.TITLE
     (title,) = mt.join_bubbles(lines, page(), True)
     assert title.region_type == mt.TextRegionType.TITLE
+
+
+def test_bold_letters_do_not_look_like_a_dark_ground():
+    image = page()
+    ImageDraw.Draw(image).rectangle((66, 74, 137, 109), fill="black")
+    lines = [line("SAY", 52, 21, 152, 62), line("NO", 63, 71, 140, 112)]
+    assert texts(lines, image) == ["SAY NO"]
+    assert texts(lines[::-1], image) == ["SAY NO"]
+
+
+def test_a_wide_block_of_upright_letters_is_read_in_columns():
+    def letter(text, x, y):
+        return line(text, x, y, x + 22, y + 22)
+
+    lines = [letter("無", 40, 20), letter("理", 40, 48), letter("絶", 76, 20), letter("対", 76, 48)]
+    assert texts(lines, spaced=False) == ["絶対無理"]
+
+
+def test_the_translation_can_be_seen_in_a_dark_bubble():
+    image = Image.new("RGB", (260, 200), "black")
+    (bubble,) = mt.join_bubbles([line("GO", 85, 40, 175, 80), line("AWAY", 60, 90, 200, 130)], image, True)
+    bubble.lines = [(85, 40, 175, 60), (60, 110, 200, 130)]
+    bubble.translated_text = "ไปซะ"
+    for style in ("overlay", "inpaint"):
+        drawn = mt.MangaImageRenderer().render_translation(image, [bubble], style=style)
+        middle = drawn.convert("L").crop((110, 75, 150, 95))
+        assert middle.getextrema()[0] < 80 and middle.getextrema()[1] > 200

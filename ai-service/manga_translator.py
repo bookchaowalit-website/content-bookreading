@@ -146,6 +146,30 @@ def _ocr_reader(languages: Tuple[str, ...], use_gpu: bool):
     return easyocr.Reader([OCR_LANGUAGES.get(code, code) for code in languages], gpu=use_gpu, download_enabled=True)
 
 
+def _ground(pixels, *regions: TextRegion) -> int:
+    """The shade the letters stand on, seen at the edge of their boxes: bold letters can fill most of the inside."""
+    edges = []
+    for x1, y1, x2, y2 in (one.bbox for one in regions):
+        box = pixels[max(y1, 0):y2, max(x1, 0):x2]
+        if box.size:
+            edges += [box[0], box[-1], box[:, 0], box[:, -1]]
+    return int(np.median(np.concatenate(edges))) if edges else 255
+
+
+def _in_columns(letters: List[TextRegion]) -> bool:
+    """Whether single letters stand in columns: they are nearer to the one below than to the one beside."""
+    below, beside = [], []
+    for i, a in enumerate(letters):
+        for b in letters[i + 1:]:
+            gap_x = max(a.bbox[0], b.bbox[0]) - min(a.bbox[2], b.bbox[2])
+            gap_y = max(a.bbox[1], b.bbox[1]) - min(a.bbox[3], b.bbox[3])
+            if gap_x < 0:
+                below.append(gap_y)
+            elif gap_y < 0:
+                beside.append(gap_x)
+    return bool(below) and (not beside or min(below) < min(beside))
+
+
 def _border_between(pixels, a: TextRegion, b: TextRegion) -> bool:
     """Whether a line is drawn across the gap between two texts, such as the edges of two speech bubbles."""
     (ax1, ay1, ax2, ay2), (bx1, by1, bx2, by2) = a.bbox, b.bbox
@@ -158,8 +182,7 @@ def _border_between(pixels, a: TextRegion, b: TextRegion) -> bool:
     if gap.size == 0:
         return False
     # Against the ground the letters stand on: a thick divider can fill the whole gap
-    ground = int(np.median(pixels[max(ay1, 0):ay2, max(ax1, 0):ax2]))
-    marked = abs(gap.astype(int) - ground) > 60
+    marked = abs(gap.astype(int) - _ground(pixels, a, b)) > 60
     return bool(marked.any(axis=along).mean() > 0.6)
 
 
@@ -211,9 +234,10 @@ def join_bubbles(
         boxes = [line.bbox for line in bubble]
         x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        # Single letters may stand in a column or in a row: the shape of them together tells
-        tall = y2 - y1 > x2 - x1
-        upright = sum(line.is_vertical or (tall and len(line.text) == 1) for line in bubble) * 2 > len(bubble)
+        letters = [line for line in bubble if len(line.text) == 1]
+        upright = sum(line.is_vertical for line in bubble) * 2 > len(bubble) or (
+            len(letters) * 2 > len(bubble) and _in_columns(letters)
+        )
         ordered = _reading_order(bubble, columns=upright)
         text = ordered[0].text
         for line in ordered[1:]:
@@ -688,11 +712,6 @@ class MangaImageRenderer:
                 region.font_size
             )
             
-            if style == "inpaint":
-                # First, remove original text (white fill)
-                for lx1, ly1, lx2, ly2 in region.lines or [region.bbox]:
-                    draw.rectangle([lx1-2, ly1-2, lx2+2, ly2+2], fill="white")
-            
             # Calculate text position (center in bbox)
             text_bbox = draw.multiline_textbbox((0, 0), wrapped_text, font=font, align="center")
             text_width = text_bbox[2] - text_bbox[0]
@@ -701,13 +720,21 @@ class MangaImageRenderer:
             text_x = x1 + (box_width - text_width) // 2 - text_bbox[0]
             text_y = y1 + (box_height - text_height) // 2 - text_bbox[1]
             
-            # Draw background for readability (optional)
-            if style == "overlay":
+            # What is made white: each old line, not one box around them all, which could wipe out the round edge
+            # of the bubble; and the ground of the new text, which can stand between the lines of a dark bubble
+            cleared = region.lines or [region.bbox]
+            if region.lines:
+                left, top = int(text_x + text_bbox[0]), int(text_y + text_bbox[1])
+                cleared = [*cleared, (left, top, left + int(text_width), top + int(text_height))]
+
+            if style == "inpaint":
+                for lx1, ly1, lx2, ly2 in cleared:
+                    draw.rectangle([lx1-2, ly1-2, lx2+2, ly2+2], fill="white")
+            elif style == "overlay":
                 # Nearly solid: the old letters behind the new ones made both hard to read
                 overlay = Image.new('RGBA', result.size, (255, 255, 255, 0))
                 overlay_draw = ImageDraw.Draw(overlay)
-                # Line by line: one box around them all could wipe out the round edge of the bubble
-                for lx1, ly1, lx2, ly2 in region.lines or [region.bbox]:
+                for lx1, ly1, lx2, ly2 in cleared:
                     overlay_draw.rectangle([lx1-4, ly1-4, lx2+4, ly2+4], fill=(255, 255, 255, 240))
                 result = result.convert('RGBA')
                 result = Image.alpha_composite(result, overlay)
