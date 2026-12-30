@@ -24,7 +24,7 @@ def client(monkeypatch):
 def answering(monkeypatch, *answers):
     prompts = []
 
-    async def model(self, prompt, max_tokens=0, model=None):
+    async def model(self, prompt, max_tokens=0, model=None, effort="none"):
         prompts.append(prompt)
         return answers[min(len(prompts), len(answers)) - 1], 7
 

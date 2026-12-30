@@ -24,26 +24,37 @@ Trust a score only when it does; look there first after a change to a case, the 
 `check-proofreader` tries the last step of a translation (`../proofreader.py`), which names mistakes in meaning and puts
 only those right: on the right translations, which it should leave alone, and on the same with one mistake put in.
 
-## Results of 2026-12-30: with the check against the source
+## Results of 2026-12-30: which model and effort
 
-`gpt-6-luna` translates, `gpt-6.1-terra` checks, `gpt-6.2-sol` judges, 37 passages, 3 runs. This is `baseline.json`.
+`gpt-6-luna` translates without thinking and checks with effort `high`; `gpt-6.2-sol` judges, 37 passages, 3 runs. This is
+`baseline.json`: 549/561 before the check, 553/561 (98%) after it.
 
-| | Before the check | After it |
+Checkers on the same translations (two sets of 2 runs):
+
+| Check | Points right | Mended | Broken | Dollars a passage |
+|---|---|---|---|---|
+| none | 726/748 (97.1%) | | | |
+| `gpt-6-luna`, `medium` | 736/748 (98.4%) | 12 | 2 | 0.0004 |
+| **`gpt-6-luna`, `high`** | 740/748 (98.9%) | 14 | 0 | 0.0004 |
+| `gpt-6.1-terra`, no thinking (used before) | 738/748 (98.7%) | 13 | 1 | 0.0012 |
+
+On one of the two sets (374 points, 364 before the check): `gpt-6-luna` without thinking 366, `low` 368, `gpt-6.1-terra` `low` 372.
+
+A whole chapter of 3,100 characters, translated without thinking, 3 to 4 times each:
+
+| Check | Dollars | Seconds |
 |---|---|---|
-| All points | 545/561 (97%) | 553/561 (98%) |
-| The four longer passages | 111/117 | 116/117 |
+| **`gpt-6-luna`, `high`** | 0.010 to 0.012 | 37 to 57 |
+| `gpt-6.1-terra`, no thinking | 0.017 to 0.020 | 27 to 32 |
 
-- It mended 9 points and broke 1: a stiff but passable phrase for 输得不冤 became one that says something else.
-- It made 24 corrections in 15 of 111 translations. Planted mistakes: 180 of 187 put right. It changed 2 of 37 right
-  translations and broke no point in them. The four longer passages were written after its prompt.
-- **One measurement only.** The difference is small beside the 2 to 3 points in 100 that runs differ by, but here the same
-  translations are marked before and after, so it is not chance between runs. A second measurement was not finished.
-- What it still misses is mostly words for relatives, and an idiom put into Thai word for word (`court/turn-the-plan`).
-- In a prototype of the same prompt, on the 148 planted mistakes of the short passages: `gpt-6-luna` put 126 right,
-  `gpt-6.1-terra` 142, `gpt-6.2-sol` with some reasoning 144 but it also changed 7 of 33 right translations.
+Thinking while translating, without a check (374 points): none 364, `low` 357, `medium` 363, `high` 369. `high` for every step
+took 88 seconds for the chapter, too near the site's limit of 120.
+
+- `gpt-6-luna` `high` and `gpt-6.1-terra` are equally good here: a few points are chance. The first costs about 40% less a chapter
+  and takes about 20 seconds more.
+- It changes more: 8 of 37 right translations against 1, with one point broken. It takes out what the translator added for colour.
+  Of 187 planted mistakes it put 178 right, `gpt-6.1-terra` 181, `gpt-6-luna` `medium` 170.
 - With Gemini the check runs on the same model that translates. That is not measured.
-- Measured before a last change to how corrections are put in: a number alone can now be corrected too, and each place is
-  looked up in the text the model read. The corrections of the baseline give the same translations with it.
 
 ## Results of 2026-12-30: with and without story notes
 
@@ -70,7 +81,7 @@ Measured before the check existed, on the 33 short passages: `gpt-6-luna` transl
 ## What it does not tell
 
 - Even the longer passages are only 350 to 410 characters. A long chapter, cut into parts, can go wrong in ways that these cannot
-  show, and how much time the check adds to one is not measured.
+  show, and only one of 3,100 was timed.
 - Whether the Thai reads well is not scored.
 - Both models are OpenAI's and may share a blind spot. No native reader of Chinese has checked the passages.
 - At most two earlier chapters are tried. How the notes hold after a hundred chapters is not measured.

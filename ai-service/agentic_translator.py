@@ -25,6 +25,7 @@ import quality_checks
 from name_protect import replace_name
 from llm_models import (
     GEMINI_THINKING_ROOM,
+    OPENAI_CHECK_EFFORT,
     OPENAI_CHECK_MODEL,
     IncompleteAnswer,
     failure_code,
@@ -445,6 +446,7 @@ class AgenticTranslator:
         prompt: str,
         max_tokens: int = MAX_ANSWER_TOKENS,
         model: Optional[str] = None,
+        effort: str = "none",
     ) -> Tuple[str, int]:
         """Translate using OpenAI GPT"""
         client = self._get_openai_client()
@@ -454,7 +456,8 @@ class AgenticTranslator:
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพจากจีนเป็นไทย มีประสบการณ์กว่า 20 ปี คุณเข้าใจว่าชื่อตัวละครและสถานที่ต้องแปลให้สอดคล้องและไม่ใช้ภาษาอังกฤษผสม"},
                 {"role": "user", "content": prompt}
             ],
-            **openai_chat_params(model or self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
+            # Lower temperature for consistency
+            **openai_chat_params(model or self.openai_model, max_tokens=max_tokens, temperature=0.3, effort=effort),
         )
 
         return openai_text(response), response.usage.total_tokens
@@ -657,9 +660,9 @@ class AgenticTranslator:
             return await checked(literal, tokens + getattr(e, "tokens", 0), unpolished=True)
         return await checked(polished, tokens)
 
-    async def _ask_model(self, prompt: str, openai_model: Optional[str] = None) -> Tuple[str, int]:
+    async def _ask_model(self, prompt: str, openai_model: Optional[str] = None, effort: str = "none") -> Tuple[str, int]:
         if self.provider == LLMProvider.OPENAI:
-            return await self.translate_with_openai(prompt, model=openai_model)
+            return await self.translate_with_openai(prompt, model=openai_model, effort=effort)
         return await self.translate_with_gemini(prompt)
 
     async def _proofread(
@@ -667,7 +670,7 @@ class AgenticTranslator:
     ) -> Tuple[str, List[proofreader.Correction], int]:
         """The translation with its mistakes in meaning put right, what was changed, and the tokens it took."""
         prompt = proofreader.build_prompt(source, translation, names, story)
-        answer, tokens = await self._ask_model(prompt, OPENAI_CHECK_MODEL)
+        answer, tokens = await self._ask_model(prompt, OPENAI_CHECK_MODEL, OPENAI_CHECK_EFFORT)
         try:
             found = proofreader.read_corrections(answer)
         except IncompleteAnswer as e:
