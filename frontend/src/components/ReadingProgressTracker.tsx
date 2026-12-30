@@ -8,6 +8,7 @@ interface ReadingProgressTrackerProps {
   chapterNumber: number;
   totalChapters: number;
   scrollProgress?: number; // 0-100 based on scroll position
+  hasText?: boolean; // false while the chapter has nothing to read: that is not reading
 }
 
 export default function ReadingProgressTracker({
@@ -15,6 +16,7 @@ export default function ReadingProgressTracker({
   chapterNumber,
   totalChapters,
   scrollProgress = 0,
+  hasText = true,
 }: ReadingProgressTrackerProps) {
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelId);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export default function ReadingProgressTracker({
 
   // Calculate overall progress
   const overallProgress = totalChapters > 0
-    ? ((chapterNumber - 1 + scrollProgress / 100) / totalChapters) * 100
+    ? Math.min(100, ((chapterNumber - 1 + scrollProgress / 100) / totalChapters) * 100)
     : 0;
 
   // Read when it is time to save: the numbers change with every scroll, and an effect that depends on them saved
@@ -37,6 +39,7 @@ export default function ReadingProgressTracker({
 
   // Every 30 seconds while the place has changed, and on leaving the chapter
   useEffect(() => {
+    if (!hasText) return;
     let saved = -1;
     let hide: ReturnType<typeof setTimeout> | undefined;
     const save = async () => {
@@ -64,7 +67,7 @@ export default function ReadingProgressTracker({
       clearTimeout(hide);
       save();
     };
-  }, [novelId, chapterNumber]);
+  }, [novelId, chapterNumber, hasText]);
 
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">

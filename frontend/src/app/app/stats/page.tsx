@@ -36,7 +36,7 @@ export default function StatsPage() {
     title: n.title,
     chaptersRead: n.last_chapter_read || 0,
     lastReadAt: new Date(n.last_read_at).getTime(),
-    totalProgress: n.reading_progress || 0,
+    totalProgress: Math.round((n.reading_progress || 0) * 10) / 10,
   }));
 
   return (
@@ -123,7 +123,7 @@ export default function StatsPage() {
                 : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 opacity-50'
                 }`}
             >
-              <div className="text-2xl mb-1">{milestone.icon}</div>
+              <div className="text-2xl mb-1 flex justify-center">{milestone.icon}</div>
               <p className="text-xs text-gray-600 dark:text-gray-400">{milestone.label}</p>
               {milestone.unlocked && (
                 <p className="text-xs text-green-600 dark:text-green-400 mt-1">✓ ปลดล็อกแล้ว</p>

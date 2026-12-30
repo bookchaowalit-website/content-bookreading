@@ -173,7 +173,8 @@ export default function ReaderPage() {
   const [showChapterList, setShowChapterList] = useState(false);
   const [readingProgress, setReadingProgress] = useState(0);
   const [currentChapterForNav, setCurrentChapterForNav] = useState(1);
-  const [totalChaptersForNav, setTotalChaptersForNav] = useState(0);
+  // Every chapter of the open novel: novelData holds at most 100 around the one being read
+  const [chapterCount, setChapterCount] = useState(0);
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
@@ -307,6 +308,7 @@ export default function ReaderPage() {
             initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
           }
 
+          setChapterCount(Math.max(total, ...allChapters.map(ch => ch.chapter_number)));
           setNovelData({
             title: novelFromDb.title || novel.titleTh,
             original_title: novelFromDb.original_title || novel.titleZh,
@@ -360,6 +362,7 @@ export default function ReaderPage() {
         initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
       }
 
+      setChapterCount(result.chapters.reduce((last, ch) => Math.max(last, ch.chapter_number), result.chapters.length));
       setNovelData({
         title: result.title || novel.titleTh,
         original_title: result.original_title || novel.titleZh,
@@ -999,7 +1002,7 @@ export default function ReaderPage() {
                   {novelData.author && `ผู้แต่ง: ${novelData.author}`}
                 </p>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  {novelData.chapters.length} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
+                  {chapterCount} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
                 {currentChapter.id && (
                   <Link
@@ -1079,7 +1082,8 @@ export default function ReaderPage() {
             <ReadingProgressTracker
               novelId={novelData.novelId || ''}
               chapterNumber={currentChapter.chapter_number}
-              totalChapters={novelData.chapters.length}
+              totalChapters={chapterCount}
+              hasText={!!(originalContent || translatedContent)}
               scrollProgress={readingProgress}
             />
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
@@ -1382,7 +1386,7 @@ export default function ReaderPage() {
                   ← บทก่อนหน้า
                 </button>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
-                  {currentChapter.chapter_number} / {novelData.chapters.length}
+                  {currentChapter.chapter_number} / {chapterCount}
                 </span>
                 <button
                   onClick={handleNextChapter}
