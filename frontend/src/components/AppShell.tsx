@@ -600,8 +600,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Sidebar */}
       <motion.aside
         ref={mobileMenuRef}
-        initial={{ x: -280 }}
-        animate={{ x: mobileMenuOpen ? 0 : -280 }}
+        initial={{ x: -320 }}
+        animate={{ x: mobileMenuOpen ? 0 : -320 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
         className="lg:hidden fixed left-0 top-0 bottom-0 w-72 bg-white dark:bg-gray-900 z-50 shadow-xl"
         role="dialog"

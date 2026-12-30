@@ -240,6 +240,7 @@ export default function SettingsPage() {
               ขนาดตัวอักษรเริ่มต้น
             </label>
             <select
+              aria-label="ขนาดตัวอักษรเริ่มต้น"
               value={defaultFontSize}
               onChange={(e) => setDefaultFontSize(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -256,6 +257,7 @@ export default function SettingsPage() {
               มุมมองเริ่มต้น
             </label>
             <select
+              aria-label="มุมมองเริ่มต้น"
               value={defaultViewMode}
               onChange={(e) => setDefaultViewMode(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -294,6 +296,7 @@ export default function SettingsPage() {
               ผู้ให้บริการ AI
             </label>
             <select
+              aria-label="ผู้ให้บริการ AI"
               value={translationProvider}
               onChange={(e) => setTranslationProvider(e.target.value as 'openai' | 'gemini' | 'google')}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -412,6 +415,7 @@ export default function SettingsPage() {
               รูปแบบสรรพนาม
             </label>
             <select
+              aria-label="รูปแบบสรรพนาม"
               value={pronounStyle}
               onChange={(e) => setPronounStyle(e.target.value as 'traditional' | 'modern')}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -426,6 +430,7 @@ export default function SettingsPage() {
               ประเภทนิยายเริ่มต้น
             </label>
             <select
+              aria-label="ประเภทนิยายเริ่มต้น"
               value={defaultGenre}
               onChange={(e) => setDefaultGenre(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -444,6 +449,7 @@ export default function SettingsPage() {
               โทนเรื่องเริ่มต้น
             </label>
             <select
+              aria-label="โทนเรื่องเริ่มต้น"
               value={defaultTone}
               onChange={(e) => setDefaultTone(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -539,6 +545,7 @@ export default function SettingsPage() {
               ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)
             </label>
             <select
+              aria-label="ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)"
               value={updateCheckInterval}
               onChange={(e) => setUpdateCheckInterval(Number(e.target.value))}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
