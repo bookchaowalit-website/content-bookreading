@@ -38,8 +38,8 @@ def short_names(text: str, names: Dict[str, str]) -> Dict[str, Tuple[str, str]]:
 
 
 _TONES = "\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c"
-# A shorter name without its tone marks may be another word.
-_MIN_LETTERS_TO_MEND = 6
+# A shorter name without its tone marks may be another word: เสือผา and เสื้อผ้า.
+_MIN_LETTERS_TO_MEND = 8
 
 
 def mend_names(text: str, names: Dict[str, str]) -> str:
