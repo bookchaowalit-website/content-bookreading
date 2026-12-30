@@ -3,9 +3,12 @@ package mailer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/bookreading/backend/internal/domain"
 )
 
 func TestFromEnvNeedsBothSettings(t *testing.T) {
@@ -34,7 +37,11 @@ func TestSend(t *testing.T) {
 		t.Fatalf("sent %v", got)
 	}
 	status = http.StatusForbidden
-	if m.Send(context.Background(), "b@example.test", "s", "t") == nil {
-		t.Fatal("a refused mail must be an error")
+	if err := m.Send(context.Background(), "b@example.test", "s", "t"); !errors.Is(err, domain.ErrMailRefused) {
+		t.Fatalf("refused: %v", err)
+	}
+	status = http.StatusBadGateway // may have been sent all the same
+	if err := m.Send(context.Background(), "b@example.test", "s", "t"); err == nil || errors.Is(err, domain.ErrMailRefused) {
+		t.Fatalf("unknown outcome: %v", err)
 	}
 }

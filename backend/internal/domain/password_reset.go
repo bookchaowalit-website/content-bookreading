@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -17,6 +18,9 @@ type PasswordResetRepository interface {
 	// PasswordState is the user's password hash and whether they ever used a link; ErrNotFound when there is no such user.
 	PasswordState(ctx context.Context, userID string) (hash string, reset bool, err error)
 }
+
+// ErrMailRefused means that the mail was certainly not sent; after any other error it may still arrive.
+var ErrMailRefused = errors.New("mail was refused")
 
 // Mailer sends one plain-text mail.
 type Mailer interface {

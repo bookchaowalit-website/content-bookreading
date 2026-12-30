@@ -46,9 +46,12 @@ func (m *resend) Send(ctx context.Context, to, subject, text string) error {
 	}
 	defer func() { _ = res.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	if res.StatusCode >= 500 {
+		return fmt.Errorf("mail service: status %d", res.StatusCode)
+	}
 	if res.StatusCode >= 300 {
 		// Not the answer's text: it can repeat the address.
-		return fmt.Errorf("mail was refused: status %d", res.StatusCode)
+		return fmt.Errorf("%w: status %d", domain.ErrMailRefused, res.StatusCode)
 	}
 	return nil
 }

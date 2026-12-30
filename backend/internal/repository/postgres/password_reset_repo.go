@@ -78,7 +78,7 @@ func (r *PasswordResetRepository) Use(ctx context.Context, tokenHash, passwordHa
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, passwordHash); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE password_resets SET expires_at = $2 WHERE user_id = $1 AND used_at IS NULL`, userID, at); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE password_resets SET expires_at = created_at WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -95,7 +95,7 @@ func lockUser(ctx context.Context, tx *sqlx.Tx, userID string) error {
 }
 
 func (r *PasswordResetRepository) Drop(ctx context.Context, tokenHash string) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM password_resets WHERE token_hash = $1`, tokenHash)
+	_, err := r.db.ExecContext(ctx, `DELETE FROM password_resets WHERE token_hash = $1 AND used_at IS NULL`, tokenHash)
 	return err
 }
 

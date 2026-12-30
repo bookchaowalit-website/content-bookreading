@@ -53,11 +53,11 @@ func (u *UserUsecase) SendResetLink(ctx context.Context, email string) error {
 	err = u.mailer.Send(ctx, user.Email, "ตั้งรหัสผ่านใหม่ BookReading",
 		"มีคำขอตั้งรหัสผ่านใหม่ของบัญชี BookReading นี้\n\nเปิดลิงก์นี้เพื่อตั้งรหัสผ่านใหม่ (ใช้ได้ 1 ชั่วโมง ครั้งเดียว):\n"+
 			link+"\n\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้")
-	if err != nil {
-		// Never arrived, so it must not count against asking again.
-		return errors.Join(err, u.resets.Drop(context.WithoutCancel(ctx), hashResetToken(token)))
+	if errors.Is(err, domain.ErrMailRefused) {
+		// Never arrives, so it must not count against asking again.
+		return errors.Join(err, u.resets.Drop(ctx, hashResetToken(token)))
 	}
-	return nil
+	return err
 }
 
 // ResetPassword sets the password by a mailed link; domain.ErrNotFound when the link is no longer good.
