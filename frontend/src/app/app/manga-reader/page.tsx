@@ -1,5 +1,6 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
@@ -59,7 +60,7 @@ export default function MangaReaderPage() {
   }, []);
 
   // New: Manga reading progress hooks
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
   const mangaId = typeof window !== 'undefined' ? localStorage.getItem('currentMangaId') || '' : '';
   const { currentProgress } = useCurrentReadingSession(mangaId);
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);

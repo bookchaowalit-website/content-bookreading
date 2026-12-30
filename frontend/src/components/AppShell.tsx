@@ -4,7 +4,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTheme } from '@/providers/ThemeProvider';
-import { FEATURED_NOVELS } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
+import { currentUserId, signOut } from '@/lib/session';
+import { useToast } from '@/providers/ToastProvider';
 import {
   BookOpen,
   Library,
@@ -96,12 +98,14 @@ const navGroups: NavGroup[] = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { error: showError } = useToast();
   const { darkMode, toggleDarkMode } = useTheme();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Array<{ type: 'novel' | 'page'; title: string; subtitle?: string; href: string; icon?: React.ReactNode }>>([]);
+  const catalog = useNovelCatalog();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [subscriptionBadgeCount, setSubscriptionBadgeCount] = useState(0);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -141,7 +145,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Fetch active subscription count for badge (lazy, only runs once on mount)
   const fetchSubscriptionBadge = useCallback(async () => {
     if (typeof window === 'undefined') return;
-    const userId = localStorage.getItem('userId');
+    const userId = currentUserId();
     if (!userId) return;
     try {
       const { getUserSubscriptions } = await import('@/lib/new-api');
@@ -237,7 +241,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const results: typeof searchResults = [];
 
     // Search novels
-    FEATURED_NOVELS.forEach(novel => {
+    catalog.forEach(novel => {
       if (
         novel.titleTh.toLowerCase().includes(query) ||
         novel.title.toLowerCase().includes(query) ||
@@ -247,7 +251,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         results.push({
           type: 'novel',
           title: novel.titleTh,
-          subtitle: `${novel.authorTh} • ${novel.totalChapters} บท`,
+          subtitle: novel.totalChapters ? `${novel.authorTh} • ${novel.totalChapters} บท` : novel.authorTh,
           href: `/app/reader?novel=${novel.id}`,
         });
       }
@@ -268,17 +272,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     });
 
     setSearchResults(results.slice(0, 8));
-  }, [searchQuery]);
+  }, [searchQuery, catalog]);
 
   const isActive = (href: string) => {
     if (href === '/app') return pathname === '/app';
     return pathname.startsWith(href);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
+  const handleLogout = async () => {
+    try {
+      await signOut();
+    } catch {
+      showError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
     router.push('/login');
   };
 
@@ -593,8 +600,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Sidebar */}
       <motion.aside
         ref={mobileMenuRef}
-        initial={{ x: -280 }}
-        animate={{ x: mobileMenuOpen ? 0 : -280 }}
+        initial={{ x: -320 }}
+        animate={{ x: mobileMenuOpen ? 0 : -320 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
         className="lg:hidden fixed left-0 top-0 bottom-0 w-72 bg-white dark:bg-gray-900 z-50 shadow-xl"
         role="dialog"

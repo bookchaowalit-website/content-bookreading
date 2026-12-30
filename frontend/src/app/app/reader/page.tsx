@@ -1,12 +1,14 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
+import { findNovel, FeaturedNovel } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
@@ -349,7 +351,7 @@ export default function ReaderPage() {
       }
 
       // If not in database, scrape from source
-      const result = await aiApi.scrapeNovel(novel.chapterListUrl, 'zh');
+      const result = await aiApi.scrapeNovel(novel.chapterListUrl, novel.sourceType === 'korean' ? 'ko' : 'zh');
 
       // Find the chapter by chapter_number (in case there are gaps in chapter numbers)
       let initialChapterIndex = 0;
@@ -404,7 +406,7 @@ export default function ReaderPage() {
         }
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load novel. Please try again.');
+      setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setIsLoading(false);
     }
@@ -438,7 +440,7 @@ export default function ReaderPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to add novel');
+        throw new Error('เพิ่มนิยายไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
       }
 
       const { novel_id, title, total_chapters } = data.data;
@@ -471,7 +473,7 @@ export default function ReaderPage() {
       setCustomNovelUrl('');
       router.push(`/app/chapters?novel=${novel_id}`);
     } catch (err: any) {
-      setError(err.message || 'Failed to add novel. Please check the URL.');
+      setError(err.message || 'เพิ่มนิยายไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
     } finally {
       setIsLoadingCustomNovel(false);
     }
@@ -714,7 +716,7 @@ export default function ReaderPage() {
           return { ...prev, chapters: updatedChapters, currentChapterIndex: index };
         });
       } catch (err: any) {
-        setError(err.response?.data?.detail || 'Failed to load chapter. Please try again.');
+        setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
         setIsLoadingChapter(false);
         return;
       }
@@ -834,7 +836,8 @@ export default function ReaderPage() {
   const originalContent = currentChapter?.content || '';
 
   // New feature hooks (must be after currentChapter is defined)
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { feedbackList, qualityScore, submitFeedback } = useTranslationFeedback(
     novelData?.novelId || '',
     currentChapter?.chapter_number
@@ -918,7 +921,7 @@ export default function ReaderPage() {
           </h2>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {FEATURED_NOVELS.map(novel => (
+            {catalog.map(novel => (
               <button
                 key={novel.id}
                 onClick={() => handleNovelSelect(novel)}
@@ -930,7 +933,7 @@ export default function ReaderPage() {
                     alt={novel.title}
                     className="w-16 h-20 object-cover rounded-lg shadow"
                     onError={(e) => {
-                      e.currentTarget.src = '/placeholder-book.png';
+                      e.currentTarget.style.visibility = 'hidden';
                     }}
                   />
                   <div className="flex-1 min-w-0">
@@ -941,10 +944,12 @@ export default function ReaderPage() {
                       {novel.authorTh}
                     </p>
                     <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
-                        {novel.category}
-                      </span>
-                      <span>{novel.totalChapters} บท</span>
+                      {novel.category && (
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                          {novel.category}
+                        </span>
+                      )}
+                      {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                     </div>
                   </div>
                 </div>
@@ -952,7 +957,7 @@ export default function ReaderPage() {
             ))}
           </div>
 
-          {FEATURED_NOVELS.length === 0 && (
+          {catalog.length === 0 && (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">
               <p>ยังไม่มีนิยายในระบบ</p>
             </div>

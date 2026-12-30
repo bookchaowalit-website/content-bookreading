@@ -1,5 +1,6 @@
 """SSRF guard for /scrape and /chapter (no network: DNS and HTTP are mocked)."""
 
+import gzip
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -113,6 +114,21 @@ async def test_safe_get_returns_body(dns):
     async with mock_client(handler) as client:
         response = await safe_get(client, "https://www.piaotia.com/a", allowed_domains=NOVEL)
     assert response.text == "<h1>ok</h1>"
+
+
+async def test_compressed_page_is_unpacked_once(dns):
+    dns["www.piaotia.com"] = [PUBLIC_IP]
+    page = "<html>第一章</html>".encode("gbk")
+
+    def handler(request):
+        headers = {"content-encoding": "gzip", "content-type": "text/html; charset=gbk"}
+        return httpx.Response(200, headers=headers, content=gzip.compress(page))
+
+    async with mock_client(handler) as client:
+        response = await safe_get(client, "https://www.piaotia.com/", allowed_domains=NOVEL)
+    assert response.content == page
+    assert "content-encoding" not in response.headers
+    assert response.headers["content-type"] == "text/html; charset=gbk"
 
 
 async def test_redirect_to_internal_host_is_refused(dns):

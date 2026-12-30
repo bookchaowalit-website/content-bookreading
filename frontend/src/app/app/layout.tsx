@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
+import { authApi } from '@/lib/api';
+import { currentUser, forgetUser } from '@/lib/session';
 
 export default function AppLayout({
   children,
@@ -15,16 +17,21 @@ export default function AppLayout({
   useEffect(() => {
     // Check if user is logged in
     const isLoggedIn = localStorage.getItem('isLoggedIn');
-    const userData = localStorage.getItem('user');
+    const known = currentUser();
 
-    if (!isLoggedIn) {
+    if (!isLoggedIn || !known) {
       router.push('/login');
       return;
     }
+    setUser(known);
 
-    if (userData) {
-      setUser(JSON.parse(userData));
-    }
+    // The cookie lasts seven days and this browser's note of it does not end by itself: without this every page
+    // of an ended session shows its own error.
+    authApi.getMe().catch(err => {
+      if (err.response?.status !== 401) return;
+      forgetUser();
+      router.push('/login');
+    });
   }, [router]);
 
   if (!user) {

@@ -61,7 +61,11 @@ export default function LoginPage() {
       success('เข้าสู่ระบบสำเร็จ!');
       router.push('/app');
     } catch (err: any) {
-      const message = err.response?.data?.error || 'Login failed. Please try again.';
+      const message = err.response?.status === 401
+        ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+        : err.response?.status === 429
+          ? 'ลองหลายครั้งเกินไป กรุณารอ 1 นาที'
+          : 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
       setError(message);
       showError(message);
     } finally {

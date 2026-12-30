@@ -5,7 +5,7 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:808
 
 // Create axios instance with cookie-based auth
 // The browser automatically sends cookies for same-origin requests
-const apiClient = axios.create({
+export const apiClient = axios.create({
   baseURL: BACKEND_URL,
   withCredentials: true, // Important: send cookies with requests
 });

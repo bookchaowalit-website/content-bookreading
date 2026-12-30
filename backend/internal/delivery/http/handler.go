@@ -261,6 +261,17 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Deleting the record would leave Stripe charging a card nobody here can stop any more.
+	user, err := h.userUsecase.GetByID(r.Context(), userID)
+	if err != nil {
+		h.respond(w, http.StatusNotFound, Response{Error: "User not found"})
+		return
+	}
+	if user.StripeSubscriptionID != nil && *user.StripeSubscriptionID != "" && user.SubscriptionStatus != "canceled" {
+		h.respond(w, http.StatusConflict, Response{Error: "Cancel the paid plan before deleting the account"})
+		return
+	}
+
 	if err := h.userUsecase.Delete(r.Context(), userID); err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to delete user"})
 		return

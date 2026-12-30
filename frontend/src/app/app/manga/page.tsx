@@ -1,5 +1,6 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { mangaApi, MangaTextRegion } from '@/lib/api';
 import ReadingProgressTracker from '@/components/ReadingProgressTracker';
@@ -69,7 +70,7 @@ export default function MangaTranslatorPage() {
   } | null>(null);
 
   // New: Manga reading progress hooks
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
   const mangaId = fetchedInfo?.title?.replace(/\s+/g, '-').toLowerCase() || '';
   const { currentProgress } = useCurrentReadingSession(mangaId);
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);

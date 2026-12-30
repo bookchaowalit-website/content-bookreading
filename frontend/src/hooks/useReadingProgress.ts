@@ -8,6 +8,7 @@ import {
   getUserBookmarks,
   getNovelBookmarks,
 } from '@/lib/new-api';
+import { currentUserId } from '@/lib/session';
 import type { ReadingProgress, Bookmark } from '@/lib/types/features';
 
 // ============================================
@@ -82,7 +83,7 @@ export function useCurrentReadingSession(novelId: string) {
 
   useEffect(() => {
     const loadProgress = async () => {
-      const userId = localStorage.getItem('userId');
+      const userId = currentUserId();
       if (!userId || !novelId) return;
 
       setLoading(true);
@@ -100,9 +101,10 @@ export function useCurrentReadingSession(novelId: string) {
     loadProgress();
   }, [novelId]);
 
-  const saveCurrentProgress = async (chapterNumber: number, percentage: number) => {
-    const userId = localStorage.getItem('userId');
-    if (!userId) return;
+  /** True when the server has it. */
+  const saveCurrentProgress = async (chapterNumber: number, percentage: number): Promise<boolean> => {
+    const userId = currentUserId();
+    if (!userId) return false;
 
     try {
       const { saveReadingProgress } = await import('@/lib/new-api');
@@ -117,8 +119,10 @@ export function useCurrentReadingSession(novelId: string) {
         progress_percentage: percentage,
         last_read_at: new Date().toISOString(),
       } : null);
+      return true;
     } catch (err) {
       console.error('Failed to save progress:', err);
+      return false;
     }
   };
 

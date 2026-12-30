@@ -1,5 +1,6 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { BookOpen, Clock, Trophy, TrendingUp, Award, Calendar, Share2, ExternalLink, Flame, Gem, Star, Crown, Zap } from 'lucide-react';
@@ -15,7 +16,7 @@ interface ReadingSession {
 }
 
 export default function StatsPage() {
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
   const { progressList, loading } = useReadingProgress(userId);
 
   const [stats, setStats] = useState({

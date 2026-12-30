@@ -1,8 +1,9 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FEATURED_NOVELS } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useNovelSubscriptions } from '@/hooks/useSubscriptions';
 import Skeleton from '@/components/Skeleton';
@@ -27,7 +28,8 @@ export default function DashboardPage() {
   });
   const [apiStats, setApiStats] = useState({ totalProgress: 0, activeSubscriptions: 0 });
 
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { progressList } = useReadingProgress(userId);
   const { subscriptions } = useNovelSubscriptions(userId);
 
@@ -70,7 +72,7 @@ export default function DashboardPage() {
       }
     };
 
-    loadLibrary();
+    loadLibrary().finally(() => setIsLoading(false));
     return () => { };
   }, []);
 
@@ -119,7 +121,7 @@ export default function DashboardPage() {
       <div>
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4"><Library size={20} className="inline" /> นิยายแนะนำ</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {FEATURED_NOVELS.map(novel => (
+          {catalog.map(novel => (
             <Link
               key={novel.id}
               href={`/app/reader?novel=${novel.id}`}
@@ -142,10 +144,12 @@ export default function DashboardPage() {
                     {novel.authorTh}
                   </p>
                   <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                    <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
-                      {novel.category}
-                    </span>
-                    <span>{novel.totalChapters} บท</span>
+                    {novel.category && (
+                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                        {novel.category}
+                      </span>
+                    )}
+                    {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                   </div>
                   <p className="mt-2 text-xs text-gray-400 dark:text-gray-500 line-clamp-2">
                     {novel.descriptionTh}

@@ -363,8 +363,8 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))))
-	mux.Handle("/api/feedback/chapter", middleware.TranslationRateLimitMiddleware(h.AuthMiddleware(http.HandlerFunc(h.GetChapterFeedback))))
-	mux.Handle("/api/feedback/quality-score", middleware.TranslationRateLimitMiddleware(h.AuthMiddleware(http.HandlerFunc(h.GetChapterQualityScore))))
+	mux.Handle("/api/feedback/chapter", h.AuthMiddleware(http.HandlerFunc(h.GetChapterFeedback)))
+	mux.Handle("/api/feedback/quality-score", h.AuthMiddleware(http.HandlerFunc(h.GetChapterQualityScore)))
 
 	// API Key management routes (authenticated)
 	mux.HandleFunc("/api/settings/api-keys", func(w http.ResponseWriter, r *http.Request) {
