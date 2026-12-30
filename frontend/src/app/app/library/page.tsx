@@ -111,7 +111,7 @@ export default function LibraryPage() {
               />
               <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white">{novel.titleTh}</div>
-                {novel.totalChapters > 0 && <div className="text-xs text-gray-500">{novel.totalChapters} บท</div>}
+                {novel.totalChapters > 0 && <div className="text-xs text-gray-500 dark:text-gray-400">{novel.totalChapters} บท</div>}
               </div>
             </Link>
           ))}
@@ -196,7 +196,7 @@ export default function LibraryPage() {
                     <button
                       onClick={() => handleRemove(novel.novel_id)}
                       aria-label={`ลบ ${novel.title} ออกจากไลบรารี`}
-                      className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                      className="p-3 -m-1 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-colors"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -220,7 +220,7 @@ export default function LibraryPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 text-xs text-gray-400 dark:text-gray-500">
+                  <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                     อ่านล่าสุด: {new Date(novel.last_read_at).toLocaleDateString('th-TH')}
                   </div>
 

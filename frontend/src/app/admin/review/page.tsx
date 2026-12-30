@@ -458,11 +458,11 @@ export default function ReviewQueuePage() {
           <div className="flex-1" />
 
           {/* Keyboard shortcuts hint */}
-          <div className="hidden md:flex items-center gap-2 text-xs text-gray-400">
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">O</kbd> แสดงต้นฉบับ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">Esc</kbd> ปิด
+          <div className="hidden md:flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">O</kbd> แสดงต้นฉบับ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">Esc</kbd> ปิด
           </div>
         </div>
 
@@ -486,7 +486,7 @@ export default function ReviewQueuePage() {
                   <div className="p-8 text-center">
                     <div className="mb-3"><CheckCircle2 size={48} className="mx-auto text-green-500" /></div>
                     <p className="text-gray-500 dark:text-gray-400 font-medium">ไม่มีรายการรอตรวจสอบ</p>
-                    <p className="text-xs text-gray-400 mt-1">ข้อความที่มีคุณภาพต่ำจะปรากฏที่นี่</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">ข้อความที่มีคุณภาพต่ำจะปรากฏที่นี่</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -505,7 +505,7 @@ export default function ReviewQueuePage() {
                       >
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs text-gray-400">#{index + 1}</span>
+                            <span className="text-xs text-gray-500 dark:text-gray-400">#{index + 1}</span>
                             <span className="text-sm font-medium text-gray-900 dark:text-white">
                               {item.novel_title || item.novel_id}
                             </span>
@@ -567,7 +567,7 @@ export default function ReviewQueuePage() {
                           บท {selectedItem.chapter_number}
                           {selectedItem.chapter_title && `: ${selectedItem.chapter_title}`}
                         </p>
-                        <p className="text-xs text-gray-400 dark:text-gray-500 font-mono mt-1">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-mono mt-1">
                           ID: {selectedItem.id}
                         </p>
                       </div>
@@ -686,7 +686,7 @@ export default function ReviewQueuePage() {
                       <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">
                         <Edit3 size={14} /> ข้อความที่แปล{canModerate ? ' (สามารถแก้ไขได้)' : ''}
                       </label>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
                         {editedText.length} ตัวอักษร
                       </span>
                     </div>
@@ -761,8 +761,8 @@ export default function ReviewQueuePage() {
                 <p className="text-gray-500 dark:text-gray-400 mb-4">
                   คลิกที่รายการด้านซ้ายเพื่อดูรายละเอียดและดำเนินการ
                 </p>
-                <div className="text-sm text-gray-400 flex items-center justify-center gap-2 flex-wrap">
-                  <Lightbulb size={14} /> ใช้ปุ่มลัด: <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ, <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
+                <div className="text-sm text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2 flex-wrap">
+                  <Lightbulb size={14} /> ใช้ปุ่มลัด: <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ, <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
                 </div>
               </div>
             )}

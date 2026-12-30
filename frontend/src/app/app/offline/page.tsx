@@ -120,7 +120,7 @@ export default function OfflinePage() {
         <div className="text-center py-12 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700">
           <div className="text-6xl mb-4"><WifiOff size={48} className="mx-auto text-gray-400" /></div>
           <p className="text-gray-500 dark:text-gray-400 font-medium">ยังไม่มีนิยายออฟไลน์</p>
-          <p className="text-sm text-gray-400 dark:text-gray-500 mt-2">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
             ไปที่หน้าไลบรารีเพื่อดาวน์โหลดนิยายสำหรับอ่านออฟไลน์
           </p>
         </div>
@@ -140,7 +140,7 @@ export default function OfflinePage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                     {novel.chapters.length} บท • {formatSize(novel.totalSize)}
                   </p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     ดาวน์โหลดเมื่อ {new Date(novel.downloadedAt).toLocaleDateString('th-TH')}
                   </p>
                 </div>

@@ -88,15 +88,15 @@ export default function DashboardPage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                     {novel.authorTh}
                   </p>
-                  <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
+                  <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                     {novel.category && (
-                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
                         {novel.category}
                       </span>
                     )}
                     {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                   </div>
-                  <p className="mt-2 text-xs text-gray-400 dark:text-gray-500 line-clamp-2">
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
                     {novel.descriptionTh}
                   </p>
                 </div>

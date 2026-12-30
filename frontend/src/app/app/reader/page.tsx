@@ -809,7 +809,7 @@ export default function ReaderPage() {
       novel_id: openedNovel,
       title: selectedNovel?.titleTh || novelData.title,
       author: selectedNovel?.authorTh || novelData.author,
-      chapter_number: novelData.chapters[novelData.currentChapterIndex]?.chapter_number,
+      chapter_number: originalContent || translatedContent ? currentChapter?.chapter_number : undefined,
     }).catch(err => console.error('Failed to add to the library:', err));
     // Once for each novel: the chapter reached is kept by the reading progress.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -914,9 +914,9 @@ export default function ReaderPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                       {novel.authorTh}
                     </p>
-                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
+                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                       {novel.category && (
-                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
                           {novel.category}
                         </span>
                       )}
@@ -1048,7 +1048,7 @@ export default function ReaderPage() {
                   <div className="text-sm font-semibold text-blue-600 dark:text-blue-300">
                     บท {currentChapter.chapter_number}
                   </div>
-                  <div className="text-xs text-blue-500 dark:text-blue-400 truncate max-w-[200px]">
+                  <div className="text-xs text-blue-700 dark:text-blue-300 truncate max-w-[200px]">
                     {currentChapter.original_title}
                   </div>
                 </div>
@@ -1212,7 +1212,7 @@ export default function ReaderPage() {
                 onChange={(e) => setTextWidth(Number(e.target.value))}
                 className="w-20 accent-blue-600"
               />
-              <span className="text-xs text-gray-400 w-10">{textWidth}px</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400 w-10">{textWidth}px</span>
             </div>
           </div>
 
