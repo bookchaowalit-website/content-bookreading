@@ -443,7 +443,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800
               ${sidebarCollapsed ? 'justify-center px-0' : ''}
             `}
-            aria-label="ค้นหา ⌘K"
+            aria-label={sidebarCollapsed ? 'ค้นหา' : undefined}
           >
             <Search size={20} className="flex-shrink-0" />
             <AnimatePresence>
