@@ -528,6 +528,7 @@ class MangaImageRenderer:
         # Default fonts to try
         self.default_fonts = [
             "/usr/share/fonts/opentype/tlwg/Loma.otf",  # Thai and Latin; the Dockerfile installs it
+            "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "arial.ttf",
         ]
@@ -670,7 +671,7 @@ class MangaImageRenderer:
         pen = ImageDraw.Draw(Image.new("L", (1, 1)))
         for size in range(max(original_size, MIN_FONT_SIZE), MIN_FONT_SIZE - 1, -1):
             font = self._get_font(size)
-            wrapped = self._wrap_text(text, font, max(box_width - 4, 1))
+            wrapped = self._wrap_text(text, font, box_width)
             left, top, right, bottom = pen.multiline_textbbox((0, 0), wrapped, font=font)
             if right - left <= box_width and bottom - top <= box_height:
                 break

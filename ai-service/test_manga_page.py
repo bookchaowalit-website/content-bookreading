@@ -82,6 +82,12 @@ def test_thai_is_broken_between_words_and_no_line_is_too_wide():
     assert not any(line[0] in "ะัาำิีึืุู็่้๊๋์" for line in lines)
 
 
+def test_text_that_fits_on_one_line_stays_on_it():
+    made = mt.MangaImageRenderer()
+    width = int(made._get_font(mt.MIN_FONT_SIZE).getlength("สวัสดีครับ")) + 1
+    assert made._fit("สวัสดีครับ", width, 12, 8)[1] == "สวัสดีครับ"
+
+
 @pytest.mark.parametrize("style", ["overlay", "inpaint", "side_by_side"])
 def test_a_very_narrow_text_does_not_fail_the_page(style):
     narrow = region("縦", bbox=(5, 5, 14, 45))
