@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/bookreading/backend/internal/usecase"
@@ -106,7 +108,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.userUsecase.Register(r.Context(), input)
 	if err != nil {
-		log.Printf("[REGISTER] Failed for email=%s: %v", input.Email, err)
+		log.Printf("[REGISTER] failed: %v", err)
 		h.respond(w, http.StatusBadRequest, Response{Error: err.Error()})
 		return
 	}
@@ -124,21 +126,68 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Debug logging
-	log.Printf("[LOGIN DEBUG] Attempting login for email: %s", input.Email)
-
 	result, err := h.userUsecase.Login(r.Context(), input)
 	if err != nil {
-		log.Printf("[LOGIN DEBUG] Login failed for %s: %v", input.Email, err)
 		h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid email or password"})
 		return
 	}
 
 	// Set HTTP-only cookie
 	h.setAuthCookie(w, result.Token)
-	log.Printf("[LOGIN DEBUG] Login successful for %s", input.Email)
 
 	h.respond(w, http.StatusOK, Response{Success: true, Data: result})
+}
+
+// ForgotPassword mails a link to choose a new password. The answer is the same whether or not the address has an account.
+func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil || !emailRegex.MatchString(input.Email) {
+		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid email format"})
+		return
+	}
+	if !h.userUsecase.CanSendResetLinks() {
+		h.respond(w, http.StatusServiceUnavailable, Response{Error: "Mail is not available"})
+		return
+	}
+	// Not waited for: the time it takes would tell whether the account exists.
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := h.userUsecase.SendResetLink(ctx, input.Email); err != nil {
+			log.Printf("[ERROR] password reset mail: %v", err)
+		}
+	}()
+	h.respond(w, http.StatusOK, Response{Success: true})
+}
+
+// ResetPassword sets a new password by a mailed link.
+func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
+		return
+	}
+	if len(input.Password) < 8 || len(input.Password) > 72 { // bcrypt takes no more
+		h.respond(w, http.StatusBadRequest, Response{Error: "Password must be 8 to 72 bytes"})
+		return
+	}
+	err := h.userUsecase.ResetPassword(r.Context(), input.Token, input.Password)
+	if errors.Is(err, domain.ErrNotFound) {
+		h.respond(w, http.StatusGone, Response{Error: "This link is no longer valid"})
+		return
+	}
+	if err != nil {
+		log.Printf("[ERROR] password reset: %v", err)
+		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to set the password"})
+		return
+	}
+	h.clearAuthCookie(w)
+	h.respond(w, http.StatusOK, Response{Success: true})
 }
 
 // Refresh rotates the token to extend the session
@@ -305,15 +354,17 @@ func (h *Handler) AddToLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var input struct {
-		NovelID string `json:"novel_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+	var input domain.LibraryNovel
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
 		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
 		return
 	}
+	if input.NovelID == "" || len(input.NovelID) > 100 || utf8.RuneCountInString(input.Title) > 500 || utf8.RuneCountInString(input.Author) > 255 {
+		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id is required; novel_id, title or author is too long"})
+		return
+	}
 
-	if err := h.userUsecase.AddToLibrary(r.Context(), userID, input.NovelID); err != nil {
+	if err := h.userUsecase.AddToLibrary(r.Context(), userID, input); err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to add to library"})
 		return
 	}
@@ -760,6 +811,16 @@ func (h *Handler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 		claims, err := h.userUsecase.ValidateToken(tokenString)
 		if err != nil {
+			h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid or expired token"})
+			return
+		}
+		good, err := h.userUsecase.SessionStillGood(r.Context(), claims)
+		if err != nil {
+			log.Printf("[ERROR] session check: %v", err)
+			h.respond(w, http.StatusServiceUnavailable, Response{Error: "Could not verify the session"})
+			return
+		}
+		if !good {
 			h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid or expired token"})
 			return
 		}

@@ -16,7 +16,7 @@ type UserRepository interface {
 }
 
 type UserLibraryRepository interface {
-	AddToLibrary(ctx context.Context, userID, novelID string) error
+	AddToLibrary(ctx context.Context, userID string, novel LibraryNovel) error
 	RemoveFromLibrary(ctx context.Context, userID, novelID string) error
 	GetUserLibrary(ctx context.Context, userID string) ([]UserLibrary, error)
 	UpdateProgress(ctx context.Context, userID, novelID string, progress float64, lastChapter int) error

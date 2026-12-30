@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { User, Mail, Edit2, Save, X, LogOut, Calendar, BookOpen, Trophy } from 'lucide-react';
 import { useToast } from '@/providers/ToastProvider';
+import { useLibrary } from '@/hooks/useLibrary';
 import { authApi } from '@/lib/api';
 import { currentUser, signOut } from '@/lib/session';
 
@@ -13,7 +14,8 @@ export default function ProfilePage() {
   const [user, setUser] = useState<{ name: string; email: string; createdAt?: string; plan?: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
-  const [stats, setStats] = useState({ novelsRead: 0, chaptersRead: 0 });
+  const { novels: library } = useLibrary();
+  const stats = { novelsRead: library.length, chaptersRead: library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0) };
 
   useEffect(() => {
     // Load user profile from backend API
@@ -42,13 +44,6 @@ export default function ProfilePage() {
     };
 
     loadProfile();
-
-    // Load stats from library
-    const library = JSON.parse(localStorage.getItem('novelLibrary') || '[]');
-    setStats({
-      novelsRead: library.length,
-      chaptersRead: library.reduce((acc: number, n: any) => acc + (n.chapterNumber || 0), 0),
-    });
   }, [router]);
 
   const handleSave = async () => {

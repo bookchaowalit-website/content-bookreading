@@ -1,8 +1,7 @@
 'use client';
 
-import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
-import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useLibrary } from '@/hooks/useLibrary';
 import { BookOpen, Clock, Trophy, TrendingUp, Award, Calendar, Share2, ExternalLink, Flame, Gem, Star, Crown, Zap } from 'lucide-react';
 import { shareReadingProgress, shareAchievement } from '@/lib/sharing';
 import { readingStreak } from '@/lib/readingStats';
@@ -16,13 +15,11 @@ interface ReadingSession {
 }
 
 export default function StatsPage() {
-  const userId = currentUserId();
-  const { progressList, loading } = useReadingProgress(userId);
+  const { novels: library } = useLibrary();
 
   const [stats, setStats] = useState({
     totalNovels: 0,
     totalChapters: 0,
-    totalWords: 0,
     readingStreak: 0,
     lastReadDate: '',
     avgDailyChapters: 0,
@@ -31,15 +28,10 @@ export default function StatsPage() {
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
 
   useEffect(() => {
-    // Calculate stats from localStorage library
-    const library = JSON.parse(localStorage.getItem('novelLibrary') || '[]');
     const readingHistory = JSON.parse(localStorage.getItem('readingHistory') || '[]');
 
     // Calculate total chapters read
-    const totalChapters = library.reduce((acc: number, n: any) => acc + (n.chapterNumber || 0), 0);
-
-    // Calculate total words (rough estimate: 500 words per chapter)
-    const totalWords = totalChapters * 500;
+    const totalChapters = library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0);
 
     // Calculate reading streak
     const streak = calculateStreak(readingHistory);
@@ -50,27 +42,24 @@ export default function StatsPage() {
     setStats({
       totalNovels: library.length,
       totalChapters,
-      totalWords,
       readingStreak: streak,
-      lastReadDate: library.length > 0 ? new Date(Math.max(...library.map((n: any) => n.lastReadAt || 0))).toLocaleDateString('th-TH') : '-',
+      lastReadDate: library.length > 0 ? new Date(library[0].last_read_at).toLocaleDateString('th-TH') : '-',
       avgDailyChapters: avgDaily,
     });
 
     // Build reading sessions
     const sessionsList: ReadingSession[] = library
-      .filter((n: any) => n.lastReadAt)
-      .sort((a: any, b: any) => (b.lastReadAt || 0) - (a.lastReadAt || 0))
       .slice(0, 10)
-      .map((n: any) => ({
-        novelId: n.novelId || n.id,
-        title: n.title || 'Unknown Novel',
-        chaptersRead: n.chapterNumber || 0,
-        lastReadAt: n.lastReadAt || 0,
-        totalProgress: n.readingProgress || 0,
+      .map(n => ({
+        novelId: n.novel_id,
+        title: n.title,
+        chaptersRead: n.last_chapter_read || 0,
+        lastReadAt: new Date(n.last_read_at).getTime(),
+        totalProgress: n.reading_progress || 0,
       }));
 
     setSessions(sessionsList);
-  }, [progressList]);
+  }, [library]);
 
   const calculateStreak = (history: any[]) => readingStreak(history);
 
@@ -222,18 +211,6 @@ export default function StatsPage() {
         )}
       </div>
 
-      {/* Total Words */}
-      <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl p-6 text-white">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-blue-100">คำที่แปลทั้งหมด</p>
-            <p className="text-3xl font-bold">{stats.totalWords.toLocaleString()}</p>
-            <p className="text-xs text-blue-200 mt-1">≈ {(stats.totalWords / 1000).toFixed(1)}K คำ</p>
-          </div>
-          <Award size={48} className="text-blue-200 opacity-50" />
-        </div>
-      </div>
-
       {/* Share Progress */}
       {stats.totalChapters > 0 && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
@@ -248,7 +225,6 @@ export default function StatsPage() {
                   shareReadingProgress({
                     novelTitle: firstNovel.title,
                     chapterNumber: firstNovel.chaptersRead,
-                    totalChapters: Math.max(firstNovel.chaptersRead, 100),
                     readingStreak: stats.readingStreak,
                     totalChaptersRead: stats.totalChapters,
                   });

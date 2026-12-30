@@ -55,6 +55,9 @@ var routeAccess = map[string]map[string]accessLevel{
 	"/api/auth/login":    {http.MethodPost: levelPublic},
 	"/api/auth/logout":   {http.MethodPost: levelPublic}, // only clears the caller's cookie
 	"/api/auth/refresh":  anyMethod(levelAuth),
+	// Whoever forgot the password has no session; both are rate limited, and a reset needs the mailed secret.
+	"/api/auth/forgot-password": {http.MethodPost: levelPublic},
+	"/api/auth/reset-password":  {http.MethodPost: levelPublic},
 
 	"/api/users/me":        anyMethod(levelAuth),
 	"/api/users/me/update": anyMethod(levelAuth),
@@ -111,6 +114,8 @@ var publicWrites = map[string]bool{
 	"POST /api/auth/register":           true,
 	"POST /api/auth/login":              true,
 	"POST /api/auth/logout":             true,
+	"POST /api/auth/forgot-password":    true, // same answer for every address; the mail goes to the account's own
+	"POST /api/auth/reset-password":     true, // needs the secret from that mail
 	"POST /api/payments/stripe/webhook": true,
 }
 

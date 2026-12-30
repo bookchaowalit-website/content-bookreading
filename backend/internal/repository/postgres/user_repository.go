@@ -120,13 +120,13 @@ func NewUserLibraryRepository(db *sqlx.DB) *UserLibraryRepository {
 	return &UserLibraryRepository{db: db}
 }
 
-func (r *UserLibraryRepository) AddToLibrary(ctx context.Context, userID, novelID string) error {
+func (r *UserLibraryRepository) AddToLibrary(ctx context.Context, userID string, novel domain.LibraryNovel) error {
 	query := `
-		INSERT INTO user_library (user_id, novel_id)
-		VALUES ($1, $2)
-		ON CONFLICT (user_id, novel_id) DO UPDATE SET saved_at = CURRENT_TIMESTAMP
+		INSERT INTO user_library (user_id, novel_id, title, author, last_chapter_read)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id, novel_id) DO UPDATE SET title = EXCLUDED.title, author = EXCLUDED.author
 	`
-	_, err := r.db.ExecContext(ctx, query, userID, novelID)
+	_, err := r.db.ExecContext(ctx, query, userID, novel.NovelID, novel.Title, novel.Author, novel.ChapterNumber)
 	return err
 }
 
@@ -137,12 +137,21 @@ func (r *UserLibraryRepository) RemoveFromLibrary(ctx context.Context, userID, n
 }
 
 func (r *UserLibraryRepository) GetUserLibrary(ctx context.Context, userID string) ([]domain.UserLibrary, error) {
-	var library []domain.UserLibrary
+	library := []domain.UserLibrary{}
+	// Where the reader is comes from reading_progress; the library's own columns are from before it.
 	query := `
-		SELECT ul.* FROM user_library ul
-		JOIN novels n ON ul.novel_id = n.id
+		SELECT ul.id, ul.user_id, ul.novel_id, COALESCE(ul.is_bookmarked, FALSE) AS is_bookmarked,
+		       COALESCE(NULLIF(ul.title, ''), n.title, ul.novel_id) AS title,
+		       COALESCE(NULLIF(ul.author, ''), n.author, '') AS author,
+		       COALESCE(rp.progress_percentage, ul.reading_progress, 0) AS reading_progress,
+		       COALESCE(rp.chapter_number, ul.last_chapter_read, 0) AS last_chapter_read,
+		       COALESCE(ul.saved_at, NOW()) AS saved_at,
+		       COALESCE(rp.last_read_at, ul.last_read_at, ul.saved_at, NOW()) AS last_read_at
+		FROM user_library ul
+		LEFT JOIN novels n ON n.id = ul.novel_id
+		LEFT JOIN reading_progress rp ON rp.novel_id = ul.novel_id AND rp.user_id = ul.user_id
 		WHERE ul.user_id = $1
-		ORDER BY ul.last_read_at DESC
+		ORDER BY last_read_at DESC
 	`
 	err := r.db.SelectContext(ctx, &library, query, userID)
 	if err != nil {

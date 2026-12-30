@@ -14,27 +14,6 @@ const apiClient = axios.create({
   withCredentials: true, // Send cookies automatically
 });
 
-// ============================================
-// Library Management
-// ============================================
-
-export async function getLibrary() {
-  const response = await apiClient.get('/api/library');
-  return response.data;
-}
-
-export async function addToLibrary(data: { novel_id: string }) {
-  const response = await apiClient.post('/api/library', data);
-  return response.data;
-}
-
-export async function removeFromLibrary(novelId: string) {
-  const response = await apiClient.delete('/api/library', {
-    params: { novel_id: novelId },
-  });
-  return response.data;
-}
-
 export async function getUserProfile() {
   const response = await apiClient.get('/api/users/me');
   return response.data;
