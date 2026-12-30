@@ -7,7 +7,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
+import api, { AI_PROXY_PATH, authHeader, aiApi, myTranslationApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
 import { findNovel, FeaturedNovel } from '@/lib/novels';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
@@ -80,6 +80,8 @@ const fromDb = (ch: DbChapter): Chapter => ({
   report: ch.translation_report,
   id: ch.id,
 });
+
+const byGoogle = (report?: AgenticReport) => report?.model_used === 'google-translate';
 
 /** The list with the text of one chapter, wherever that chapter is by now. */
 const withText = (novel: NovelData | null, { url, chapter_number }: Pick<Chapter, 'url' | 'chapter_number'>, content: string) =>
@@ -202,7 +204,13 @@ export default function ReaderPage() {
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
   // backend allows it for admins only, so readers skip those calls.
-  const { isAdmin } = useIsAdmin();
+  const { isAdmin, loading: roleLoading } = useIsAdmin();
+  const admin = useRef(false); // For a translation that began before the role was known
+  useEffect(() => {
+    admin.current = isAdmin;
+  }, [isAdmin]);
+  const ownChecked = useRef(new Set<string>()); // Chapters whose own translation was asked for
+  const madeHere = useRef(new Set<string>()); // Chapters translated on this page
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
@@ -287,6 +295,8 @@ export default function ReaderPage() {
     setError('');
     setUnsaved(null);
     setNovelData(null);
+    ownChecked.current = new Set();
+    madeHere.current = new Set();
 
     try {
       // Try to load from database first
@@ -456,12 +466,15 @@ export default function ReaderPage() {
     }
   };
 
-  // Save to the chapter every reader sees (admin only; readers keep their own translation locally).
+  // An admin saves to the chapter every reader sees, a reader to their own account.
   const saveTranslation = async (chapter: Chapter, translated: string, report: AgenticReport) => {
-    if (!chapter.id || !isAdmin) return;
+    if (!chapter.id) return;
+    madeHere.current.add(chapter.id); // Newer than anything still on its way from the server
+    if (!admin.current && !AI_PROXY_PATH) return;
     setUnsaved(null);
     try {
-      await chapterApi.saveTranslation(chapter.id, translated, report);
+      if (admin.current) await chapterApi.saveTranslation(chapter.id, translated, report);
+      else await myTranslationApi.save(chapter.id, translated, report);
       setError('');
     } catch (err) {
       console.error('Failed to save translation:', err);
@@ -476,6 +489,37 @@ export default function ReaderPage() {
       ...prev,
       chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
     });
+
+  // The saved translation to show: the reader's own, unless that one is Google's and everyone's is not.
+  const savedTranslation = async (chapter: Chapter, onError: (err: unknown) => null) => {
+    if (!chapter.id) return null;
+    const [shared, own] = await Promise.all([
+      chapterApi.getChapter(chapter.id).catch(onError),
+      admin.current || !AI_PROXY_PATH ? null : myTranslationApi.get(chapter.id).catch(onError),
+    ]);
+    const all = shared?.is_translated && shared.content ? shared : null;
+    return own && !(all && byGoogle(own.translation_report) && !byGoogle(all.translation_report)) ? own : all;
+  };
+
+  // A reader's own translation is not in the chapter list, so it is asked for when the chapter opens.
+  const openChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const openId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    openId.current = openChapter?.id;
+  }, [openChapter?.id]);
+  useEffect(() => {
+    const id = openChapter?.id;
+    const asked = ownChecked.current;
+    if (!id || roleLoading || isAdmin || !AI_PROXY_PATH || asked.has(id)) return;
+    asked.add(id);
+    myTranslationApi.get(id).then(own => {
+      // Translated on this page or loaded again meanwhile: that is the newer one
+      if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;
+      if (openChapter.translated && byGoogle(own.translation_report) && !byGoogle(openChapter.report)) return;
+      showTranslation(openChapter, own.content, own.translation_report);
+      if (openId.current === id) setViewMode('translated');
+    }).catch(() => asked.delete(id)); // Asked again the next time the chapter opens
+  }, [openChapter?.id, roleLoading, isAdmin]);
 
   // The names to translate a chapter with; new ones are found (and stored by an admin) first.
   const glossaryFor = async (chapter: Chapter, ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string }) => {
@@ -519,13 +563,11 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
 
       // Someone may have saved a translation since the page was opened.
-      if (currentChapter.id) {
-        const saved = await chapterApi.getChapter(currentChapter.id).catch(() => null);
-        if (saved?.is_translated && saved.content) {
-          showTranslation(currentChapter, saved.content, saved.translation_report);
-          setViewMode('translated');
-          return; // Exit early, no need to translate
-        }
+      const saved = await savedTranslation(currentChapter, () => null);
+      if (saved) {
+        showTranslation(currentChapter, saved.content, saved.translation_report);
+        setViewMode('translated');
+        return; // Exit early, no need to translate
       }
 
       // Use agentic translation if the reader has an AI key
@@ -605,8 +647,8 @@ export default function ReaderPage() {
       // Without a key a Google translation can still be made again, by Google
       if (!has.openai && !has.gemini && translationStats?.model === 'google-translate') {
         // The AI may have translated it since the page was opened; not knowing stops here
-        const saved = currentChapter.id ? await chapterApi.getChapter(currentChapter.id) : null;
-        if (saved?.is_translated && saved.content && saved.translation_report?.model_used !== 'google-translate') {
+        const saved = await savedTranslation(currentChapter, err => { throw err; });
+        if (saved && !byGoogle(saved.translation_report)) {
           showTranslation(currentChapter, saved.content, saved.translation_report);
           return;
         }

@@ -49,6 +49,35 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 				t.Fatalf("days: %+v %v", days, err)
 			}
 
+			mine, stranger, chapterID := NewUserTranslationRepository(db), createTestUser(t, NewUserRepository(db)), uuid.NewString()
+			t.Cleanup(func() { db.MustExec(`DELETE FROM users WHERE id = $1`, stranger.ID) })
+			db.MustExec(`INSERT INTO chapters (id, novel_id, chapter_number, title, content) VALUES ($1, $2, 1, 't', 'shared')`, chapterID, novelID)
+			if own, err := mine.Get(ctx, user.ID, chapterID); err != nil || own != nil {
+				t.Fatalf("none yet: %+v %v", own, err)
+			}
+			must(mine.Save(ctx, user.ID, domain.UserTranslation{ChapterID: chapterID, Content: "first"}))
+			must(mine.Save(ctx, user.ID, domain.UserTranslation{ChapterID: chapterID, Content: "second", Report: &domain.TranslationReport{ModelUsed: "m"}}))
+			if own, err := mine.Get(ctx, user.ID, chapterID); err != nil || own == nil || own.Content != "second" || own.Report == nil || own.Report.ModelUsed != "m" {
+				t.Fatalf("own translation: %+v %v", own, err)
+			}
+			if own, err := mine.Get(ctx, stranger.ID, chapterID); err != nil || own != nil {
+				t.Fatalf("another reader sees it: %+v %v", own, err)
+			}
+			for _, missing := range []string{uuid.NewString(), "not-an-id"} {
+				if err := mine.Save(ctx, user.ID, domain.UserTranslation{ChapterID: missing, Content: "x"}); !errors.Is(err, domain.ErrNotFound) {
+					t.Fatalf("no such chapter %q: %v", missing, err)
+				}
+			}
+			must(mine.Save(ctx, user.ID, domain.UserTranslation{ChapterID: chapterID, Content: "no report"}))
+			if own, err := mine.Get(ctx, user.ID, chapterID); err != nil || own == nil || own.Report != nil {
+				t.Fatalf("the old report stayed: %+v %v", own, err)
+			}
+			var shared string
+			must(db.Get(&shared, `SELECT content FROM chapters WHERE id = $1`, chapterID))
+			if shared != "shared" {
+				t.Fatalf("the shared text changed: %q", shared)
+			}
+
 			bookmarks := NewBookmarkRepository(db)
 			must(bookmarks.Create(ctx, &domain.Bookmark{UserID: user.ID, NovelID: novelID, ChapterNumber: 2, Position: 40}))
 			if marks, err := bookmarks.GetByUserID(ctx, user.ID); err != nil || len(marks) != 1 {

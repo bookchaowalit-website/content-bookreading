@@ -359,6 +359,23 @@ export const chapterApi = {
   },
 };
 
+export interface OwnTranslation {
+  content: string;
+  translation_report?: AgenticReport;
+}
+
+/** The signed-in reader's own translations; no other reader sees them. */
+export const myTranslationApi = {
+  async get(chapterId: string): Promise<OwnTranslation | null> {
+    const response = await apiClient.get('/api/my-translations', { params: { chapter_id: chapterId } });
+    return response.data.data ?? null;
+  },
+
+  async save(chapterId: string, translatedText: string, report: AgenticReport): Promise<void> {
+    await apiClient.post('/api/my-translations', { chapter_id: chapterId, translated_text: translatedText, report });
+  },
+};
+
 // Translation History API
 export interface TranslationHistoryItem {
   id: string;

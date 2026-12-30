@@ -31,6 +31,7 @@ type ServerDependencies struct {
 	TranslationHistRepo        domain.TranslationHistoryRepository
 	SubRepo                    domain.NovelSubscriptionRepository
 	HistRepo                   domain.NovelUpdateHistoryRepository
+	UserTranslationRepo        domain.UserTranslationRepository
 	ReadingProgressRepo        domain.ReadingProgressRepository
 	BookmarkRepo               domain.BookmarkRepository
 	TranslationFeedbackRepo    domain.TranslationFeedbackRepository
@@ -136,6 +137,7 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		TranslationHistRepo:        translationHistRepo,
 		SubRepo:                    subRepo,
 		HistRepo:                   histRepo,
+		UserTranslationRepo:        postgres.NewUserTranslationRepository(db),
 		ReadingProgressRepo:        readingProgressRepo,
 		BookmarkRepo:               bookmarkRepo,
 		TranslationFeedbackRepo:    translationFeedbackRepo,
@@ -317,6 +319,18 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})))
+
+	// A reader's own translations: only the caller's, never another reader's.
+	mux.HandleFunc("/api/my-translations", h.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetMyTranslation(w, r)
+		case http.MethodPost:
+			h.SaveMyTranslation(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
 
 	// Translation history routes (public for reading) - with stricter rate limiting (10 req/min)
 	mux.Handle("/api/translations/history", middleware.TranslationRateLimitMiddleware(readOnly(h.GetTranslationHistory)))
