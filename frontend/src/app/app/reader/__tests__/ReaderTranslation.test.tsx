@@ -290,6 +290,48 @@ describe('reader translation', () => {
       finish();
     });
 
+    it('is shown, not replaced, when improving starts before it has arrived', async () => {
+      mocks.getOwn.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(own);
+      openChapter('คำแปลเดิม');
+      await refine();
+      expect(await screen.findByText('คำแปลของฉัน')).toBeTruthy();
+      expect(mocks.translateAgentic).not.toHaveBeenCalled();
+    });
+
+    it('leaves the page when another tab signs someone else in, not when it is the same reader', async () => {
+      const reload = vi.fn();
+      vi.stubGlobal('location', { ...window.location, reload });
+      localStorage.setItem('user', JSON.stringify({ id: 'u2' }));
+      openChapter('');
+      await screen.findByLabelText('ดูคำแปลไทย');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'user' }));
+      expect(reload).not.toHaveBeenCalled();
+      localStorage.setItem('user', JSON.stringify({ id: 'u3' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'user' }));
+      expect(reload).toHaveBeenCalled();
+      localStorage.removeItem('user');
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps the save button of one chapter when another chapter is saved', async () => {
+      mocks.saveOwn.mockRejectedValueOnce(new Error('offline'));
+      openChapter('');
+      fireEvent.click(await screen.findByLabelText('ดูคำแปลไทย'));
+      let fail = (_: Error) => {};
+      mocks.saveOwn.mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+      fireEvent.click(await screen.findByText('บันทึกอีกครั้ง'));
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(2));
+      fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+      await screen.findByText('บทสองเดิม');
+      await refine();
+      await waitFor(() => expect(mocks.translateAgentic).toHaveBeenCalledTimes(2));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      fail(new Error('offline'));
+      await waitFor(() => expect(mocks.saveOwn).toHaveBeenCalledTimes(3));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(screen.getByText('บันทึกอีกครั้ง')).toBeTruthy();
+    });
+
     it('says when it could not be saved', async () => {
       mocks.saveOwn.mockRejectedValue(new Error('offline'));
       openChapter('');

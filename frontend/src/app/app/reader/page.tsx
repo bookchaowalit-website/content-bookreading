@@ -215,14 +215,22 @@ export default function ReaderPage() {
     admin.current = isAdmin;
   }, [isAdmin]);
   const ownChecked = useRef(new Set<string>()); // Chapters whose own translation was asked for
+  const ownRead = useRef(new Set<string>()); // Those of them that were answered
   const madeHere = useRef(new Set<string>()); // Chapters translated on this page
   const pickedView = useRef<string | undefined>(undefined); // The chapter whose view the reader chose
   const saving = useRef<Promise<unknown>>(Promise.resolve()); // One save at a time, so the newest text is written last
+  const failedSave = useRef<string | undefined>(undefined); // The chapter that the save button is for
   const newestSave = useRef(new Map<string, number>()); // How many saves each chapter had
   // Whose page this is: another tab may sign someone else in before a translation is ready.
   const reader = useRef<string | undefined>(undefined);
   useEffect(() => {
     reader.current = currentUserId();
+    // Signed out or in as someone else in another tab: nothing private may stay on this page.
+    const onStorage = () => {
+      if (currentUserId() !== reader.current) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
@@ -309,6 +317,7 @@ export default function ReaderPage() {
     setUnsaved(null);
     setNovelData(null);
     ownChecked.current = new Set();
+    ownRead.current = new Set();
     madeHere.current = new Set();
 
     try {
@@ -500,6 +509,7 @@ export default function ReaderPage() {
     if (!admin.current && !AI_PROXY_PATH) return;
     const number = (newestSave.current.get(id) ?? 0) + 1;
     newestSave.current.set(id, number);
+    failedSave.current = undefined;
     setUnsaved(null);
     try {
       const save = saving.current.then((): Promise<unknown> => (admin.current
@@ -507,6 +517,7 @@ export default function ReaderPage() {
         : myTranslationApi.save(id, translated, report, reader.current)));
       saving.current = save.catch(() => undefined);
       await save;
+      if (failedSave.current && failedSave.current !== id) return; // Another chapter still waits for its button
       setUnsaved(null);
       setError('');
     } catch (err) {
@@ -516,6 +527,7 @@ export default function ReaderPage() {
         return;
       }
       if (newestSave.current.get(id) !== number) return; // A newer text of this chapter is on its way: do not offer the old one
+      failedSave.current = id;
       setUnsaved({ chapter, translated, report });
       setError(`แปลบทที่ ${chapter.chapter_number} เสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า`);
     }
@@ -551,6 +563,7 @@ export default function ReaderPage() {
     if (!id || roleLoading || isAdmin || !AI_PROXY_PATH || asked.has(id)) return;
     asked.add(id);
     myTranslationApi.get(id, reader.current).then(own => {
+      if (asked === ownChecked.current) ownRead.current.add(id);
       // Translated on this page or loaded again meanwhile: that is the newer one
       if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;
       if (openChapter.translated && byGoogle(own.translation_report) && !byGoogle(openChapter.report)) return;
@@ -681,11 +694,12 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      // Their own one could not be read when the chapter opened: a new one may not replace what they never saw.
+      // Their own one was not read when the chapter opened, or not yet: a new one may not replace what they never saw.
       const id = currentChapter.id;
-      if (id && !admin.current && AI_PROXY_PATH && !ownChecked.current.has(id) && !madeHere.current.has(id)) {
+      if (id && !admin.current && AI_PROXY_PATH && !ownRead.current.has(id) && !madeHere.current.has(id)) {
         const mine = await myTranslationApi.get(id, reader.current);
         ownChecked.current.add(id);
+        ownRead.current.add(id);
         if (mine) {
           showTranslation(currentChapter, mine.content, mine.translation_report);
           return;
