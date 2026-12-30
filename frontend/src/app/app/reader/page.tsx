@@ -80,6 +80,10 @@ const fromDb = (ch: DbChapter): Chapter => ({
   id: ch.id,
 });
 
+/** The list with the text of one chapter, wherever that chapter is by now. */
+const withText = (novel: NovelData | null, { url, chapter_number }: Pick<Chapter, 'url' | 'chapter_number'>, content: string) =>
+  novel && { ...novel, chapters: novel.chapters.map(ch => (ch.url === url && ch.chapter_number === chapter_number ? { ...ch, content } : ch)) };
+
 // Helper function to format content into readable paragraphs
 function formatContent(content: string): string[] {
   if (!content) return [];
@@ -191,8 +195,8 @@ export default function ReaderPage() {
   // Every chapter of the open novel: novelData holds only the parts loaded so far
   const [chapterCount, setChapterCount] = useState(0);
   const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
-  const isTurningPage = useRef(false);
-  const loads = useRef(0); // Counts the lists opened: what was asked for an earlier one is dropped
+  const moves = useRef(0); // Counts every way to another chapter: only the latest one may change the page
+  const turning = useRef(0); // The move that fetches the next part of the list
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
@@ -276,8 +280,7 @@ export default function ReaderPage() {
   }, [novelData]);
 
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
-    loads.current++;
-    isTurningPage.current = false;
+    moves.current++;
     setIsLoadingChapter(false);
     setIsLoading(true);
     setError('');
@@ -342,15 +345,7 @@ export default function ReaderPage() {
           const currentTargetChapter = allChapters[initialChapterIndex];
           if (currentTargetChapter && !currentTargetChapter.original_content && currentTargetChapter.source_url) {
             const chapterResult = await aiApi.fetchChapterContent(currentTargetChapter.source_url);
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[initialChapterIndex] = {
-                ...updatedChapters[initialChapterIndex],
-                content: chapterResult.content,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
+            setNovelData(prev => withText(prev, fromDb(currentTargetChapter), chapterResult.content));
           }
 
           setIsLoading(false);
@@ -392,15 +387,7 @@ export default function ReaderPage() {
         if (initialChapter?.url) {
           try {
             const chapterResult = await aiApi.fetchChapterContent(initialChapter.url);
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[initialChapterIndex] = {
-                ...updatedChapters[initialChapterIndex],
-                content: chapterResult.content,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
+            setNovelData(prev => withText(prev, initialChapter, chapterResult.content));
           } catch (err) {
             console.error('Failed to fetch initial chapter:', err);
           }
@@ -680,6 +667,7 @@ export default function ReaderPage() {
   const handleChapterChange = async (index: number, data: NovelData | null = novelData) => {
     if (!data || index < 0 || index >= data.chapters.length) return;
 
+    const move = ++moves.current;
     const targetChapter = data.chapters[index];
 
     // Smart: if already translated, show Thai; otherwise show original
@@ -711,24 +699,18 @@ export default function ReaderPage() {
           }).catch(err => console.warn('Failed to save chapter content to DB:', err));
         }
 
-        setNovelData(prev => {
-          if (!prev) return null;
-          // Its place may have moved while the text was on its way
-          const at = prev.chapters.findIndex(ch => ch.url === targetChapter.url && ch.chapter_number === targetChapter.chapter_number);
-          if (at < 0) return prev;
-          const updatedChapters = [...prev.chapters];
-          updatedChapters[at] = { ...updatedChapters[at], content: result.content };
-          return { ...prev, chapters: updatedChapters, currentChapterIndex: at };
-        });
+        setNovelData(prev => withText(prev, targetChapter, result.content));
+        if (move !== moves.current) return; // The reader went somewhere else meanwhile
       } catch (err: any) {
+        if (move !== moves.current) return;
         setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
         setIsLoadingChapter(false);
         return;
       }
-      setIsLoadingChapter(false);
-    } else {
-      setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
     }
+    setIsLoadingChapter(false);
+    // A list only changes in a move, so the index still holds
+    setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
 
     setShowChapterList(false);
 
@@ -748,19 +730,19 @@ export default function ReaderPage() {
 
   // To the chapter before or after. Only a part of a long novel is loaded; at its edge the next part is fetched.
   const turnPage = async (by: 1 | -1) => {
-    if (!novelData || isTurningPage.current) return;
+    if (!novelData || (turning.current && turning.current === moves.current)) return;
     const index = novelData.currentChapterIndex + by;
     if (novelData.chapters[index]) return handleChapterChange(index);
     if (listStart + index < 0 || listStart + index >= chapterCount || !novelData.novelId) return;
 
     const { novelId } = novelData;
-    const load = loads.current;
+    const move = ++moves.current;
     const from = by > 0 ? listStart + index : Math.max(0, listStart - CHAPTERS_PER_LOAD);
-    isTurningPage.current = true;
+    turning.current = move;
     setIsLoadingChapter(true);
     try {
       const { chapters } = await chapterApi.listChapters(novelId, by > 0 ? CHAPTERS_PER_LOAD : listStart - from, from);
-      if (load !== loads.current) return;
+      if (move !== moves.current) return;
       const known = new Set(novelData.chapters.map(ch => ch.chapter_number));
       const more = chapters.map(fromDb).filter(ch => !known.has(ch.chapter_number));
       if (more.length === 0) return;
@@ -774,10 +756,10 @@ export default function ReaderPage() {
       setListStart(start => start - added);
       await handleChapterChange(index + added, joined(novelData));
     } catch {
-      if (load === loads.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (move === moves.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
-      if (load === loads.current) {
-        isTurningPage.current = false;
+      if (move === moves.current) {
+        turning.current = 0;
         setIsLoadingChapter(false);
       }
     }

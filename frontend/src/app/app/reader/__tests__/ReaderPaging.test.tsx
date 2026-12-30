@@ -97,7 +97,7 @@ it('counts places when numbers are missing, and stops at the last chapter', asyn
   expect(previous().disabled).toBe(false);
 });
 
-it('keeps a chapter jumped to while the part before was still loading', async () => {
+it.each([250, 150])('keeps chapter %i, jumped to while the part before was still loading', async number => {
   mocks.chapter = '101';
   novelOf(range(1, 330));
   render(<ReaderPage />);
@@ -111,16 +111,16 @@ it('keeps a chapter jumped to while the part before was still loading', async ()
   fireEvent.click(previous());
   fireEvent.click(screen.getByRole('button', { name: /บท 101/ }));
   const jump = screen.getByPlaceholderText('101');
-  fireEvent.change(jump, { target: { value: '250' } });
+  fireEvent.change(jump, { target: { value: String(number) } });
   fireEvent.keyDown(jump, { key: 'Enter' });
-  await screen.findByText('正文250。');
+  await screen.findByText(`正文${number}。`);
   release();
   await new Promise(done => setTimeout(done, 50));
-  expect(screen.getByText('正文250。')).toBeTruthy();
-  expect(screen.getByText('250 / 330')).toBeTruthy();
+  expect(screen.getByText(`正文${number}。`)).toBeTruthy();
+  expect(screen.getByText(`${number} / 330`)).toBeTruthy();
 });
 
-it('puts a text that arrives late under its own chapter', async () => {
+it('keeps a text that arrives late with its own chapter, and does not go back to it', async () => {
   mocks.chapter = '101';
   novelOf(range(1, 130));
   const answer = mocks.listChapters.getMockImplementation()!;
@@ -134,11 +134,15 @@ it('puts a text that arrives late under its own chapter', async () => {
   await screen.findByText('正文101。');
   fireEvent.click(next()); // 102 has no text yet
   await waitFor(() => expect(mocks.fetchChapterContent).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('button', { name: /บท 101/ }));
-  fireEvent.click(previous());
-  await waitFor(() => expect(mocks.listChapters).toHaveBeenCalledTimes(2));
-  await new Promise(done => setTimeout(done, 20));
+  fireEvent.click(previous()); // From 101, as 102 is not open yet
+  await screen.findByText('正文100。');
   arrive({ content: '晚到的正文。' });
+  await new Promise(done => setTimeout(done, 20));
+  expect(screen.getByText('正文100。')).toBeTruthy();
+  fireEvent.click(next());
+  await screen.findByText('正文101。');
+  fireEvent.click(next());
   await screen.findByText('晚到的正文。');
   expect(screen.getByText('102 / 130')).toBeTruthy();
+  expect(mocks.fetchChapterContent).toHaveBeenCalledTimes(1);
 });
