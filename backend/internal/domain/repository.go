@@ -12,12 +12,14 @@ type UserRepository interface {
 	// GetByStripeSubscriptionID returns (nil, nil) when no user owns the subscription.
 	GetByStripeSubscriptionID(ctx context.Context, subscriptionID string) (*User, error)
 	Update(ctx context.Context, user *User) error
+	// Delete returns ErrNotFound, and deletes nothing, while a paid plan is running.
 	Delete(ctx context.Context, id string) error
 }
 
 type UserLibraryRepository interface {
 	AddToLibrary(ctx context.Context, userID string, novel LibraryNovel) error
 	RemoveFromLibrary(ctx context.Context, userID, novelID string) error
+	ClearLibrary(ctx context.Context, userID string) error
 	GetUserLibrary(ctx context.Context, userID string) ([]UserLibrary, error)
 	UpdateProgress(ctx context.Context, userID, novelID string, progress float64, lastChapter int) error
 	GetByUserAndNovel(ctx context.Context, userID, novelID string) (*UserLibrary, error)

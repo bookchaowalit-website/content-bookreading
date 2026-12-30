@@ -30,6 +30,7 @@ export default function MangaTranslatorPage() {
   const { success, error: showError, warning, info: showInfo } = useToast();
 
   // Input mode
+  const [readerReady, setReaderReady] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>('url');
 
   // URL mode state
@@ -160,6 +161,7 @@ export default function MangaTranslatorPage() {
     }
 
     setIsTranslatingUrl(true);
+    setReaderReady(false);
     setTranslatedPages([]);
     setTranslationProgress({ current: 0, total: fetchedInfo?.total_pages || 0 });
 
@@ -194,6 +196,7 @@ export default function MangaTranslatorPage() {
       };
       try {
         sessionStorage.setItem('mangaReaderData', JSON.stringify(mangaReaderData));
+        setReaderReady(true);
       } catch {
         sessionStorage.removeItem('mangaReaderData'); // Not the last manga in place of this one
         warning('รูปใหญ่เกินกว่าจะเปิดในหน้าอ่านมังงะ อ่านในหน้านี้ได้เลย');
@@ -602,12 +605,12 @@ export default function MangaTranslatorPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <a
+                {readerReady && <a
                   href="/app/manga-reader"
                   className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg text-sm font-medium hover:opacity-90 transition-opacity flex items-center gap-2"
                 >
                   <BookOpen size={16} /> เปิดหน้าอ่าน
-                </a>
+                </a>}
                 <button
                   onClick={() => setCurrentView('original')}
                   className={`px-3 py-1 rounded-lg text-sm ${currentView === 'original' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}

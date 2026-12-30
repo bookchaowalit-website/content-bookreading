@@ -60,6 +60,8 @@ type Claims struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
 	Plan   string `json:"plan"`
+	// PasswordMark ends the session when the password changes. Empty in sessions from before it existed.
+	PasswordMark string `json:"pwd,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -153,9 +155,10 @@ func (u *UserUsecase) ValidateToken(tokenString string) (*Claims, error) {
 
 func (u *UserUsecase) generateToken(user *domain.User) (string, error) {
 	claims := &Claims{
-		UserID: user.ID,
-		Email:  user.Email,
-		Plan:   user.SubscriptionPlan,
+		UserID:       user.ID,
+		Email:        user.Email,
+		Plan:         user.SubscriptionPlan,
+		PasswordMark: passwordMark(user.PasswordHash),
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(u.jwtExpiry)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -175,6 +178,10 @@ func (u *UserUsecase) GenerateToken(user *domain.User) (string, error) {
 
 func (u *UserUsecase) AddToLibrary(ctx context.Context, userID string, novel domain.LibraryNovel) error {
 	return u.libraryRepo.AddToLibrary(ctx, userID, novel)
+}
+
+func (u *UserUsecase) ClearLibrary(ctx context.Context, userID string) error {
+	return u.libraryRepo.ClearLibrary(ctx, userID)
 }
 
 func (u *UserUsecase) RemoveFromLibrary(ctx context.Context, userID, novelID string) error {

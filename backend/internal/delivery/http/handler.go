@@ -204,6 +204,11 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	good, err := h.userUsecase.SessionStillGood(r.Context(), claims)
+	if err != nil || !good { // The password changed while this was on its way
+		h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid session"})
+		return
+	}
 	token, err := h.userUsecase.GenerateToken(user)
 	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to refresh token"})
@@ -321,7 +326,12 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.userUsecase.Delete(r.Context(), userID); err != nil {
+	err = h.userUsecase.Delete(r.Context(), userID)
+	if errors.Is(err, domain.ErrNotFound) { // Paid between the look above and here
+		h.respond(w, http.StatusConflict, Response{Error: "Cancel the paid plan before deleting the account"})
+		return
+	}
+	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to delete user"})
 		return
 	}
@@ -379,13 +389,19 @@ func (h *Handler) RemoveFromLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	novelID := r.URL.Query().Get("novel_id")
-	if novelID == "" {
-		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id is required"})
+	novelID, all := r.URL.Query().Get("novel_id"), r.URL.Query().Get("all") == "true"
+	if (novelID == "") != all {
+		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id or all=true is required"})
 		return
 	}
 
-	if err := h.userUsecase.RemoveFromLibrary(r.Context(), userID, novelID); err != nil {
+	var err error
+	if all {
+		err = h.userUsecase.ClearLibrary(r.Context(), userID)
+	} else {
+		err = h.userUsecase.RemoveFromLibrary(r.Context(), userID, novelID)
+	}
+	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to remove from library"})
 		return
 	}

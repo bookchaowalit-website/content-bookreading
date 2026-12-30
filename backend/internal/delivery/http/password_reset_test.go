@@ -15,7 +15,7 @@ import (
 type fakeResets struct {
 	links map[string]string // token hash -> user
 	users *fakeUserRepo
-	used  time.Time
+	used  bool
 }
 
 func (f *fakeResets) Create(_ context.Context, userID, hash string, _ time.Time) (bool, error) {
@@ -23,18 +23,26 @@ func (f *fakeResets) Create(_ context.Context, userID, hash string, _ time.Time)
 	return true, nil
 }
 
-func (f *fakeResets) Use(_ context.Context, hash, password string, at time.Time) error {
+func (f *fakeResets) Use(_ context.Context, hash, password string, _ time.Time) error {
 	id, ok := f.links[hash]
 	if !ok {
 		return domain.ErrNotFound
 	}
 	delete(f.links, hash)
 	f.users.users[id].PasswordHash = password
-	f.used = at
+	f.used = true
 	return nil
 }
 
-func (f *fakeResets) LastUsed(context.Context, string) (time.Time, error) { return f.used, nil }
+func (f *fakeResets) Drop(_ context.Context, hash string) error { delete(f.links, hash); return nil }
+
+func (f *fakeResets) PasswordState(_ context.Context, id string) (string, bool, error) {
+	u, ok := f.users.users[id]
+	if !ok {
+		return "", false, domain.ErrNotFound
+	}
+	return u.PasswordHash, f.used, nil
+}
 
 type fakeMailer chan string
 
@@ -114,9 +122,12 @@ func TestPasswordResetByMail(t *testing.T) {
 	if code := inside(in.Token); code != http.StatusOK {
 		t.Fatalf("session after the reset: %d", code)
 	}
-	resets.used = time.Now().Add(2 * time.Second) // as if the old session were older
 	if code := inside(oldSession); code != http.StatusUnauthorized {
 		t.Fatalf("a session from before the reset still works: %d", code)
+	}
+	delete(repo.users, user.ID)
+	if code := inside(in.Token); code != http.StatusUnauthorized {
+		t.Fatalf("the session of a deleted account still works: %d", code)
 	}
 }
 

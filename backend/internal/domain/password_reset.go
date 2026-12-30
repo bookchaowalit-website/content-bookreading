@@ -12,8 +12,10 @@ type PasswordResetRepository interface {
 	// Use sets the password of the link's owner and ends all their links, or returns ErrNotFound when the link is
 	// unknown, used or expired.
 	Use(ctx context.Context, tokenHash, passwordHash string, at time.Time) error
-	// LastUsed is when the user last chose a new password this way; the zero time when never.
-	LastUsed(ctx context.Context, userID string) (time.Time, error)
+	// Drop forgets a link that could not be sent.
+	Drop(ctx context.Context, tokenHash string) error
+	// PasswordState is the user's password hash and whether they ever used a link; ErrNotFound when there is no such user.
+	PasswordState(ctx context.Context, userID string) (hash string, reset bool, err error)
 }
 
 // Mailer sends one plain-text mail.

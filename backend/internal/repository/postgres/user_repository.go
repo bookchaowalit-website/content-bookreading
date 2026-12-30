@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/jmoiron/sqlx"
@@ -105,9 +106,17 @@ func (r *UserRepository) PromoteAdminsByID(ctx context.Context, ids []string) (i
 }
 
 func (r *UserRepository) Delete(ctx context.Context, id string) error {
-	query := `DELETE FROM users WHERE id = $1`
-	_, err := r.db.ExecContext(ctx, query, id)
-	return err
+	res, err := r.db.ExecContext(ctx, `
+		DELETE FROM users WHERE id = $1
+		  AND (COALESCE(stripe_subscription_id, '') = '' OR subscription_status = 'canceled')
+	`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, domain.ErrNotFound)
+	}
+	return nil
 }
 
 // UserLibraryRepository implementation
@@ -127,6 +136,11 @@ func (r *UserLibraryRepository) AddToLibrary(ctx context.Context, userID string,
 		ON CONFLICT (user_id, novel_id) DO UPDATE SET title = EXCLUDED.title, author = EXCLUDED.author
 	`
 	_, err := r.db.ExecContext(ctx, query, userID, novel.NovelID, novel.Title, novel.Author, novel.ChapterNumber)
+	return err
+}
+
+func (r *UserLibraryRepository) ClearLibrary(ctx context.Context, userID string) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM user_library WHERE user_id = $1`, userID)
 	return err
 }
 

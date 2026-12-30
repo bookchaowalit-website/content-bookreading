@@ -202,6 +202,10 @@ export const libraryApi = {
     await apiClient.post('/api/library', novel);
   },
 
+  async clear(): Promise<void> {
+    await apiClient.delete('/api/library', { params: { all: true } });
+  },
+
   async remove(novelId: string): Promise<void> {
     await apiClient.delete('/api/library', { params: { novel_id: novelId } });
   },

@@ -81,18 +81,35 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 			if err := resets.Use(ctx, hash, "p", now.Add(2*time.Hour)); !errors.Is(err, domain.ErrNotFound) {
 				t.Fatalf("expired link: %v", err)
 			}
-			if at, err := resets.LastUsed(ctx, user.ID); err != nil || !at.IsZero() {
-				t.Fatalf("never used: %v %v", at, err)
+			must(resets.Drop(ctx, hash)) // not sent: asking again is allowed at once
+			if made, err := resets.Create(ctx, user.ID, hash, now.Add(time.Hour)); err != nil || !made {
+				t.Fatalf("after a failed mail: %v %v", made, err)
+			}
+			if _, reset, err := resets.PasswordState(ctx, user.ID); err != nil || reset {
+				t.Fatalf("never used: %v %v", reset, err)
 			}
 			must(resets.Use(ctx, hash, "new-hash", now))
 			if err := resets.Use(ctx, hash, "p", now); !errors.Is(err, domain.ErrNotFound) {
 				t.Fatalf("used link: %v", err)
 			}
-			if at, err := resets.LastUsed(ctx, user.ID); err != nil || at.Unix() != now.Unix() {
-				t.Fatalf("used at %v %v", at, err)
+			if h, reset, err := resets.PasswordState(ctx, user.ID); err != nil || !reset || h != "new-hash" {
+				t.Fatalf("password not set: %v %v", reset, err)
 			}
-			if u, err := NewUserRepository(db).GetByID(ctx, user.ID); err != nil || u.PasswordHash != "new-hash" {
-				t.Fatalf("password not set: %v", err)
+
+			paying := &domain.User{ID: uuid.NewString(), Email: uuid.NewString() + "@example.test", Name: "p", SubscriptionPlan: "pro", SubscriptionStatus: "active"}
+			users, sub := NewUserRepository(db), "sub_"+uuid.NewString()
+			must(users.Create(ctx, paying))
+			paying.StripeSubscriptionID = &sub
+			must(users.Update(ctx, paying))
+			if err := users.Delete(ctx, paying.ID); !errors.Is(err, domain.ErrNotFound) {
+				t.Fatalf("deleted while paying: %v", err)
+			}
+			paying.SubscriptionStatus = "canceled"
+			must(users.Update(ctx, paying))
+			must(users.Delete(ctx, paying.ID))
+			must(library.ClearLibrary(ctx, user.ID))
+			if left, err := library.GetUserLibrary(ctx, user.ID); err != nil || len(left) != 0 {
+				t.Fatalf("library not cleared: %v %v", left, err)
 			}
 
 			history := NewNovelUpdateHistoryRepository(db)

@@ -206,8 +206,7 @@ export default function SettingsPage() {
     if (!confirm('ล้างไลบรารีของบัญชีนี้ทุกเครื่อง และคำศัพท์ที่ตั้งไว้ในเบราว์เซอร์นี้?')) return;
     localStorage.removeItem('novelLibrary');
     try {
-      const novels = await libraryApi.list();
-      await Promise.all(novels.map(novel => libraryApi.remove(novel.novel_id)));
+      await libraryApi.clear();
     } catch {
       error('ล้างไลบรารีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       return;
