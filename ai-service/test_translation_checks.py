@@ -111,10 +111,13 @@ def test_a_failure_has_a_code_the_reader_page_knows(error, code):
 
 
 def scripted(monkeypatch, translator, reply):
-    """The model answers with reply(prompt), Google Translate with a fixed text. Returns the prompts sent."""
+    """The model answers with reply(prompt), Google Translate with a fixed text. Returns the prompts sent.
+    The check against the source finds nothing; it is tested in test_proofreader.py."""
     prompts = []
 
-    async def model(prompt, max_tokens=0):
+    async def model(prompt, max_tokens=0, model=None):
+        if is_check(prompt):
+            return NOTHING_FOUND, 0
         prompts.append(prompt)
         return reply(prompt), 5
 
@@ -128,6 +131,13 @@ def scripted(monkeypatch, translator, reply):
 
 def is_polish(prompt):
     return "Literal Translation)" in prompt
+
+
+NOTHING_FOUND = '{"mistakes": []}'
+
+
+def is_check(prompt):
+    return NOTHING_FOUND in prompt
 
 
 async def test_a_cut_off_chunk_is_translated_again_in_parts(monkeypatch):
@@ -242,7 +252,7 @@ def test_a_missing_key_is_an_error_and_not_a_google_translation(client, monkeypa
 
 
 def test_the_endpoint_passes_the_checks_on(client, monkeypatch):
-    async def openai(self, prompt, max_tokens=0):
+    async def openai(self, prompt, max_tokens=0, model=None):
         raise ApiError("Incorrect API key", 401)
 
     async def google(self, text, source_lang="zh-CN", target_lang="th"):
@@ -263,8 +273,10 @@ async def test_chunks_are_translated_side_by_side_and_stay_in_order(monkeypatch)
     waiting = 0
     most = 0
 
-    async def model(prompt, max_tokens=0):
+    async def model(prompt, max_tokens=0, model=None):
         nonlocal waiting, most
+        if is_check(prompt):
+            return NOTHING_FOUND, 0
         waiting += 1
         most = max(most, waiting)
         # The first chunk answers last
@@ -287,7 +299,9 @@ async def test_a_slow_model_does_not_hold_the_chapter_past_the_sites_limit(monke
     translator = AgenticTranslator()
     scripted(monkeypatch, translator, lambda prompt: THAI)
 
-    async def model(prompt, max_tokens=0):
+    async def model(prompt, max_tokens=0, model=None):
+        if is_check(prompt):
+            return NOTHING_FOUND, 0
         if is_polish(prompt) == (slow_step == "polish"):
             await asyncio.sleep(5)
         return THAI, 5
@@ -302,14 +316,15 @@ async def test_all_chunks_are_translated_before_the_first_is_polished(monkeypatc
     translator = AgenticTranslator()
     prompts = []
 
-    async def model(prompt, max_tokens=0):
+    async def model(prompt, max_tokens=0, model=None):
         prompts.append(prompt)
         await asyncio.sleep(0.01)
-        return "เมฆ" * 1000, 5
+        return (NOTHING_FOUND if is_check(prompt) else "เมฆ" * 1000), 5
 
     monkeypatch.setattr(translator, "translate_with_openai", model)
     await translator.translate_text("\n\n".join(["云" * 1400] * 3))
-    assert [is_polish(prompt) for prompt in prompts] == [False] * 3 + [True] * 3
+    assert [is_polish(prompt) for prompt in prompts] == [False] * 3 + [True] * 3 + [False] * 3
+    assert [is_check(prompt) for prompt in prompts] == [False] * 6 + [True] * 3
 
 
 async def test_a_slow_google_translate_ends_the_chapter_with_an_error(monkeypatch):
@@ -342,7 +357,7 @@ def test_a_failed_chapter_is_not_tried_again(monkeypatch, error, status):
 def test_earlier_chapters_can_be_sent_along(monkeypatch, which, number):
     seen = []
 
-    async def model(self, prompt, max_tokens=0):
+    async def model(self, prompt, max_tokens=0, model=None):
         seen.append(prompt)
         return THAI, 5
 

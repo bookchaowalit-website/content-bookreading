@@ -23,7 +23,7 @@ def client(monkeypatch):
 def answering(monkeypatch, answer):
     prompts = []
 
-    async def model(self, prompt, max_tokens=0):
+    async def model(self, prompt, max_tokens=0, model=None):
         prompts.append(prompt)
         return answer, 7
 
@@ -113,10 +113,10 @@ def test_a_chapter_is_not_translated_with_its_own_retelling():
     assert story_notes.for_translating(before, None) is before and story_notes.for_translating(None, None) is None
 
 
-def test_both_passes_of_a_translation_get_the_story(client, monkeypatch):
+def test_every_pass_of_a_translation_get_the_story(client, monkeypatch):
     prompts = answering(monkeypatch, "“ท่านป้า เทียนหั่วมาแล้ว!”")
     client.post("/translate/agentic", json={**BODY, "story": STORY})
-    assert len(prompts) == 2 and all("- 天火: มือสังหาร ชาย" in prompt for prompt in prompts)
+    assert len(prompts) == 3 and all("- 天火: มือสังหาร ชาย" in prompt for prompt in prompts)
     assert "นี่เป็นบทแรก" not in prompts[0]
     prompts.clear()
     client.post("/translate/agentic", json=BODY)

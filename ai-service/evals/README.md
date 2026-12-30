@@ -2,7 +2,7 @@
 
 `../quality_checks.py` finds text that got lost. This finds a sentence that is there and says something else.
 
-`cases.json` holds 33 short Chinese passages, written for this test, with 148 points that a right Thai translation
+`cases.json` holds 37 Chinese passages (33 short, 4 longer), written for this test, with 187 points that a right Thai translation
 must make: who did it, numbers, negation, idioms, family words, tone. A second model (the judge) says which points a
 translation makes. Twenty points are told only by a chapter before, for example whether 姑姑 is ป้า or อา.
 
@@ -11,6 +11,7 @@ OpenAI with the key in `OPENAI_API_KEY`, so it costs money, and it is not part o
 
 ```bash
 python translation_eval.py check-judge                                  # under a minute
+python translation_eval.py check-proofreader                            # under a minute
 python translation_eval.py run --runs 3 --out after.json                # about a minute
 python translation_eval.py compare evals/baseline.json after.json
 ```
@@ -20,9 +21,31 @@ point. It must pass every point of the first, find the mistake in the second, an
 (up to 1 in 20 may fall with the mistake).
 Trust a score only when it does; look there first after a change to a case, the judge's model or its prompt.
 
-## Results of 2026-12-30
+`check-proofreader` tries the last step of a translation (`../proofreader.py`), which names mistakes in meaning and puts
+only those right: on the right translations, which it should leave alone, and on the same with one mistake put in.
 
-`gpt-6-luna` translates, `gpt-6.2-sol` judges, 3 runs. `baseline.json` is the first row.
+## Results of 2026-12-30: with the check against the source
+
+`gpt-6-luna` translates, `gpt-6.1-terra` checks, `gpt-6.2-sol` judges, 37 passages, 3 runs. This is `baseline.json`.
+
+| | Before the check | After it |
+|---|---|---|
+| All points | 545/561 (97%) | 553/561 (98%) |
+| The four longer passages | 111/117 | 116/117 |
+
+- It mended 9 points and broke 1: a stiff but passable phrase for 输得不冤 became one that says something else.
+- It made 24 corrections in 15 of 111 translations. Planted mistakes: 180 of 187 put right. It changed 2 of 37 right
+  translations and broke no point in them. The four longer passages were written after its prompt.
+- **One measurement only.** The difference is small beside the 2 to 3 points in 100 that runs differ by, but here the same
+  translations are marked before and after, so it is not chance between runs. A second measurement was not finished.
+- What it still misses is mostly words for relatives, and an idiom put into Thai word for word (`court/turn-the-plan`).
+- In a prototype of the same prompt, on the 148 planted mistakes of the short passages: `gpt-6-luna` put 126 right,
+  `gpt-6.1-terra` 142, `gpt-6.2-sol` with some reasoning 144 but it also changed 7 of 33 right translations.
+- With Gemini the check runs on the same model that translates. That is not measured.
+
+## Results of 2026-12-30: with and without story notes
+
+Measured before the check existed, on the 33 short passages: `gpt-6-luna` translates, `gpt-6.2-sol` judges, 3 runs.
 
 | | Whole | Told by the chapter itself | Told only by a chapter before |
 |---|---|---|---|
@@ -36,15 +59,16 @@ Trust a score only when it does; look there first after a change to a case, the 
   and not looked at first (`uncle-the-carpenter`, `aunt-in-the-city`) went from 0 to about 6 in 10 right on the word for the
   relative (16 of 24 in four measurements). When it fails, the model wrote the relation into the notes wrongly or not at all.
 - Where Chinese gives a hint, or the likely guess is right (`ship-name`, `younger-maternal-aunt`), the notes change little.
-- The judge passed 148 of 148 points in the right translations and found 148 of 148 mistakes. Most points it failed
-  beside a mistake are wrong because of that mistake.
+- The judge passed 148 of 148 points in the right translations and found 148 of 148 mistakes, and 39 of 39 of both in the
+  four longer passages. Most points it failed beside a mistake are wrong because of that mistake.
 - The same translator does not score the same twice: runs of the same day differ by 2 to 3 points in 100. Look at the
   points `compare` lists as changed in every run, not at the total alone.
 - Sending the text of the chapter before, in place of notes, did not help in an earlier measurement.
 
 ## What it does not tell
 
-- The passages are short. A long chapter, cut into parts, can go wrong in ways that these cannot show.
+- Even the longer passages are only 350 to 410 characters. A long chapter, cut into parts, can go wrong in ways that these cannot
+  show, and how much time the check adds to one is not measured.
 - Whether the Thai reads well is not scored.
 - Both models are OpenAI's and may share a blind spot. No native reader of Chinese has checked the passages.
 - At most two earlier chapters are tried. How the notes hold after a hundred chapters is not measured.

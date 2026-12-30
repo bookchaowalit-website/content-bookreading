@@ -179,11 +179,13 @@ async def test_the_notes_of_every_chapter_before_reach_the_translation(monkeypat
     case = next(case for case in CASES if len(case.earlier_sources) == 2)
     asked = []
 
-    async def model(self, prompt, max_tokens=0):
+    async def model(self, prompt, max_tokens=0, model=None):
         asked.append(prompt)
         if "people" in prompt:
             chapter = sum("people" in seen for seen in asked)
             return json.dumps({"people": [{"name": "何大山", "who": f"พี่ชายของแม่ ครั้งที่ {chapter}"}], "so_far": ""}), 1
+        if '"mistakes"' in prompt:
+            return '{"mistakes": []}', 1
         return ("[]" if "คลังคำที่มีแล้ว" in prompt else case.reference), 1
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-value")
