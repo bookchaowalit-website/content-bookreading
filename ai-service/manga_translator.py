@@ -29,13 +29,19 @@ EASYOCR_AVAILABLE = find_spec("easyocr") is not None
 # Image processing
 from PIL import Image, ImageDraw, ImageFont
 
-# OpenAI for translation
+# The models that translate
+from google import genai
 from openai import AsyncOpenAI
 
-from llm_models import openai_chat_params, resolve_openai_model
-
-# Google Gemini (new SDK - import removed as not actively used in this module)
-# Note: If Gemini support is needed, use: from google import genai
+from agentic_translator import MODEL_TIMEOUT_SECONDS
+from llm_models import (
+    GEMINI_THINKING_ROOM,
+    gemini_text,
+    openai_chat_params,
+    openai_text,
+    resolve_gemini_model,
+    resolve_openai_model,
+)
 
 
 class SourceLanguage(Enum):
@@ -95,10 +101,15 @@ class MangaTranslationResult:
 _tokens: ContextVar[int] = ContextVar("manga_tokens", default=0)
 
 
-def _counted(response):
+def _count(tokens: Optional[int]) -> None:
     """Add a model answer's tokens to the page in work."""
+    _tokens.set(_tokens.get() + (tokens or 0))
+
+
+def _counted(response):
+    """An OpenAI answer, with its tokens counted."""
     if response.usage:
-        _tokens.set(_tokens.get() + response.usage.total_tokens)
+        _count(response.usage.total_tokens)
     return response
 
 
@@ -234,10 +245,12 @@ class MangaTranslator:
         openai_api_key: str = None,
         gemini_api_key: str = None,
         model: Optional[str] = None,
+        provider: Optional[str] = None,
     ):
         self.openai_api_key = openai_api_key
         self.gemini_api_key = gemini_api_key
-        self.model = resolve_openai_model(model)
+        self.provider = "gemini" if (provider or "").lower() == "gemini" else "openai"
+        self.model = resolve_gemini_model(model) if self.provider == "gemini" else resolve_openai_model(model)
         
         self._openai_client = None
         self._gemini_client = None
@@ -248,6 +261,39 @@ class MangaTranslator:
                 raise ValueError("OpenAI API key required")
             self._openai_client = AsyncOpenAI(api_key=self.openai_api_key)
         return self._openai_client
+
+    def _get_gemini_client(self):
+        if self._gemini_client is None:
+            if not self.gemini_api_key:
+                raise ValueError("Gemini API key required")
+            self._gemini_client = genai.Client(
+                api_key=self.gemini_api_key,
+                http_options=genai.types.HttpOptions(timeout=MODEL_TIMEOUT_SECONDS * 1000),
+            )
+        return self._gemini_client
+
+    async def _ask(self, system: str, prompt: str, max_tokens: int) -> str:
+        """The answer of the provider the reader chose. A cut-off or empty answer is an error."""
+        if self.provider == "gemini":
+            response = await self._get_gemini_client().aio.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=genai.types.GenerateContentConfig(
+                    system_instruction=system,
+                    max_output_tokens=max_tokens + GEMINI_THINKING_ROOM,
+                    temperature=0.3,
+                ),
+            )
+            _count(getattr(response.usage_metadata, "total_token_count", None))
+            return gemini_text(response)
+        response = _counted(await self._get_openai_client().chat.completions.create(
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            **openai_chat_params(self.model, max_tokens=max_tokens, temperature=0.3),
+        ))
+        return openai_text(response)
     
     async def translate_regions(
         self,
@@ -298,8 +344,6 @@ class MangaTranslator:
         source_lang: SourceLanguage,
     ):
         """Translate dialogue with character context"""
-        client = self._get_openai_client()
-        
         # Build dialogue context
         dialogue_context = "\n".join([
             f"Speaker: {d['speaker']}, Text: {d['text']}"
@@ -354,17 +398,10 @@ class MangaTranslator:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a professional manga translator. Always return valid JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=2000, temperature=0.3),
-        ))
+        content = await self._ask("You are a professional manga translator. Always return valid JSON arrays.", prompt, max_tokens=2000)
         
         # Parse response
         try:
-            content = response.choices[0].message.content
             # Extract JSON array from response
             json_match = re.search(r'\[.*\]', content, re.DOTALL)
             if json_match:
@@ -391,8 +428,6 @@ class MangaTranslator:
         source_lang: SourceLanguage,
     ):
         """Translate narration text"""
-        client = self._get_openai_client()
-        
         lang_name = {
             SourceLanguage.KOREAN: "Korean",
             SourceLanguage.JAPANESE: "Japanese",
@@ -417,16 +452,9 @@ Return only a JSON array of translations:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        ))
+        content = await self._ask("You are a manga translator. Return only JSON arrays.", prompt, max_tokens=1000)
         
         try:
-            content = response.choices[0].message.content
             json_match = re.search(r'\[.*\]', content, re.DOTALL)
             if json_match:
                 translations = json.loads(json_match.group())
@@ -487,8 +515,6 @@ Return only a JSON array of translations:
         source_lang: SourceLanguage,
     ):
         """Translate other text types (signs, titles, etc.)"""
-        client = self._get_openai_client()
-        
         lang_name = {
             SourceLanguage.KOREAN: "Korean",
             SourceLanguage.JAPANESE: "Japanese",
@@ -509,16 +535,9 @@ Return only a JSON array:
 ```
 """
         
-        response = _counted(await client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": "You are a manga translator. Return only JSON arrays."},
-                {"role": "user", "content": prompt}
-            ],
-            **openai_chat_params(self.model, max_tokens=1000, temperature=0.3),
-        ))
+        content = await self._ask("You are a manga translator. Return only JSON arrays.", prompt, max_tokens=1000)
         
         try:
-            content = response.choices[0].message.content
             json_match = re.search(r'\[.*\]', content, re.DOTALL)
             if json_match:
                 translations = json.loads(json_match.group())
@@ -762,12 +781,14 @@ class MangaTranslationPipeline:
         gemini_api_key: str = None,
         model: Optional[str] = None,
         languages: List[str] = None,
+        provider: Optional[str] = None,
     ):
         self.ocr = MangaOCRExtractor(languages=languages)
         self.translator = MangaTranslator(
             openai_api_key=openai_api_key,
             gemini_api_key=gemini_api_key,
             model=model,
+            provider=provider,
         )
         self.renderer = MangaImageRenderer()
     
@@ -820,7 +841,7 @@ class MangaTranslationPipeline:
                 translated_image=translated_bytes.getvalue(),
                 regions=regions,
                 model_used=self.translator.model,
-                provider="openai",
+                provider=self.translator.provider,
                 tokens_used=_tokens.get(),
             )
         except Exception as e:
@@ -852,7 +873,8 @@ def create_manga_translator(
     openai_api_key: str = None,
     gemini_api_key: str = None,
     model: Optional[str] = None,
-    source_lang: str = "ko"
+    source_lang: str = "ko",
+    provider: Optional[str] = None,
 ) -> MangaTranslationPipeline:
     """Factory function to create manga translator"""
     
@@ -862,4 +884,5 @@ def create_manga_translator(
         gemini_api_key=gemini_api_key,
         model=model,
         languages=[source_lang, "en"] if source_lang != "en" else ["en"],
+        provider=provider,
     )

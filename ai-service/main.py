@@ -2067,14 +2067,12 @@ def get_manga_translator(
     gemini_key: str = None
 ) -> MangaTranslationPipeline:
     """Get or create manga translator instance"""
-    openai_key = openai_key
-    gemini_key = gemini_key
-
     return create_manga_translator(
         openai_api_key=openai_key,
         gemini_api_key=gemini_key,
         model=model,
-        source_lang=source_lang
+        source_lang=source_lang,
+        provider=provider,
     )
 
 
