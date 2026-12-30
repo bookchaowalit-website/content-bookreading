@@ -26,14 +26,15 @@ Trust a score only when it does; look there first after a change to a case, the 
 
 | | Whole | Told by the chapter itself | Told only by a chapter before |
 |---|---|---|---|
-| As the app does it, with story notes | 433/444 (97%) | 376/384 (97%) | 57/60 (95%) |
+| As the app does it, with story notes | 439/444 (98%) | 381/384 (99%) | 58/60 (96%) |
 | Without them (`--no-story`) | 415/444 (93%) | 377/384 (98%) | 38/60 (63%) |
 
+- An earlier run of the same day, before a last small fix, gave 433/444 with notes and 57/60 in the last column.
 - Story notes (`../story_notes.py`) say who is who and what happened, and go from chapter to chapter. They cost one more
   call and about a third more tokens.
-- **Expect less than 95% on a new novel.** The notes were improved while looking at most of these passages. The two written last
+- **Expect less than 96% on a new novel.** The notes were improved while looking at most of these passages. The two written last
   and not looked at first (`uncle-the-carpenter`, `aunt-in-the-city`) went from 0 to about 6 in 10 right on the word for the
-  relative (three measurements). When it fails, the model wrote the relation into the notes wrongly or not at all.
+  relative (16 of 24 in four measurements). When it fails, the model wrote the relation into the notes wrongly or not at all.
 - Where Chinese gives a hint, or the likely guess is right (`ship-name`, `younger-maternal-aunt`), the notes change little.
 - The judge passed 148 of 148 points in the right translations and found 148 of 148 mistakes. Most points it failed
   beside a mistake are wrong because of that mistake.
