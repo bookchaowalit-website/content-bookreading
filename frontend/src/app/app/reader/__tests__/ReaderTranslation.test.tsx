@@ -298,6 +298,14 @@ describe('reader translation', () => {
       expect(mocks.translateAgentic).not.toHaveBeenCalled();
     });
 
+    it('does not stop improving an AI translation when only their own one is from Google', async () => {
+      mocks.getOwn.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue({ content: 'กูเกิลของฉัน', translation_report: google });
+      openChapter('คำแปลเดิม', { model_used: 'model-a', tokens_used: 5 });
+      await refine();
+      expect(await screen.findByText('คำแปลใหม่')).toBeTruthy();
+      expect(screen.queryByText('กูเกิลของฉัน')).toBeNull();
+    });
+
     it('leaves the page when another tab signs someone else in, not when it is the same reader', async () => {
       const reload = vi.fn();
       vi.stubGlobal('location', { ...window.location, reload });

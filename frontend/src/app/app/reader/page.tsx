@@ -697,10 +697,12 @@ export default function ReaderPage() {
       // Their own one was not read when the chapter opened, or not yet: a new one may not replace what they never saw.
       const id = currentChapter.id;
       if (id && !admin.current && AI_PROXY_PATH && !ownRead.current.has(id) && !madeHere.current.has(id)) {
+        const [checked, read] = [ownChecked.current, ownRead.current]; // The list may be loaded again meanwhile
         const mine = await myTranslationApi.get(id, reader.current);
-        ownChecked.current.add(id);
-        ownRead.current.add(id);
-        if (mine) {
+        checked.add(id);
+        read.add(id);
+        // As when the chapter opens: Google's does not come before the AI's
+        if (mine && !(currentChapter.translated && byGoogle(mine.translation_report) && !byGoogle(currentChapter.report))) {
           showTranslation(currentChapter, mine.content, mine.translation_report);
           return;
         }
