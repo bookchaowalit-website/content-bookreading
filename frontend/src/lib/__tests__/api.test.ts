@@ -210,6 +210,21 @@ describe('API Client (@/lib/api)', () => {
     });
   });
 
+  it('saves a translation made in the browser with its text', async () => {
+    const { chapterApi } = await loadApi();
+    mockInstance.post.mockResolvedValue({ data: { data: { id: 'c1', content: 'คำแปลใหม่' } } });
+
+    const chapter = await chapterApi.saveTranslation('c1', 'คำแปลใหม่', { model_used: 'model-a', tokens_used: 5 });
+
+    expect(mockInstance.post).toHaveBeenCalledWith('/api/chapters/translate?id=c1', {
+      target_lang: 'th',
+      translated_text: 'คำแปลใหม่',
+      model_used: 'model-a',
+      report: { model_used: 'model-a', tokens_used: 5 },
+    });
+    expect(chapter.content).toBe('คำแปลใหม่');
+  });
+
   describe('AI API (backend proxy)', () => {
     it('sends ai-service calls to the backend /api/ai proxy, never axios directly', async () => {
       const { aiApi } = await loadApi();
@@ -221,6 +236,7 @@ describe('API Client (@/lib/api)', () => {
         text: '你好',
         source_lang: 'zh',
         target_lang: 'th',
+        terminology: [],
       });
       expect(mockAxiosPost).not.toHaveBeenCalled();
       expect(result.translated_text).toBe('สวัสดี');

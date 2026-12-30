@@ -4,9 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"time"
 
 	"github.com/bookreading/backend/internal/domain"
 )
+
+// thailand is where a reader's day starts and ends. It has no daylight saving time.
+var thailand = time.FixedZone("Asia/Bangkok", 7*60*60)
+
+// dayInThailand is the calendar day of t in Thailand, as midnight UTC of that date
+func dayInThailand(t time.Time) time.Time {
+	y, m, d := t.In(thailand).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
 
 // ReadingProgressUseCase handles reading progress operations
 type ReadingProgressUseCase struct {
@@ -45,11 +56,47 @@ func (uc *ReadingProgressUseCase) SaveProgress(ctx context.Context, userID, nove
 	}
 
 	// Upsert (insert or update)
-	if err := uc.repo.Upsert(ctx, progress); err != nil {
+	if err := uc.repo.Upsert(ctx, progress, dayInThailand(time.Now())); err != nil {
 		return nil, fmt.Errorf("failed to save reading progress: %w", err)
 	}
 
 	return progress, nil
+}
+
+// GetStats returns the user's reading streak and daily average
+func (uc *ReadingProgressUseCase) GetStats(ctx context.Context, userID string) (domain.ReadingStats, error) {
+	if userID == "" {
+		return domain.ReadingStats{}, errors.New("user_id is required")
+	}
+	days, err := uc.repo.ReadingDays(ctx, userID)
+	if err != nil {
+		return domain.ReadingStats{}, err
+	}
+	return readingStats(days, dayInThailand(time.Now())), nil
+}
+
+// readingStats takes days with the newest first. A streak lasts through today: it ends only when a whole day passed
+// without reading. The average is over every day since the first one.
+func readingStats(days []domain.ReadingDay, today time.Time) domain.ReadingStats {
+	var stats domain.ReadingStats
+	if len(days) == 0 {
+		return stats
+	}
+	since := func(from, to time.Time) int { return int(math.Round(to.Sub(from).Hours() / 24)) }
+	expected := today
+	if since(days[0].Day, today) == 1 {
+		expected = days[0].Day
+	}
+	chapters := 0
+	for i, d := range days {
+		chapters += d.Chapters
+		if i == stats.StreakDays && since(d.Day, expected) == i {
+			stats.StreakDays++
+		}
+	}
+	span := max(1, since(days[len(days)-1].Day, today)+1)
+	stats.ChaptersPerDay = math.Round(float64(chapters)/float64(span)*10) / 10
+	return stats
 }
 
 // GetProgress returns all reading progress for a user

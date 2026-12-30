@@ -61,7 +61,11 @@ export default function LoginPage() {
       success('เข้าสู่ระบบสำเร็จ!');
       router.push('/app');
     } catch (err: any) {
-      const message = err.response?.data?.error || 'Login failed. Please try again.';
+      const message = err.response?.status === 401
+        ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+        : err.response?.status === 429
+          ? 'ลองหลายครั้งเกินไป กรุณารอ 1 นาที'
+          : 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
       setError(message);
       showError(message);
     } finally {
@@ -144,7 +148,7 @@ export default function LoginPage() {
                 <input type="checkbox" className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                 <span className="text-sm text-gray-600 dark:text-gray-400">จดจำฉัน</span>
               </label>
-              <Link href="/contact" className="inline-flex min-h-[28px] items-center text-sm text-blue-600 hover:underline">
+              <Link href="/forgot-password" className="inline-flex min-h-[28px] items-center text-sm text-blue-600 dark:text-blue-400 hover:underline">
                 ลืมรหัสผ่าน?
               </Link>
             </div>
@@ -160,7 +164,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-center text-gray-600 dark:text-gray-400">
             ยังไม่มีบัญชี?{' '}
-            <Link href="/register" className="text-blue-600 hover:underline font-medium">
+            <Link href="/register" className="text-blue-600 dark:text-blue-400 underline font-medium">
               สมัครสมาชิก
             </Link>
           </p>

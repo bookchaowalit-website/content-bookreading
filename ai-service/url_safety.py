@@ -238,9 +238,15 @@ async def _safe_get(
                 response.request = logical_request
                 response.raise_for_status()
             body = await _read_capped(response, max_bytes)
+            # The body is already unpacked: with the original headers httpx would unpack it a second time and fail.
+            plain = [
+                (k, v)
+                for k, v in response.headers.multi_items()
+                if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+            ]
             return httpx.Response(
                 response.status_code,
-                headers=response.headers,
+                headers=plain,
                 content=body,
                 request=logical_request,
             )

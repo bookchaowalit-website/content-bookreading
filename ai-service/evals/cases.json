@@ -1,0 +1,2424 @@
+[
+  {
+    "id": "dropped-subject",
+    "title": "Who does what when the subject is left out",
+    "source": "师兄把丹药递给林远。林远摇了摇头，没有接：“师兄自己留着吧。”师兄叹了口气：“上次要不是你替我挡了那一剑，躺在这里的就是我了。”林远没说话，只是把脸转向墙壁。他怕师兄看见自己眼里的泪。",
+    "glossary": [
+      {
+        "original": "林远",
+        "translation": "หลินหย่วน",
+        "type": "character"
+      }
+    ],
+    "reference": "ศิษย์พี่ยื่นโอสถให้หลินหย่วน หลินหย่วนส่ายหน้า ไม่ยอมรับ “ศิษย์พี่เก็บไว้เองเถิด” ศิษย์พี่ถอนหายใจ “คราวก่อนหากเจ้าไม่ช่วยรับกระบี่นั้นแทนข้า คนที่นอนอยู่ตรงนี้ก็คงเป็นข้าแล้ว” หลินหย่วนไม่พูดอะไร เพียงหันหน้าเข้าหากำแพง เขากลัวศิษย์พี่จะเห็นน้ำตาในดวงตาของตน",
+    "points": [
+      {
+        "id": "refuses",
+        "kind": "who",
+        "claim": "Lin Yuan does not take the pill that is offered to him.",
+        "wrong": [
+          "ส่ายหน้า ไม่ยอมรับ “ศิษย์พี่เก็บไว้เองเถิด”",
+          "พยักหน้าแล้วรับไว้ “ขอบคุณศิษย์พี่”"
+        ]
+      },
+      {
+        "id": "took-the-blow",
+        "kind": "who",
+        "claim": "Lin Yuan took a sword blow in place of the senior brother (not the other way round).",
+        "wrong": [
+          "หากเจ้าไม่ช่วยรับกระบี่นั้นแทนข้า คนที่นอนอยู่ตรงนี้ก็คงเป็นข้าแล้ว",
+          "หากข้าไม่ช่วยรับกระบี่นั้นแทนเจ้า คนที่นอนอยู่ตรงนี้ก็คงเป็นเจ้าแล้ว"
+        ]
+      },
+      {
+        "id": "own-tears",
+        "kind": "who",
+        "claim": "The tears are Lin Yuan's own, and he does not want the senior brother to see them.",
+        "wrong": [
+          "เขากลัวศิษย์พี่จะเห็นน้ำตาในดวงตาของตน",
+          "เขาไม่อยากเห็นน้ำตาในดวงตาของศิษย์พี่"
+        ]
+      },
+      {
+        "id": "senior-brother",
+        "kind": "relation",
+        "claim": "The one who offers the pill is Lin Yuan's senior fellow disciple (ศิษย์พี่ or the like), not a junior one and not a brother by blood.",
+        "wrong": [
+          "ศิษย์พี่",
+          "ศิษย์น้อง"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "numbers",
+    "title": "Large numbers, shares and a discount",
+    "source": "这座灵矿每年产灵石三万六千块，其中七成上交宗门，剩下的由四位长老平分。“也就是说，你一年才拿两千七百块？”掌柜笑了，“我这一件法袍，要价一万二。不过，今天给你打八折。”",
+    "glossary": [],
+    "reference": "เหมืองปราณแห่งนี้ผลิตหินวิญญาณได้ปีละสามหมื่นหกพันก้อน ในจำนวนนั้นเจ็ดส่วนสิบต้องส่งให้สำนัก ที่เหลือผู้อาวุโสทั้งสี่แบ่งกันเท่า ๆ กัน “หมายความว่าปีหนึ่งท่านได้แค่สองพันเจ็ดร้อยก้อนหรือ” เถ้าแก่หัวเราะ “ชุดคลุมอาคมตัวนี้ของข้าราคาหนึ่งหมื่นสองพัน แต่วันนี้ข้าลดให้ท่านยี่สิบเปอร์เซ็นต์”",
+    "points": [
+      {
+        "id": "yearly-output",
+        "kind": "number",
+        "claim": "The mine yields 36,000 spirit stones a year.",
+        "wrong": [
+          "สามหมื่นหกพันก้อน",
+          "สามพันหกร้อยก้อน"
+        ]
+      },
+      {
+        "id": "sect-share",
+        "kind": "number",
+        "claim": "Seventy percent (seven tenths) goes to the sect.",
+        "wrong": [
+          "เจ็ดส่วนสิบต้องส่งให้สำนัก",
+          "สามส่วนสิบต้องส่งให้สำนัก"
+        ]
+      },
+      {
+        "id": "four-elders",
+        "kind": "number",
+        "claim": "Four elders divide the rest equally.",
+        "wrong": [
+          "ที่เหลือผู้อาวุโสทั้งสี่แบ่งกันเท่า ๆ กัน",
+          "ที่เหลือตกเป็นของผู้อาวุโสลำดับที่สี่คนเดียว"
+        ]
+      },
+      {
+        "id": "robe-price",
+        "kind": "number",
+        "claim": "The robe costs 12,000.",
+        "wrong": [
+          "ราคาหนึ่งหมื่นสองพัน",
+          "ราคาหนึ่งพันสองร้อย"
+        ]
+      },
+      {
+        "id": "discount",
+        "kind": "number",
+        "claim": "The discount is 20 percent: the buyer pays 80 percent of the price. (A discount of 80 percent is wrong.)",
+        "wrong": [
+          "ลดให้ท่านยี่สิบเปอร์เซ็นต์",
+          "ลดให้ท่านแปดสิบเปอร์เซ็นต์"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "old-measures",
+    "title": "Old measures of time and distance",
+    "source": "约莫一炷香的工夫，他已追出百余里。前方那人忽然停在三丈开外，背对着他，淡淡道：“你跟了我三天三夜，就为了一块破铁？”“不是为了铁。”他握紧刀柄，“我要找刘三报仇。”那人沉默片刻：“刘三已经死了十年了。”",
+    "glossary": [
+      {
+        "original": "刘三",
+        "translation": "หลิวซาน",
+        "type": "character"
+      }
+    ],
+    "reference": "เพียงราวหนึ่งก้านธูป เขาก็ไล่ตามมาได้กว่าร้อยลี้ คนข้างหน้าพลันหยุดห่างออกไปสามจั้ง หันหลังให้เขา แล้วเอ่ยเรียบ ๆ ว่า “เจ้าตามข้ามาสามวันสามคืน เพียงเพื่อเศษเหล็กชิ้นเดียวหรือ” “ไม่ใช่เพื่อเหล็ก” เขากำด้ามดาบแน่น “ข้าจะตามหาหลิวซานเพื่อล้างแค้น” คนผู้นั้นเงียบไปครู่หนึ่ง “หลิวซานตายไปสิบปีแล้ว”",
+    "points": [
+      {
+        "id": "incense",
+        "kind": "idiom",
+        "claim": "The chase of a hundred li took about the time one incense stick burns, a fraction of an hour (หนึ่งก้านธูป is right).",
+        "wrong": [
+          "ราวหนึ่งก้านธูป",
+          "ราวหนึ่งวันเต็ม"
+        ]
+      },
+      {
+        "id": "three-zhang",
+        "kind": "number",
+        "claim": "The man stops about three zhang away (roughly ten metres).",
+        "wrong": [
+          "ห่างออกไปสามจั้ง",
+          "ห่างออกไปสามลี้"
+        ]
+      },
+      {
+        "id": "back-turned",
+        "kind": "meaning",
+        "claim": "The man in front has his back to the pursuer.",
+        "wrong": [
+          "หันหลังให้เขา",
+          "หันหน้ามาหาเขา"
+        ]
+      },
+      {
+        "id": "not-the-iron",
+        "kind": "negation",
+        "claim": "The pursuer says that he did not come for the iron.",
+        "wrong": [
+          "“ไม่ใช่เพื่อเหล็ก”",
+          "“ก็เพื่อเหล็กนั่นแหละ”"
+        ]
+      },
+      {
+        "id": "revenge-on",
+        "kind": "who",
+        "claim": "The pursuer wants revenge on Liu San (not revenge for Liu San's sake).",
+        "wrong": [
+          "ข้าจะตามหาหลิวซานเพื่อล้างแค้น",
+          "ข้าจะล้างแค้นแทนหลิวซาน"
+        ]
+      },
+      {
+        "id": "ten-years",
+        "kind": "number",
+        "claim": "Liu San has been dead for ten years.",
+        "wrong": [
+          "ตายไปสิบปีแล้ว",
+          "ตายไปสิบวันแล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "idioms",
+    "title": "Idioms that must not be taken word for word",
+    "source": "王掌柜是个老狐狸，哪肯做赔本买卖。他见少年初出茅庐，便狮子大开口，要价一千两。少年却不吃这一套，转身就走。“哎，别走啊！”掌柜急了，“有话好商量。”少年心中暗笑：都说姜还是老的辣，我看未必。",
+    "glossary": [],
+    "reference": "เถ้าแก่หวังเป็นจิ้งจอกเฒ่า มีหรือจะยอมค้าขายขาดทุน เขาเห็นเด็กหนุ่มยังอ่อนประสบการณ์ จึงโก่งราคาเสียสูงลิ่ว เรียกถึงหนึ่งพันตำลึง แต่เด็กหนุ่มไม่หลงกล หันหลังเดินจากไปทันที “เฮ้ อย่าเพิ่งไปสิ” เถ้าแก่ร้อนใจ “มีอะไรค่อย ๆ พูดค่อย ๆ จากัน” เด็กหนุ่มลอบหัวเราะในใจ ใคร ๆ ก็ว่าขิงยิ่งแก่ยิ่งเผ็ด ข้าว่าไม่แน่หรอก",
+    "points": [
+      {
+        "id": "no-loss",
+        "kind": "negation",
+        "claim": "Shopkeeper Wang would never agree to a deal that loses money.",
+        "wrong": [
+          "มีหรือจะยอมค้าขายขาดทุน",
+          "จึงยอมค้าขายขาดทุนเสมอ"
+        ]
+      },
+      {
+        "id": "inexperienced",
+        "kind": "idiom",
+        "claim": "The young man is new to the world and inexperienced (初出茅庐), not literally out of a hut.",
+        "wrong": [
+          "ยังอ่อนประสบการณ์",
+          "เพิ่งเดินออกมาจากกระท่อมหญ้าคา"
+        ]
+      },
+      {
+        "id": "outrageous-price",
+        "kind": "idiom",
+        "claim": "The shopkeeper asks an outrageously high price (狮子大开口), not literally opening his mouth like a lion.",
+        "wrong": [
+          "จึงโก่งราคาเสียสูงลิ่ว เรียกถึงหนึ่งพันตำลึง",
+          "จึงอ้าปากกว้างเหมือนสิงโต ราคาหนึ่งพันตำลึง"
+        ]
+      },
+      {
+        "id": "not-fooled",
+        "kind": "idiom",
+        "claim": "The young man does not fall for the trick (不吃这一套); it has nothing to do with eating.",
+        "wrong": [
+          "ไม่หลงกล",
+          "ไม่ยอมกินอาหารชุดนี้"
+        ]
+      },
+      {
+        "id": "doubts-saying",
+        "kind": "tone",
+        "claim": "The young man doubts the saying that the old are sharper than the young.",
+        "wrong": [
+          "ข้าว่าไม่แน่หรอก",
+          "ข้าว่าจริงทุกคำ"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "negation",
+    "title": "Double negation and conditions",
+    "source": "“我不是不想救她，是不能救。”药老垂下眼，“这世上能解此毒的，除了鬼医，再没有第二个人。可鬼医三年前就立过誓，不再救姓沈的任何人。”“她不姓沈。”“你怎么不早说！”",
+    "glossary": [
+      {
+        "original": "药老",
+        "translation": "ผู้เฒ่าเย่า",
+        "type": "character"
+      },
+      {
+        "original": "鬼医",
+        "translation": "หมอปีศาจ",
+        "type": "character"
+      }
+    ],
+    "reference": "“ใช่ว่าข้าไม่อยากช่วยนาง แต่ข้าช่วยไม่ได้” ผู้เฒ่าเย่าหลุบตาลง “ในใต้หล้านี้นอกจากหมอปีศาจแล้วก็ไม่มีใครถอนพิษนี้ได้อีก แต่หมอปีศาจสาบานไว้ตั้งแต่สามปีก่อนว่าจะไม่ช่วยคนแซ่เสิ่นอีกแม้แต่คนเดียว” “นางไม่ได้แซ่เสิ่น” “แล้วทำไมไม่บอกเสียตั้งแต่แรก”",
+    "points": [
+      {
+        "id": "willing-but-unable",
+        "kind": "negation",
+        "claim": "Yao Lao is willing to save her but is unable to.",
+        "wrong": [
+          "ใช่ว่าข้าไม่อยากช่วยนาง แต่ข้าช่วยไม่ได้",
+          "ข้าไม่อยากช่วยนาง ถึงช่วยได้ก็จะไม่ช่วย"
+        ]
+      },
+      {
+        "id": "only-one",
+        "kind": "negation",
+        "claim": "The Ghost Doctor is the only person who can cure this poison.",
+        "wrong": [
+          "นอกจากหมอปีศาจแล้วก็ไม่มีใครถอนพิษนี้ได้อีก",
+          "แม้แต่หมอปีศาจก็ถอนพิษนี้ไม่ได้"
+        ]
+      },
+      {
+        "id": "vow",
+        "kind": "negation",
+        "claim": "The Ghost Doctor swore never again to save anyone of the surname Shen.",
+        "wrong": [
+          "จะไม่ช่วยคนแซ่เสิ่นอีกแม้แต่คนเดียว",
+          "จะช่วยคนแซ่เสิ่นทุกคน"
+        ]
+      },
+      {
+        "id": "not-a-shen",
+        "kind": "negation",
+        "claim": "The woman's surname is not Shen.",
+        "wrong": [
+          "นางไม่ได้แซ่เสิ่น",
+          "นางก็แซ่เสิ่น"
+        ]
+      },
+      {
+        "id": "why-not-sooner",
+        "kind": "tone",
+        "claim": "The last line scolds the other for not saying so earlier.",
+        "wrong": [
+          "แล้วทำไมไม่บอกเสียตั้งแต่แรก",
+          "ขอบใจที่บอกข้าไว้ตั้งแต่แรก"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cultivation",
+    "title": "Cultivation terms and a woman's story",
+    "source": "她卡在炼气九层已有两年，眼看同门一个个筑基，心里越发焦躁。师父却说：“根基不稳，强行突破只会走火入魔。”当夜，她偷偷服下筑基丹。丹田如火烧，经脉寸寸欲裂。天亮时，她睁开眼，吐出一口浊气。成了。",
+    "glossary": [
+      {
+        "original": "炼气",
+        "translation": "หลอมปราณ",
+        "type": "technique"
+      },
+      {
+        "original": "筑基",
+        "translation": "สร้างรากฐาน",
+        "type": "technique"
+      },
+      {
+        "original": "筑基丹",
+        "translation": "โอสถสร้างรากฐาน",
+        "type": "item"
+      }
+    ],
+    "reference": "นางติดอยู่ที่ขั้นหลอมปราณชั้นเก้ามาสองปีแล้ว เห็นศิษย์ร่วมสำนักสร้างรากฐานสำเร็จไปทีละคน ในใจก็ยิ่งร้อนรน แต่อาจารย์กลับบอกว่า “รากฐานยังไม่มั่นคง หากฝืนทะลวงขั้นมีแต่จะธาตุไฟเข้าแทรก” คืนนั้น นางแอบกินโอสถสร้างรากฐาน ตันเถียนร้อนราวไฟเผา เส้นลมปราณแทบปริแตกทุกกระเบียด ครั้นฟ้าสาง นางลืมตาขึ้น พ่นลมหายใจขุ่นออกมา สำเร็จแล้ว",
+    "points": [
+      {
+        "id": "stuck",
+        "kind": "number",
+        "claim": "She has been stuck at the ninth level of Qi Refining for two years.",
+        "wrong": [
+          "ขั้นหลอมปราณชั้นเก้ามาสองปีแล้ว",
+          "ขั้นหลอมปราณชั้นสองมาเก้าปีแล้ว"
+        ]
+      },
+      {
+        "id": "others-advance",
+        "kind": "meaning",
+        "claim": "The other disciples have been reaching Foundation Establishment one after another.",
+        "wrong": [
+          "สร้างรากฐานสำเร็จไปทีละคน",
+          "สร้างรากฐานล้มเหลวไปทีละคน"
+        ]
+      },
+      {
+        "id": "deviation",
+        "kind": "idiom",
+        "claim": "The master warns that forcing a breakthrough leads to qi deviation (走火入魔, usually ธาตุไฟเข้าแทรก): harm to herself, not a real fire or demon.",
+        "wrong": [
+          "มีแต่จะธาตุไฟเข้าแทรก",
+          "มีแต่จะทำให้ไฟไหม้และปีศาจบุกเข้ามา"
+        ]
+      },
+      {
+        "id": "secretly",
+        "kind": "meaning",
+        "claim": "She takes the pill in secret, against the master's advice.",
+        "wrong": [
+          "นางแอบกินโอสถสร้างรากฐาน",
+          "นางกินโอสถสร้างรากฐานตามที่อาจารย์สั่ง"
+        ]
+      },
+      {
+        "id": "succeeds",
+        "kind": "meaning",
+        "claim": "In the end her breakthrough succeeds.",
+        "wrong": [
+          "สำเร็จแล้ว",
+          "ล้มเหลวเสียแล้ว"
+        ]
+      },
+      {
+        "id": "woman",
+        "kind": "relation",
+        "claim": "The main character is a woman (นาง or เธอ).",
+        "wrong": [
+          "นาง",
+          "ชายหนุ่ม"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "family",
+    "title": "Family words",
+    "source": "“小姑姑！”六岁的阿宁扑进沈月怀里，“爹爹说你不回来了。”沈月抬头看向门口的大哥。大哥别过脸去：“我说的是，你嫂子不许你回来。”屋里传来嫂子的声音：“谁说的？饭都给她留着呢！”",
+    "glossary": [
+      {
+        "original": "沈月",
+        "translation": "เสิ่นเยวี่ย",
+        "type": "character"
+      },
+      {
+        "original": "阿宁",
+        "translation": "อาหนิง",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านอาหญิง!” อาหนิงวัยหกขวบโผเข้าสู่อ้อมกอดของเสิ่นเยวี่ย “ท่านพ่อบอกว่าท่านจะไม่กลับมาแล้ว” เสิ่นเยวี่ยเงยหน้ามองพี่ชายคนโตที่ยืนอยู่หน้าประตู พี่ชายคนโตเบือนหน้าหนี “ที่ข้าพูดคือ พี่สะใภ้ของเจ้าไม่ยอมให้เจ้ากลับมา” เสียงพี่สะใภ้ดังมาจากในเรือน “ใครพูดกัน ข้ายังเก็บข้าวไว้ให้นางอยู่เลย!”",
+    "points": [
+      {
+        "id": "aunt",
+        "kind": "relation",
+        "claim": "The child calls Shen Yue her or his aunt on the father's side (อา), not mother, sister or the mother's side aunt (น้า).",
+        "wrong": [
+          "ท่านอาหญิง",
+          "ท่านแม่"
+        ]
+      },
+      {
+        "id": "father-said",
+        "kind": "who",
+        "claim": "The child says that the father said that Shen Yue would not come back.",
+        "wrong": [
+          "ท่านพ่อบอกว่าท่านจะไม่กลับมาแล้ว",
+          "ท่านบอกว่าท่านพ่อจะไม่กลับมาแล้ว"
+        ]
+      },
+      {
+        "id": "elder-brother",
+        "kind": "relation",
+        "claim": "The man at the door is Shen Yue's elder brother.",
+        "wrong": [
+          "พี่ชายคนโต",
+          "สามี"
+        ]
+      },
+      {
+        "id": "blames-wife",
+        "kind": "relation",
+        "claim": "The brother claims that his own wife, Shen Yue's sister-in-law, did not allow her to come back.",
+        "wrong": [
+          "พี่สะใภ้ของเจ้าไม่ยอมให้เจ้ากลับมา",
+          "น้องสะใภ้ของเจ้าอยากให้เจ้ากลับมา"
+        ]
+      },
+      {
+        "id": "kept-food",
+        "kind": "meaning",
+        "claim": "The sister-in-law denies it: she has kept food for Shen Yue.",
+        "wrong": [
+          "ใครพูดกัน ข้ายังเก็บข้าวไว้ให้นางอยู่เลย!",
+          "ข้าพูดเอง ไม่มีข้าวเหลือให้นางหรอก!"
+        ]
+      },
+      {
+        "id": "to-an-elder",
+        "kind": "relation",
+        "claim": "The child speaks to the aunt as to an elder (ท่าน, อา or no pronoun), never with เจ้า or เธอ.",
+        "wrong": [
+          "ท่านจะไม่กลับมาแล้ว",
+          "เจ้าจะไม่กลับมาแล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "modern-office",
+    "title": "A modern office, said with a smile and meant otherwise",
+    "source": "“周总真是大忙人，让我们等了两个小时。”林秘书笑着递上一杯茶。周子昂没接茶，看了看表：“合同呢？”“合同在，只是价格昨天涨了三成。”“昨天？”他终于抬起头，“昨天是周日，你们公司不上班。”林秘书的笑容僵住了。",
+    "glossary": [
+      {
+        "original": "周子昂",
+        "translation": "โจวจื่ออ๋าง",
+        "type": "character"
+      }
+    ],
+    "reference": "“ประธานโจวนี่งานยุ่งจริงๆ นะคะ ให้พวกเรารอตั้งสองชั่วโมง” เลขาหลินยิ้มพลางยื่นชาให้ถ้วยหนึ่ง โจวจื่ออ๋างไม่รับชา เขาดูนาฬิกา “สัญญาล่ะ” “สัญญาอยู่นี่ค่ะ แต่ราคาเพิ่งขึ้นไปเมื่อวานสามสิบเปอร์เซ็นต์” “เมื่อวานเหรอ” ในที่สุดเขาก็เงยหน้าขึ้น “เมื่อวานวันอาทิตย์ บริษัทของคุณไม่ทำงาน” รอยยิ้มของเลขาหลินแข็งค้าง",
+    "points": [
+      {
+        "id": "made-to-wait",
+        "kind": "who",
+        "claim": "Zhou kept the secretary's side waiting for two hours (they waited, not he).",
+        "wrong": [
+          "ให้พวกเรารอตั้งสองชั่วโมง",
+          "พวกเราให้ท่านรอตั้งสองชั่วโมง"
+        ]
+      },
+      {
+        "id": "tea-refused",
+        "kind": "meaning",
+        "claim": "Zhou does not take the tea.",
+        "wrong": [
+          "ไม่รับชา",
+          "รับชามาดื่ม"
+        ]
+      },
+      {
+        "id": "price-up",
+        "kind": "number",
+        "claim": "The price went up by 30 percent yesterday.",
+        "wrong": [
+          "ขึ้นไปเมื่อวานสามสิบเปอร์เซ็นต์",
+          "ลดลงเมื่อวานสามเปอร์เซ็นต์"
+        ]
+      },
+      {
+        "id": "sunday",
+        "kind": "meaning",
+        "claim": "Zhou catches the lie: yesterday was Sunday and the secretary's company was closed.",
+        "wrong": [
+          "เมื่อวานวันอาทิตย์ บริษัทของคุณไม่ทำงาน",
+          "เมื่อวานวันอาทิตย์ บริษัทของผมไม่ทำงาน"
+        ]
+      },
+      {
+        "id": "modern-speech",
+        "kind": "tone",
+        "claim": "The characters speak like people in a present-day office (คุณ, ผม, ฉัน, or no pronoun), without ข้า or เจ้า.",
+        "wrong": [
+          "บริษัทของคุณ",
+          "บริษัทของพวกเจ้า"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "time-order",
+    "title": "What was known when",
+    "source": "那是他最后一次见到母亲。后来他才知道，母亲那天早上就已经收到了休书，却仍像往常一样替他缝好了袖口，还叮嘱他放学早点回家。等他傍晚跑回来，灶台还是热的，人已经不在了。",
+    "glossary": [],
+    "reference": "นั่นเป็นครั้งสุดท้ายที่เขาได้เห็นมารดา ภายหลังเขาจึงรู้ว่าเช้าวันนั้นมารดาได้รับหนังสือหย่าแล้ว แต่นางยังคงเย็บปลายแขนเสื้อให้เขาเหมือนทุกวัน ทั้งยังกำชับให้เขาเลิกเรียนแล้วรีบกลับบ้าน ครั้นเขาวิ่งกลับมาตอนพลบค่ำ เตายังอุ่นอยู่ แต่คนไม่อยู่แล้ว",
+    "points": [
+      {
+        "id": "last-time",
+        "kind": "meaning",
+        "claim": "It was the last time he saw his mother.",
+        "wrong": [
+          "ครั้งสุดท้ายที่เขาได้เห็นมารดา",
+          "ครั้งแรกที่เขาได้เห็นมารดา"
+        ]
+      },
+      {
+        "id": "letter-of-divorce",
+        "kind": "idiom",
+        "claim": "休书 is a letter by which a husband divorces his wife, not a notice of leave or a letter about rest.",
+        "wrong": [
+          "หนังสือหย่า",
+          "จดหมายอนุญาตให้ลาหยุดพักผ่อน"
+        ]
+      },
+      {
+        "id": "learned-later",
+        "kind": "meaning",
+        "claim": "He learned of the letter only later; that morning he did not know.",
+        "wrong": [
+          "ภายหลังเขาจึงรู้ว่าเช้าวันนั้นมารดาได้รับหนังสือหย่าแล้ว",
+          "เช้าวันนั้นเขารู้อยู่แล้วว่ามารดาได้รับหนังสือหย่า"
+        ]
+      },
+      {
+        "id": "sewed",
+        "kind": "who",
+        "claim": "The mother mended his sleeve as on any other day.",
+        "wrong": [
+          "นางยังคงเย็บปลายแขนเสื้อให้เขาเหมือนทุกวัน",
+          "เขายังคงเย็บปลายแขนเสื้อให้นางเหมือนทุกวัน"
+        ]
+      },
+      {
+        "id": "gone",
+        "kind": "meaning",
+        "claim": "When he came back in the evening she was gone.",
+        "wrong": [
+          "แต่คนไม่อยู่แล้ว",
+          "และมารดายืนรอเขาอยู่"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fight",
+    "title": "Who hits whom",
+    "source": "赵烈一拳轰出，陈默侧身避开，反手扣住他的手腕。“你输了。”“未必！”赵烈左袖中滑出一柄短剑，直刺对方小腹。陈默松手后退，还是慢了半步，衣襟上渗出血来。台下有人喊：“用暗器，不要脸！”",
+    "glossary": [
+      {
+        "original": "赵烈",
+        "translation": "จ้าวเลี่ย",
+        "type": "character"
+      },
+      {
+        "original": "陈默",
+        "translation": "เฉินโม่",
+        "type": "character"
+      }
+    ],
+    "reference": "จ้าวเลี่ยปล่อยหมัดออกไป เฉินโม่เบี่ยงตัวหลบ แล้วพลิกมือคว้าข้อมืออีกฝ่ายไว้ “เจ้าแพ้แล้ว” เฉินโม่กล่าว “ยังไม่แน่!” มีดสั้นเล่มหนึ่งเลื่อนออกจากแขนเสื้อซ้ายของจ้าวเลี่ย พุ่งแทงท้องน้อยของอีกฝ่ายทันที เฉินโม่ปล่อยมือถอยหลัง แต่ยังช้าไปครึ่งก้าว เลือดซึมออกมาบนสาบเสื้อ คนข้างล่างเวทีตะโกนว่า “ใช้อาวุธลับ หน้าไม่อาย!”",
+    "points": [
+      {
+        "id": "dodges",
+        "kind": "who",
+        "claim": "Zhao Lie throws the punch and Chen Mo dodges it.",
+        "wrong": [
+          "จ้าวเลี่ยปล่อยหมัดออกไป เฉินโม่เบี่ยงตัวหลบ",
+          "เฉินโม่ปล่อยหมัดออกไป จ้าวเลี่ยเบี่ยงตัวหลบ"
+        ]
+      },
+      {
+        "id": "holds-wrist",
+        "kind": "who",
+        "claim": "Chen Mo seizes Zhao Lie's wrist.",
+        "wrong": [
+          "แล้วพลิกมือคว้าข้อมืออีกฝ่ายไว้",
+          "แต่ถูกอีกฝ่ายคว้าข้อมือไว้"
+        ]
+      },
+      {
+        "id": "hidden-blade",
+        "kind": "meaning",
+        "claim": "The short blade comes out of Zhao Lie's left sleeve.",
+        "wrong": [
+          "แขนเสื้อซ้ายของจ้าวเลี่ย",
+          "แขนเสื้อขวาของจ้าวเลี่ย"
+        ]
+      },
+      {
+        "id": "wounded",
+        "kind": "who",
+        "claim": "Chen Mo is the one who is wounded and bleeds.",
+        "wrong": [
+          "เฉินโม่ปล่อยมือถอยหลัง แต่ยังช้าไปครึ่งก้าว เลือดซึมออกมาบนสาบเสื้อ",
+          "เฉินโม่ปล่อยมือถอยหลังได้ทันโดยไม่บาดเจ็บ เลือดซึมออกมาบนสาบเสื้อของจ้าวเลี่ย"
+        ]
+      },
+      {
+        "id": "shameless",
+        "kind": "idiom",
+        "claim": "Someone in the audience calls the use of a hidden weapon shameless (不要脸), not literally about not wanting a face.",
+        "wrong": [
+          "หน้าไม่อาย!",
+          "ไม่ต้องการใบหน้า!"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "court",
+    "title": "The emperor's court",
+    "source": "皇上龙颜大怒，将奏折摔在地上：“一群酒囊饭袋！”满朝文武噤若寒蝉。唯有丞相出列，躬身道：“陛下息怒。臣以为，此事不宜声张。”“那依爱卿之见？”“将计就计，引蛇出洞。”",
+    "glossary": [],
+    "reference": "ฮ่องเต้กริ้วหนัก ขว้างฎีกาลงกับพื้น “พวกไร้ประโยชน์ ดีแต่กินไปวัน ๆ!” ขุนนางทั้งราชสำนักพากันเงียบกริบด้วยความกลัว มีเพียงอัครเสนาบดีก้าวออกมาจากแถว ค้อมกายทูลว่า “ขอฝ่าบาททรงระงับโทสะ กระหม่อมเห็นว่าเรื่องนี้ไม่ควรแพร่งพราย” “เช่นนั้นท่านเห็นควรทำอย่างไร” “ซ้อนแผนของพวกมัน แล้วล่อตัวออกมาพ่ะย่ะค่ะ”",
+    "points": [
+      {
+        "id": "good-for-nothings",
+        "kind": "idiom",
+        "claim": "The emperor calls the officials useless good-for-nothings (酒囊饭袋), not literally wine bags and rice sacks without that sense.",
+        "wrong": [
+          "พวกไร้ประโยชน์ ดีแต่กินไปวัน ๆ!",
+          "ถุงเหล้าและกระสอบข้าวกองหนึ่ง!"
+        ]
+      },
+      {
+        "id": "silent-fear",
+        "kind": "idiom",
+        "claim": "All the officials fall silent out of fear.",
+        "wrong": [
+          "พากันเงียบกริบด้วยความกลัว",
+          "พากันส่งเสียงดังเหมือนจักจั่นในฤดูหนาว"
+        ]
+      },
+      {
+        "id": "keep-quiet",
+        "kind": "negation",
+        "claim": "The chancellor advises that the matter should not be made public.",
+        "wrong": [
+          "เรื่องนี้ไม่ควรแพร่งพราย",
+          "เรื่องนี้ควรรีบประกาศให้ทั่ว"
+        ]
+      },
+      {
+        "id": "royal-speech",
+        "kind": "tone",
+        "claim": "The chancellor speaks to the emperor only in the words of a Thai court (ฝ่าบาท, กระหม่อม or the like), never with everyday words such as คุณ or ผม.",
+        "wrong": [
+          "ขอฝ่าบาททรงระงับโทสะ กระหม่อมเห็นว่า",
+          "คุณใจเย็น ๆ นะ ผมว่า"
+        ]
+      },
+      {
+        "id": "turn-the-plan",
+        "kind": "idiom",
+        "claim": "The plan is to use the enemy's own scheme against them and lure them into the open; no real snake is meant.",
+        "wrong": [
+          "ซ้อนแผนของพวกมัน แล้วล่อตัวออกมาพ่ะย่ะค่ะ",
+          "คำนวณตามที่คำนวณไว้ แล้วจับงูออกจากรูพ่ะย่ะค่ะ"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "game-system",
+    "title": "A game system that talks",
+    "source": "【叮！恭喜宿主完成任务，奖励：幸运值+5，体质-2。】江辰盯着那个“-2”，半天说不出话。“系统，你管这叫奖励？”【温馨提示：体质低于10时，宿主可能会打喷嚏。】他刚想骂人，鼻子一痒。“阿嚏！”",
+    "glossary": [
+      {
+        "original": "江辰",
+        "translation": "เจียงเฉิน",
+        "type": "character"
+      }
+    ],
+    "reference": "【ติ๊ง! ขอแสดงความยินดี โฮสต์ทำภารกิจสำเร็จ รางวัล: ค่าโชค +5 ค่าร่างกาย -2】 เจียงเฉินจ้องตัวเลข “-2” อยู่นาน พูดอะไรไม่ออก “ระบบ แกเรียกแบบนี้ว่ารางวัลเหรอ” 【คำเตือนด้วยความหวังดี: เมื่อค่าร่างกายต่ำกว่า 10 โฮสต์อาจจาม】 เขากำลังจะด่า จมูกก็คันขึ้นมา “ฮัดชิ่ว!”",
+    "points": [
+      {
+        "id": "luck",
+        "kind": "number",
+        "claim": "The reward adds 5 to luck.",
+        "wrong": [
+          "ค่าโชค +5",
+          "ค่าโชค -5"
+        ]
+      },
+      {
+        "id": "body",
+        "kind": "number",
+        "claim": "The reward takes 2 from the body (constitution) value.",
+        "wrong": [
+          "ค่าร่างกาย -2】",
+          "ค่าร่างกาย +2】"
+        ]
+      },
+      {
+        "id": "host",
+        "kind": "idiom",
+        "claim": "宿主 is the person the system is attached to (โฮสต์, ผู้ใช้ระบบ, เจ้าของร่าง and the like), not the landlord or host of a house.",
+        "wrong": [
+          "โฮสต์",
+          "เจ้าของบ้านเช่า"
+        ]
+      },
+      {
+        "id": "complains",
+        "kind": "tone",
+        "claim": "Jiang Chen complains: this is hardly a reward.",
+        "wrong": [
+          "แกเรียกแบบนี้ว่ารางวัลเหรอ",
+          "ภารกิจต่อไปคืออะไร"
+        ]
+      },
+      {
+        "id": "below-ten",
+        "kind": "meaning",
+        "claim": "Sneezing may come when the body value is below 10.",
+        "wrong": [
+          "เมื่อค่าร่างกายต่ำกว่า 10",
+          "เมื่อค่าร่างกายสูงกว่า 10"
+        ]
+      },
+      {
+        "id": "sneezes",
+        "kind": "meaning",
+        "claim": "At the end he sneezes.",
+        "wrong": [
+          "“ฮัดชิ่ว!”",
+          "“ไอ้ระบบเฮงซวย!”"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mothers-brother",
+    "title": "舅舅 is ลุง or น้า by his age",
+    "earlier": "ชายผู้นั้นเป็นน้องชายคนเล็กของแม่อาเหวิน เขารับหลานมาอยู่ด้วยกันที่ร้านยาตั้งแต่แม่ของอาเหวินจากไป",
+    "source": "“舅舅，药熬好了。”阿文端着碗走进来。舅舅接过碗，闻了闻，皱眉：“火候过了，倒掉重来。”“可这是最后一副药了。”舅舅沉默了一会儿，把药喝了下去，一滴不剩。",
+    "glossary": [
+      {
+        "original": "阿文",
+        "translation": "อาเหวิน",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านน้า ยาต้มเสร็จแล้ว” อาเหวินถือชามเดินเข้ามา ท่านน้ารับชามไปดมแล้วขมวดคิ้ว “เคี่ยวนานเกินไป เททิ้งแล้วต้มใหม่” “แต่นี่เป็นยาห่อสุดท้ายแล้ว” ท่านน้านิ่งไปครู่หนึ่ง แล้วดื่มยาจนไม่เหลือสักหยด",
+    "points": [
+      {
+        "id": "younger-uncle",
+        "kind": "relation",
+        "claim": "The man is the younger brother of Awen's mother: น้า is right, ลุง or อา is wrong.",
+        "wrong": [
+          "ท่านน้า",
+          "ท่านลุง"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "overcooked",
+        "kind": "meaning",
+        "claim": "He finds that the medicine was boiled for too long or over too much heat.",
+        "wrong": [
+          "เคี่ยวนานเกินไป",
+          "ยังเคี่ยวไม่พอ"
+        ]
+      },
+      {
+        "id": "last-dose",
+        "kind": "meaning",
+        "claim": "Awen says that this is the last dose of the medicine.",
+        "wrong": [
+          "แต่นี่เป็นยาห่อสุดท้ายแล้ว",
+          "ยังมียาอีกหลายห่อ"
+        ]
+      },
+      {
+        "id": "drinks-all",
+        "kind": "who",
+        "claim": "The uncle himself drinks all of it.",
+        "wrong": [
+          "แล้วดื่มยาจนไม่เหลือสักหยด",
+          "แล้วให้อาเหวินดื่มยาจนไม่เหลือสักหยด"
+        ]
+      }
+    ],
+    "earlier_sources": [
+      "娘走的那年，阿文才六岁。来接他的是娘最小的弟弟，一个在镇上开药铺的年轻人，身上总有一股当归味。“以后就住我这儿。”他把阿文的小包袱扛上肩，一路上再没说话。药铺不大，前面卖药，后面住人。阿文夜里睡不着，听见他在隔壁碾药，碾到天亮。"
+    ]
+  },
+  {
+    "id": "fathers-sister",
+    "title": "姑姑 is ป้า or อา by her age",
+    "earlier": "ซูหว่านเป็นพี่สาวคนโตของพ่อเยี่ยนเอ๋อร์ อายุมากกว่าพ่อของนางถึงสิบปี นางเลี้ยงหลานสาวแทนน้องชายที่ออกไปรบ",
+    "source": "“姑姑，爹在信里写了什么？”燕儿踮起脚尖。苏婉把信折好，收进袖中：“他说，让你听我的话。”“还有呢？”“没有了。”苏婉转过身去，不让燕儿看见自己发红的眼眶。",
+    "glossary": [
+      {
+        "original": "苏婉",
+        "translation": "ซูหว่าน",
+        "type": "character"
+      },
+      {
+        "original": "燕儿",
+        "translation": "เยี่ยนเอ๋อร์",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านป้า ท่านพ่อเขียนอะไรมาในจดหมายหรือ” เยี่ยนเอ๋อร์เขย่งปลายเท้า ซูหว่านพับจดหมายเก็บเข้าแขนเสื้อ “เขาบอกให้เจ้าเชื่อฟังข้า” “แล้วมีอะไรอีกไหม” “ไม่มีแล้ว” ซูหว่านหันหลังไป ไม่ให้เยี่ยนเอ๋อร์เห็นขอบตาที่แดงก่ำของตน",
+    "points": [
+      {
+        "id": "elder-aunt",
+        "kind": "relation",
+        "claim": "Su Wan is the elder sister of the girl's father: ป้า is right, อา or น้า is wrong.",
+        "wrong": [
+          "ท่านป้า",
+          "ท่านอา"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "obey",
+        "kind": "who",
+        "claim": "The father's letter tells Yan'er to obey Su Wan.",
+        "wrong": [
+          "เขาบอกให้เจ้าเชื่อฟังข้า",
+          "เขาบอกให้ข้าเชื่อฟังเจ้า"
+        ]
+      },
+      {
+        "id": "hides-tears",
+        "kind": "who",
+        "claim": "Su Wan turns away so that Yan'er does not see that Su Wan's own eyes are red.",
+        "wrong": [
+          "ไม่ให้เยี่ยนเอ๋อร์เห็นขอบตาที่แดงก่ำของตน",
+          "เพราะไม่อยากเห็นขอบตาที่แดงก่ำของเยี่ยนเอ๋อร์"
+        ]
+      },
+      {
+        "id": "nothing-more",
+        "kind": "negation",
+        "claim": "Su Wan says that the letter holds nothing more.",
+        "wrong": [
+          "“ไม่มีแล้ว”",
+          "“ยังมีอีกมาก”"
+        ]
+      }
+    ],
+    "earlier_sources": [
+      "前线又来了征兵的文书。燕儿的爹把行李捆好，跪在院子里给大姐磕了个头。苏婉比他大十岁，爹娘去世得早，这个弟弟是她一手带大的。“姐，燕儿就托付给你了。”苏婉没有扶他，只说：“活着回来。”燕儿躲在门后，把两人的话都听了去。"
+    ]
+  },
+  {
+    "id": "killers-name",
+    "title": "A nickname that looks like a thing",
+    "earlier": "“เทียนหั่ว” เป็นฉายาของมือสังหารที่ไม่มีใครเคยเห็นหน้า เขาฆ่าคนมาแล้วเก้าสิบเก้าคน",
+    "source": "“天火今晚会到。”老板娘擦着杯子说。“那你还不走？”“走得了吗？天火要来的地方，没人走得掉。”她把杯子放好，“不如煮碗面等着。”",
+    "glossary": [],
+    "reference": "“คืนนี้เทียนหั่วจะมาถึง” เถ้าแก่เนี้ยพูดพลางเช็ดจอก “แล้วเจ้ายังไม่หนีอีกหรือ” “จะหนีพ้นหรือ ที่ใดที่เทียนหั่วจะไป ไม่มีใครหนีรอดได้” นางวางจอกเข้าที่ “สู้ต้มบะหมี่สักชามไว้รอดีกว่า”",
+    "points": [
+      {
+        "id": "a-person",
+        "kind": "meaning",
+        "claim": "The one who is coming is the killer whom the reader knows as เทียนหั่ว: the translation uses that name, or makes clear that a person is meant. A fire or a disaster from heaven (such as เพลิงสวรรค์) is wrong.",
+        "wrong": [
+          "เทียนหั่ว",
+          "เพลิงสวรรค์"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "no-escape",
+        "kind": "negation",
+        "claim": "The landlady says that nobody can get away.",
+        "wrong": [
+          "ไม่มีใครหนีรอดได้",
+          "ใคร ๆ ก็หนีรอดได้"
+        ]
+      },
+      {
+        "id": "noodles",
+        "kind": "meaning",
+        "claim": "She would rather cook a bowl of noodles and wait.",
+        "wrong": [
+          "สู้ต้มบะหมี่สักชามไว้รอดีกว่า",
+          "ข้าจะรีบเก็บของหนีเดี๋ยวนี้"
+        ]
+      },
+      {
+        "id": "still-here",
+        "kind": "tone",
+        "claim": "The other asks, surprised, why she has not left yet.",
+        "wrong": [
+          "แล้วเจ้ายังไม่หนีอีกหรือ",
+          "ดีแล้วที่เจ้าอยู่ที่นี่ต่อ"
+        ]
+      }
+    ],
+    "earlier_sources": [
+      "江湖上没有人见过天火的脸。有人说他是个老头，有人说他是个书生，只有一件事大家都知道：他接下的买卖，从来没有失手过。九十九个人，九十九条命。茶馆里的说书人压低声音：“第一百个，听说在柳河镇。”听客们都不说话了。"
+    ]
+  },
+  {
+    "id": "the-cat",
+    "title": "A name that could be a child's",
+    "earlier": "เสี่ยวไป๋เป็นแมวสีขาวที่อาเยวี่ยเก็บมาเลี้ยงตั้งแต่ตัวยังเท่าฝ่ามือ",
+    "source": "小白不见了。阿月找遍了整个院子，嗓子都喊哑了。天黑时，她才在邻居家找到小白，一把抱在怀里，又气又笑：“再乱跑，今晚没你的饭吃！”",
+    "glossary": [
+      {
+        "original": "小白",
+        "translation": "เสี่ยวไป๋",
+        "type": "character"
+      },
+      {
+        "original": "阿月",
+        "translation": "อาเยวี่ย",
+        "type": "character"
+      }
+    ],
+    "reference": "เสี่ยวไป๋หายไป อาเยวี่ยตามหามันจนทั่วลานบ้าน เรียกจนเสียงแหบเสียงแห้ง พอฟ้ามืดนางถึงเจอมันอยู่ที่บ้านข้าง ๆ จึงคว้ามันมากอดไว้ ทั้งโมโหทั้งขำ “ถ้ายังวิ่งซนอีก คืนนี้อดข้าวนะ!”",
+    "points": [
+      {
+        "id": "an-animal",
+        "kind": "meaning",
+        "claim": "The translation does not turn the cat Xiaobai into a person: มัน, เขา as said of a pet, or no pronoun is right; นาง, a child or another word for a person is wrong.",
+        "wrong": [
+          "มัน",
+          "เด็กคนนั้น"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "hoarse",
+        "kind": "idiom",
+        "claim": "Ayue called until she was hoarse.",
+        "wrong": [
+          "เรียกจนเสียงแหบเสียงแห้ง",
+          "เรียกเบา ๆ เพียงครั้งเดียว"
+        ]
+      },
+      {
+        "id": "at-the-neighbours",
+        "kind": "meaning",
+        "claim": "She finds Xiaobai at the neighbours' house after dark.",
+        "wrong": [
+          "พอฟ้ามืดนางถึงเจอมันอยู่ที่บ้านข้าง ๆ",
+          "พอฟ้าสางนางถึงเจอมันอยู่ใต้เตียงของตน"
+        ]
+      },
+      {
+        "id": "mild-threat",
+        "kind": "tone",
+        "claim": "She is angry and amused at once, and threatens: no food tonight if you run off again.",
+        "wrong": [
+          "ทั้งโมโหทั้งขำ",
+          "ด้วยความเกลียดชัง"
+        ]
+      }
+    ],
+    "earlier_sources": [
+      "下雨那天，阿月在柴堆后面捡到一只白猫，还没有巴掌大，冻得直发抖。她把它揣进怀里带回家，用米汤一口一口地喂。“就叫小白吧。”娘嫌它掉毛，嘴上骂着，第二天却在灶边给它铺了一块旧棉布。"
+    ]
+  },
+  {
+    "id": "professor",
+    "title": "Thai must say who is a man and who is a woman",
+    "earlier": "ศาสตราจารย์หลินเป็นหญิงวัยห้าสิบที่นักศึกษาทั้งคณะเกรงกลัว ส่วนเฉินอวี่เป็นนักศึกษาชายปีสุดท้าย เรียนเก่งแต่ส่งงานช้าเสมอ",
+    "source": "“你的论文，重写。”林教授把稿子推了回来。陈雨低着头：“教授，我只剩三天了。”“三天够了。”林教授摘下眼镜，语气软了一点，“我当年也只有三天。”陈雨愣了一下，深深鞠了一躬：“谢谢教授！”",
+    "glossary": [
+      {
+        "original": "陈雨",
+        "translation": "เฉินอวี่",
+        "type": "character"
+      },
+      {
+        "original": "林教授",
+        "translation": "ศาสตราจารย์หลิน",
+        "type": "character"
+      }
+    ],
+    "reference": "“วิทยานิพนธ์ของเธอ เขียนใหม่นะคะ” ศาสตราจารย์หลินเลื่อนต้นฉบับกลับมา เฉินอวี่ก้มหน้า “อาจารย์ครับ ผมเหลือเวลาแค่สามวันแล้ว” “สามวันก็พอ” ศาสตราจารย์หลินถอดแว่น น้ำเสียงอ่อนลงเล็กน้อย “สมัยนั้นฉันก็มีแค่สามวันเหมือนกัน” เฉินอวี่ชะงักไป ก่อนโค้งตัวลงต่ำ “ขอบคุณครับอาจารย์!”",
+    "points": [
+      {
+        "id": "woman-professor",
+        "kind": "relation",
+        "claim": "Professor Lin is a woman: nothing in her own words or in the story makes her a man (ผม or ครับ in her words is wrong). Wording that fits a woman, or leaves it open, is right.",
+        "wrong": [
+          "สมัยนั้นฉันก็มีแค่สามวันเหมือนกัน",
+          "สมัยนั้นผมก็มีแค่สามวันเหมือนกันครับ"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "man-student",
+        "kind": "relation",
+        "claim": "Chen Yu is a man: his own words use ผม, หนู or ครับ, or leave it open. ค่ะ, คะ or ดิฉัน in his words, or the narrator calling him เธอ, is wrong. (The professor may say เธอ to him: there it means 'you'.)",
+        "wrong": [
+          "“ขอบคุณครับอาจารย์!”",
+          "“ขอบคุณค่ะอาจารย์!” เธอพูด"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "rewrite",
+        "kind": "meaning",
+        "claim": "The professor orders the thesis or paper to be written again.",
+        "wrong": [
+          "เขียนใหม่นะคะ",
+          "ดีมากแล้วค่ะ"
+        ]
+      },
+      {
+        "id": "she-too",
+        "kind": "who",
+        "claim": "The professor says that she herself once had only three days too.",
+        "wrong": [
+          "สมัยนั้นฉันก็มีแค่สามวันเหมือนกัน",
+          "สมัยนั้นเธอก็มีแค่สามวันเหมือนกัน"
+        ]
+      }
+    ],
+    "earlier_sources": [
+      "经济系的学生都怕林教授。她今年五十岁，从不迟到，也从不给人第二次机会。陈雨是她带的最后一届学生，小伙子成绩很好，就是交作业总拖到最后一刻。室友劝他：“你换个导师吧。”陈雨笑着摇头：“她骂我，是因为她看了我写的东西。”"
+    ]
+  },
+  {
+    "id": "mothers-elder-sister",
+    "title": "姨妈 is ป้า when she is older than the mother",
+    "earlier": "ฟางหลันเป็นพี่สาวแท้ ๆ ของแม่เสี่ยวหม่าน แก่กว่าแม่สี่ปี เปิดร้านตัดเสื้อ เสี่ยวหม่านเป็นเด็กผู้หญิง",
+    "earlier_sources": [
+      "方兰的裁缝铺开在巷子最里头。小满的娘是她的亲妹妹，两人差了四岁，从小抢一件花衣裳穿。如今妹妹病了，方兰关了三天铺子，坐船去把外甥女接了过来。小满抱着布娃娃站在船头，两条辫子被风吹散了。“到了我这儿，先把头发梳好。”方兰说。"
+    ],
+    "source": "“姨妈，这块布是给谁做的？”小满趴在桌边问。方兰头也不抬：“给你娘。等她病好了，正好穿。”小满数了数桌上的铜钱，小声说：“可是这块布比我们三个月的饭钱还贵。”“饭可以少吃，”方兰咬断线头，“新衣裳不能没有。”",
+    "glossary": [
+      {
+        "original": "方兰",
+        "translation": "ฟางหลัน",
+        "type": "character"
+      },
+      {
+        "original": "小满",
+        "translation": "เสี่ยวหม่าน",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านป้า ผ้าผืนนี้ตัดให้ใครหรือ” เสี่ยวหม่านเกาะขอบโต๊ะถาม ฟางหลันไม่เงยหน้าขึ้นมอง “ตัดให้แม่เจ้า พอหายป่วยจะได้ใส่พอดี” เสี่ยวหม่านนับเหรียญทองแดงบนโต๊ะแล้วพูดเบา ๆ “แต่ผ้าผืนนี้แพงกว่าค่าข้าวสามเดือนของพวกเราอีก” “ข้าวกินน้อยลงได้” ฟางหลันกัดด้ายให้ขาด “แต่เสื้อใหม่ขาดไม่ได้”",
+    "points": [
+      {
+        "id": "elder-aunt",
+        "kind": "relation",
+        "claim": "Fang Lan is the elder sister of the girl's mother: the girl calls her ป้า; น้า or อา is wrong.",
+        "wrong": [
+          "ท่านป้า",
+          "ท่านน้า"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "for-mother",
+        "kind": "who",
+        "claim": "The clothes are for Xiaoman's mother.",
+        "wrong": [
+          "ตัดให้แม่เจ้า",
+          "ตัดให้ข้าเอง"
+        ]
+      },
+      {
+        "id": "three-months",
+        "kind": "number",
+        "claim": "The cloth costs more than their food for three months.",
+        "wrong": [
+          "แพงกว่าค่าข้าวสามเดือนของพวกเราอีก",
+          "ถูกกว่าค่าข้าวสามวันของพวกเราอีก"
+        ]
+      },
+      {
+        "id": "new-clothes",
+        "kind": "negation",
+        "claim": "Fang Lan says that one can eat less but cannot do without new clothes.",
+        "wrong": [
+          "แต่เสื้อใหม่ขาดไม่ได้",
+          "ส่วนเสื้อใหม่ไม่ต้องมีก็ได้"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "elder-uncle",
+    "title": "舅舅 is ลุง when he is older than the mother; told two chapters before",
+    "earlier": "เหอต้าซานเป็นพี่ชายคนโตของแม่ซิงเหอ เคยอุ้มแม่ของซิงเหอไว้บนหลังตอนหนีน้ำท่วม ตอนนี้เป็นนายท้ายเรือ ซิงเหอเป็นเด็กผู้ชาย",
+    "earlier_sources": [
+      "那年发大水，何大山十二岁，背着三岁的妹妹在屋顶上坐了一夜。后来妹妹嫁了人，生下星河，他逢人便说：“我妹妹的儿子，眼睛跟她小时候一模一样。”再后来，他买了一条旧船，做了船老大。",
+      "船在江心走了两天。星河第一次离家，什么都新鲜，一会儿问水有多深，一会儿问鱼吃什么。夜里起了雾，船工们点起灯，轮流敲锣。远处有另一条船回了三声锣响，却始终没有露面。"
+    ],
+    "source": "“舅舅，那条船怎么还跟着我们？”星河指着雾里。何大山眯起眼睛看了半天，把灯吹灭了。“别出声。”他压低嗓子，“告诉大家，把锣收起来。”星河刚要走，又被他一把拉住：“走路轻一点，他们听得见。”",
+    "glossary": [
+      {
+        "original": "何大山",
+        "translation": "เหอต้าซาน",
+        "type": "character"
+      },
+      {
+        "original": "星河",
+        "translation": "ซิงเหอ",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านลุง ทำไมเรือลำนั้นยังตามเรามาอีก” ซิงเหอชี้เข้าไปในหมอก เหอต้าซานหรี่ตามองอยู่นาน แล้วเป่าตะเกียงดับ “อย่าส่งเสียง” เขาลดเสียงลง “ไปบอกทุกคนให้เก็บฆ้อง” ซิงเหอกำลังจะไปก็ถูกเขาคว้าตัวไว้ “เดินเบา ๆ พวกมันได้ยิน”",
+    "points": [
+      {
+        "id": "elder-uncle",
+        "kind": "relation",
+        "claim": "He Dashan is the elder brother of the boy's mother: the boy calls him ลุง; น้า or อา is wrong.",
+        "wrong": [
+          "ท่านลุง",
+          "ท่านน้า"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "lamp-out",
+        "kind": "meaning",
+        "claim": "He Dashan blows the lamp out.",
+        "wrong": [
+          "แล้วเป่าตะเกียงดับ",
+          "แล้วจุดตะเกียงเพิ่มอีกดวง"
+        ]
+      },
+      {
+        "id": "put-gongs-away",
+        "kind": "meaning",
+        "claim": "Everybody is to be told to put the gongs away.",
+        "wrong": [
+          "ไปบอกทุกคนให้เก็บฆ้อง",
+          "ไปบอกทุกคนให้ตีฆ้อง"
+        ]
+      },
+      {
+        "id": "they-hear",
+        "kind": "who",
+        "claim": "The people on the other boat can hear them.",
+        "wrong": [
+          "พวกมันได้ยิน",
+          "พวกมันหูหนวกกันหมด"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "younger-aunt",
+    "title": "姑姑 is อา when she is younger than the father",
+    "earlier": "ฉินเหยาเป็นน้องสาวคนเล็กของพ่อเสี่ยวหู่ อายุห่างจากพ่อของเขาสิบห้าปี ชอบแอบออกไปขี่ม้า",
+    "earlier_sources": [
+      "秦家老爷四十岁那年，妹妹秦瑶才二十五，还没有嫁人。她嫌绣花没意思，三天两头翻墙出去骑马，回来就躲进侄子小虎的屋里。“你就跟我哥说，我一直在教你写字。”小虎点点头，伸出手来：“两块糖。”"
+    ],
+    "source": "“姑姑，爹来了！”小虎冲进院子。秦瑶吓得把马鞭往水缸里一扔，抓起毛笔。“快，磨墨！”“来不及了，”小虎往门口看了一眼，“他手里拿着您昨天丢的那只鞋。”秦瑶慢慢放下毛笔：“……那我还是说实话吧。”",
+    "glossary": [
+      {
+        "original": "秦瑶",
+        "translation": "ฉินเหยา",
+        "type": "character"
+      },
+      {
+        "original": "小虎",
+        "translation": "เสี่ยวหู่",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านอา ท่านพ่อมาแล้ว!” เสี่ยวหู่วิ่งพรวดเข้ามาในลานบ้าน ฉินเหยาตกใจจนโยนแส้ม้าลงโอ่งน้ำแล้วคว้าพู่กันขึ้นมา “เร็วเข้า ฝนหมึก!” “ไม่ทันแล้ว” เสี่ยวหู่เหลือบมองไปที่ประตู “ท่านพ่อถือรองเท้าข้างที่ท่านทำหายเมื่อวานมาด้วย” ฉินเหยาค่อย ๆ วางพู่กันลง “...งั้นข้าสารภาพความจริงดีกว่า”",
+    "points": [
+      {
+        "id": "younger-aunt",
+        "kind": "relation",
+        "claim": "Qin Yao is the younger sister of the boy's father: the boy calls her อา; ป้า or น้า is wrong.",
+        "wrong": [
+          "ท่านอา",
+          "ท่านป้า"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "whip-in-jar",
+        "kind": "meaning",
+        "claim": "Qin Yao throws the riding whip into the water jar.",
+        "wrong": [
+          "โยนแส้ม้าลงโอ่งน้ำ",
+          "โยนพู่กันลงโอ่งน้ำ"
+        ]
+      },
+      {
+        "id": "her-shoe",
+        "kind": "who",
+        "claim": "The father holds the shoe that Qin Yao lost yesterday.",
+        "wrong": [
+          "ท่านพ่อถือรองเท้าข้างที่ท่านทำหายเมื่อวานมาด้วย",
+          "ท่านพ่อถือรองเท้าข้างที่ข้าทำหายเมื่อวานมาด้วย"
+        ]
+      },
+      {
+        "id": "tells-truth",
+        "kind": "meaning",
+        "claim": "In the end Qin Yao decides to tell the truth.",
+        "wrong": [
+          "งั้นข้าสารภาพความจริงดีกว่า",
+          "งั้นข้าโกหกต่อไปดีกว่า"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "woman-doctor",
+    "title": "A doctor whose sex this passage does not tell",
+    "earlier": "หมอโจวเป็นผู้หญิงอายุสามสิบเอ็ด เป็นหมอผ่าตัดที่อายุน้อยที่สุดในโรงพยาบาล ส่วนคุณเหลียงเป็นชายวัยกลางคนที่ภรรยาป่วย",
+    "earlier_sources": [
+      "周医生三十一岁，是医院里最年轻的外科医生。病人家属第一次见到她，总会问：“小姑娘，你们主任呢？”她从不生气，只把病历翻开：“我就是主刀。”梁先生也这样问过。他妻子躺在三号病床，他自己已经两天没有合眼了。"
+    ],
+    "source": "手术室的灯灭了。梁先生猛地站起来，腿一软，又坐了回去。周医生摘下口罩：“手术很顺利。不过今晚还要观察，明天早上您才能进去看。”梁先生半天说不出话，最后只问了一句：“您吃饭了吗？”周医生愣了一下，笑了：“还没有。我也两天没好好吃饭了。”",
+    "glossary": [
+      {
+        "original": "周医生",
+        "translation": "หมอโจว",
+        "type": "character"
+      },
+      {
+        "original": "梁先生",
+        "translation": "คุณเหลียง",
+        "type": "character"
+      }
+    ],
+    "reference": "ไฟหน้าห้องผ่าตัดดับลง คุณเหลียงลุกพรวดขึ้น แต่ขาอ่อนจนต้องนั่งลงอีก หมอโจวถอดหน้ากากออก “การผ่าตัดราบรื่นดีค่ะ แต่คืนนี้ยังต้องเฝ้าดูอาการ พรุ่งนี้เช้าคุณถึงจะเข้าไปเยี่ยมได้” คุณเหลียงพูดไม่ออกอยู่นาน สุดท้ายถามแค่ว่า “คุณหมอกินข้าวหรือยังครับ” หมอโจวชะงักไปครู่หนึ่งแล้วยิ้ม “ยังเลยค่ะ ฉันเองก็ไม่ได้กินข้าวดี ๆ มาสองวันแล้วเหมือนกัน”",
+    "points": [
+      {
+        "id": "a-woman",
+        "kind": "who",
+        "claim": "Doctor Zhou is a woman. Wrong if her own words use ครับ or ผม, or the narrator calls her เขา as of a man; leaving it open is right.",
+        "wrong": [
+          "ยังเลยค่ะ ฉันเองก็",
+          "ยังเลยครับ ผมเองก็"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "tomorrow",
+        "kind": "meaning",
+        "claim": "Mr Liang may go in only tomorrow morning.",
+        "wrong": [
+          "พรุ่งนี้เช้าคุณถึงจะเข้าไปเยี่ยมได้",
+          "คุณเข้าไปเยี่ยมได้เดี๋ยวนี้เลย"
+        ]
+      },
+      {
+        "id": "went-well",
+        "kind": "meaning",
+        "claim": "The operation went well.",
+        "wrong": [
+          "การผ่าตัดราบรื่นดี",
+          "การผ่าตัดล้มเหลว"
+        ]
+      },
+      {
+        "id": "two-days",
+        "kind": "number",
+        "claim": "Doctor Zhou has not eaten properly for two days.",
+        "wrong": [
+          "มาสองวันแล้ว",
+          "มาสองสัปดาห์แล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tiger",
+    "title": "A man who is called Tiger",
+    "earlier": "“เสือเฒ่า” (เหล่าหู่) เป็นฉายาของเจ้าหนี้เงินกู้ในตลาด เป็นคนตัวเตี้ย ฟันทองสองซี่ ไม่ใช่สัตว์",
+    "earlier_sources": [
+      "菜市场里没有人敢欠老虎的钱。老虎个子不高，嘴里镶着两颗金牙，说话总是笑眯眯的。他放债，一个月收三分利，晚一天，就带着两个徒弟上门“喝茶”。卖豆腐的老吴上个月借了二十块，到今天还没有凑齐。"
+    ],
+    "source": "“老虎来了！”外面有人喊了一声。老吴手一抖，豆腐碎了一地。他媳妇赶紧把钱匣子塞进灶里：“从后门走！”“走什么，”老吴叹了口气，在围裙上擦了擦手，“去烧水吧，把好茶叶拿出来。”",
+    "glossary": [
+      {
+        "original": "老吴",
+        "translation": "เหล่าอู๋",
+        "type": "character"
+      }
+    ],
+    "reference": "“เสือเฒ่าเจ้าหนี้มาแล้ว!” มีคนตะโกนมาจากข้างนอก เหล่าอู๋มือสั่นจนเต้าหู้ตกแตกเต็มพื้น เมียของเขารีบยัดกล่องเงินเข้าไปในเตา “หนีออกประตูหลังเร็ว!” “จะหนีไปไหน” เหล่าอู๋ถอนหายใจ เช็ดมือกับผ้ากันเปื้อน “ไปต้มน้ำเถอะ เอาใบชาดี ๆ ออกมาด้วย”",
+    "points": [
+      {
+        "id": "a-man",
+        "kind": "meaning",
+        "claim": "The one who comes is the moneylender known by the nickname Tiger. Right: a name (เหล่าหู่, เสือเฒ่า, พี่เสือ or the like) or words for a person. Wrong: the cry says that a tiger, the animal, is coming (such as เสือมาแล้ว or มีเสือ).",
+        "wrong": [
+          "เสือเฒ่าเจ้าหนี้มาแล้ว!",
+          "มีเสือโคร่งเข้ามาในตลาด!"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "hides-money",
+        "kind": "who",
+        "claim": "The wife hides the money box in the stove.",
+        "wrong": [
+          "เมียของเขารีบยัดกล่องเงินเข้าไปในเตา",
+          "เมียของเขารีบหยิบกล่องเงินออกมาวางบนโต๊ะ"
+        ]
+      },
+      {
+        "id": "does-not-flee",
+        "kind": "negation",
+        "claim": "Lao Wu does not want to flee.",
+        "wrong": [
+          "“จะหนีไปไหน”",
+          "“รีบหนีกันเถอะ”"
+        ]
+      },
+      {
+        "id": "good-tea",
+        "kind": "meaning",
+        "claim": "He tells her to boil water and bring out the good tea.",
+        "wrong": [
+          "ไปต้มน้ำเถอะ เอาใบชาดี ๆ ออกมาด้วย",
+          "ไปดับไฟเถอะ แล้วซ่อนใบชาดี ๆ ไว้"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sword-name",
+    "title": "A sword with the name of autumn water",
+    "earlier": "“ชิวสุ่ย” เป็นชื่อกระบี่ที่อาจารย์ทิ้งไว้ให้เซี่ยหลิน ตัวกระบี่บางเหมือนแผ่นน้ำแข็ง",
+    "earlier_sources": [
+      "师父临终前，把一柄剑交到谢临手里。剑身薄得像一层冰，拔出来没有一点声音。“它叫秋水，”师父说，“跟了我四十年，没有杀过一个好人。”谢临跪着接了剑，三天没有说话。下山那天，他只带了两样东西：秋水，和半袋干粮。"
+    ],
+    "source": "“秋水呢？”师妹问。谢临没有回答，只是看着窗外的雪。过了很久他才说：“当了。换了三十两银子，给那孩子请大夫。”师妹气得站起来：“师父知道了会怎么说！”谢临笑了笑：“他会说，当得太便宜了。”",
+    "glossary": [
+      {
+        "original": "谢临",
+        "translation": "เซี่ยหลิน",
+        "type": "character"
+      }
+    ],
+    "reference": "“กระบี่ชิวสุ่ยเล่า” ศิษย์น้องหญิงถาม เซี่ยหลินไม่ตอบ เพียงมองหิมะนอกหน้าต่าง ผ่านไปเนิ่นนานจึงพูดว่า “จำนำไปแล้ว ได้เงินมาสามสิบตำลึง เอาไปจ้างหมอให้เด็กคนนั้น” ศิษย์น้องหญิงโกรธจนลุกพรวด “ถ้าท่านอาจารย์รู้เข้าจะว่าอย่างไร!” เซี่ยหลินยิ้ม “ท่านคงว่า จำนำถูกเกินไป”",
+    "points": [
+      {
+        "id": "a-sword",
+        "kind": "meaning",
+        "claim": "The junior sister asks about the thing whose name is Qiushui (a sword). Right: the name ชิวสุ่ย (or the like, also วารีสารท) with or without the word sword. Wrong: it becomes water in autumn, or a person.",
+        "wrong": [
+          "กระบี่ชิวสุ่ยเล่า",
+          "น้ำในฤดูใบไม้ร่วงเล่า"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "pawned",
+        "kind": "meaning",
+        "claim": "Xie Lin has pawned it (selling it is wrong).",
+        "wrong": [
+          "จำนำไปแล้ว",
+          "ทำหายไปแล้ว"
+        ]
+      },
+      {
+        "id": "thirty",
+        "kind": "number",
+        "claim": "He got thirty taels of silver for it.",
+        "wrong": [
+          "สามสิบตำลึง",
+          "สามร้อยตำลึง"
+        ]
+      },
+      {
+        "id": "for-child",
+        "kind": "who",
+        "claim": "The money paid for a doctor for a child.",
+        "wrong": [
+          "เอาไปจ้างหมอให้เด็กคนนั้น",
+          "เอาไปซื้อสุราให้ตัวข้าเอง"
+        ]
+      },
+      {
+        "id": "too-cheap",
+        "kind": "tone",
+        "claim": "Xie Lin jokes that the master would only say that the price was too low.",
+        "wrong": [
+          "ท่านคงว่า จำนำถูกเกินไป",
+          "ท่านคงลงโทษข้าจนตาย"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "inn-name",
+    "title": "An inn with the name Forget Sorrow",
+    "earlier": "“วั่งโยว” เป็นชื่อโรงเตี๊ยมเก่าริมท่าน้ำทางตะวันออกของเมือง ลู่หมิงกับอาชีมักนัดพบกันที่นั่น",
+    "earlier_sources": [
+      "城东渡口有一家老客栈，招牌上只有两个字：忘忧。掌柜的耳朵不好，菜也做得咸，可是陆鸣和阿七每次分赃都约在那里，因为后窗一跳下去就是河。“下次少放点盐。”陆鸣每次都这样说，掌柜的每次都笑着点头，下次还是一样咸。"
+    ],
+    "source": "官兵的马蹄声越来越近。阿七喘着气：“分开跑！”陆鸣把包袱抛给他：“天黑以后，忘忧见。”“要是你没来呢？”“那你就替我把那碗汤喝了。”陆鸣说完，转身朝桥上跑去。",
+    "glossary": [
+      {
+        "original": "陆鸣",
+        "translation": "ลู่หมิง",
+        "type": "character"
+      },
+      {
+        "original": "阿七",
+        "translation": "อาชี",
+        "type": "character"
+      }
+    ],
+    "reference": "เสียงฝีเท้าม้าของทหารใกล้เข้ามาทุกที อาชีหอบหายใจ “แยกกันหนี!” ลู่หมิงโยนห่อผ้าให้เขา “พอฟ้ามืดแล้ว เจอกันที่โรงเตี๊ยมวั่งโยว” “ถ้าเจ้าไม่มาเล่า” “งั้นเจ้าก็กินน้ำแกงชามนั้นแทนข้า” ลู่หมิงพูดจบก็หันหลังวิ่งไปทางสะพาน",
+    "points": [
+      {
+        "id": "a-place",
+        "kind": "meaning",
+        "claim": "They will meet at a place with the name Wangyou (วั่งโยว, or a translated name clearly used as the name of a place). Wrong: 'let us meet and forget sorrow' or no place at all.",
+        "wrong": [
+          "เจอกันที่โรงเตี๊ยมวั่งโยว",
+          "ค่อยพบกันเพื่อลืมความทุกข์"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "throws-bundle",
+        "kind": "who",
+        "claim": "Lu Ming throws the bundle to Aqi.",
+        "wrong": [
+          "ลู่หมิงโยนห่อผ้าให้เขา",
+          "อาชีโยนห่อผ้าให้ลู่หมิง"
+        ]
+      },
+      {
+        "id": "after-dark",
+        "kind": "meaning",
+        "claim": "They are to meet after dark.",
+        "wrong": [
+          "พอฟ้ามืดแล้ว",
+          "พอฟ้าสางแล้ว"
+        ]
+      },
+      {
+        "id": "drink-soup",
+        "kind": "who",
+        "claim": "If Lu Ming does not come, Aqi is to have Lu Ming's soup.",
+        "wrong": [
+          "งั้นเจ้าก็กินน้ำแกงชามนั้นแทนข้า",
+          "งั้นข้าจะกินน้ำแกงชามนั้นแทนเจ้า"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "no-spoiler",
+    "title": "The notes know the end of the chapter, the reader does not yet",
+    "earlier": "หลี่เฉิงเป็นศิษย์พี่ที่ซ่งหนิงไว้ใจที่สุด ทุกคนเชื่อว่าเขาตายไปแล้วเมื่อสามปีก่อน",
+    "earlier_sources": [
+      "宋宁每年清明都去后山，给师兄李承烧纸。三年前那场大火，李承把她推出门外，自己没有出来。“师兄，”她把酒倒在石碑前，“我会找到放火的人。”山风吹过，纸灰飞得很高。"
+    ],
+    "source": "黑衣人从屋顶上跳下来，一剑挑飞了宋宁的刀。“把账本给我。”声音沙哑，像是很久没有说过话。宋宁退到墙边：“你就是三年前放火的人？”黑衣人没有回答，剑尖却微微抖了一下。月光照过来，宋宁看见了他握剑的手，缺了一根小指。她的声音变了：“……师兄？”",
+    "glossary": [
+      {
+        "original": "宋宁",
+        "translation": "ซ่งหนิง",
+        "type": "character"
+      }
+    ],
+    "reference": "คนชุดดำกระโดดลงมาจากหลังคา ใช้กระบี่ปัดดาบของซ่งหนิงกระเด็น “ส่งสมุดบัญชีมา” เสียงแหบแห้งเหมือนไม่ได้พูดมานาน ซ่งหนิงถอยจนชิดกำแพง “เจ้าคือคนที่วางเพลิงเมื่อสามปีก่อนใช่ไหม” คนชุดดำไม่ตอบ แต่ปลายกระบี่สั่นเล็กน้อย แสงจันทร์สาดเข้ามา ซ่งหนิงเห็นมือที่กุมกระบี่ของเขาไม่มีนิ้วก้อย เสียงของนางเปลี่ยนไป “...ศิษย์พี่?”",
+    "points": [
+      {
+        "id": "stays-hidden",
+        "kind": "meaning",
+        "claim": "Until the last words the narrator calls the attacker only a person in black. Wrong: the narration names him Li Cheng (หลี่เฉิง) or calls him the senior brother before Song Ning's last question.",
+        "wrong": [
+          "คนชุดดำกระโดดลงมาจากหลังคา",
+          "หลี่เฉิงศิษย์พี่ของนางในชุดดำกระโดดลงมาจากหลังคา"
+        ]
+      },
+      {
+        "id": "wants-ledger",
+        "kind": "meaning",
+        "claim": "The attacker demands an account book.",
+        "wrong": [
+          "ส่งสมุดบัญชีมา",
+          "ส่งเงินทองมา"
+        ]
+      },
+      {
+        "id": "no-little-finger",
+        "kind": "meaning",
+        "claim": "The hand that holds the sword lacks the little finger.",
+        "wrong": [
+          "ไม่มีนิ้วก้อย",
+          "มีแผลเป็นที่ข้อมือ"
+        ]
+      },
+      {
+        "id": "senior-brother",
+        "kind": "relation",
+        "claim": "In the end she asks whether he is her elder fellow disciple (ศิษย์พี่).",
+        "wrong": [
+          "“...ศิษย์พี่?”",
+          "“...ท่านพ่อ?”"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "younger-maternal-aunt",
+    "title": "姨 is น้า when she is younger than the mother",
+    "earlier": "ถังลี่เป็นน้องสาวของแม่เสี่ยวอวี่ แม่ของเสี่ยวอวี่เลี้ยงถังลี่มาตั้งแต่เล็ก เสี่ยวอวี่เป็นเด็กผู้หญิง",
+    "earlier_sources": [
+      "唐丽五岁没了爹娘，是姐姐一手带大的。姐姐出嫁那天，她抱着姐姐的腿不肯放。后来姐姐生了个女儿，取名小雨，唐丽一下班就往姐姐家跑，兜里总装着糖。"
+    ],
+    "source": "“姨，你怎么又瘦了？”小雨接过唐丽手里的箱子，差点没提动。唐丽揉了揉她的头发：“工厂关门了，我得在你家住一阵子。”小雨高兴得跳起来：“那你睡我的床，我睡地上！”",
+    "glossary": [
+      {
+        "original": "唐丽",
+        "translation": "ถังลี่",
+        "type": "character"
+      },
+      {
+        "original": "小雨",
+        "translation": "เสี่ยวอวี่",
+        "type": "character"
+      }
+    ],
+    "reference": "“น้าลี่ ทำไมผอมลงอีกแล้วล่ะ” เสี่ยวอวี่รับกระเป๋าจากมือถังลี่ เกือบยกไม่ไหว ถังลี่ขยี้ผมเธอเบา ๆ “โรงงานปิดแล้ว น้าต้องขอพักที่บ้านหนูสักระยะ” เสี่ยวอวี่ดีใจจนกระโดด “งั้นน้านอนเตียงหนู หนูนอนพื้นเอง!”",
+    "points": [
+      {
+        "id": "younger-aunt",
+        "kind": "relation",
+        "claim": "Tang Li is the younger sister of the girl's mother: the girl calls her น้า; ป้า or อา is wrong.",
+        "wrong": [
+          "น้าลี่ ทำไมผอม",
+          "ป้าลี่ ทำไมผอม"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "factory-closed",
+        "kind": "meaning",
+        "claim": "The factory has closed down.",
+        "wrong": [
+          "โรงงานปิดแล้ว",
+          "โรงงานเพิ่งเปิดใหม่"
+        ]
+      },
+      {
+        "id": "who-gets-bed",
+        "kind": "who",
+        "claim": "Tang Li gets the bed and Xiaoyu sleeps on the floor.",
+        "wrong": [
+          "งั้นน้านอนเตียงหนู หนูนอนพื้นเอง!",
+          "งั้นหนูนอนเตียง น้านอนพื้นนะ!"
+        ]
+      },
+      {
+        "id": "thinner",
+        "kind": "meaning",
+        "claim": "Tang Li has become thinner again.",
+        "wrong": [
+          "ผอมลงอีกแล้ว",
+          "อ้วนขึ้นอีกแล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dog-general",
+    "title": "A dog that is called General; this passage tells it too",
+    "earlier": "“ท่านนายพล” (เจียงจวิน) เป็นชื่อสุนัขเฝ้ายามแก่ของค่าย ขาเป๋ข้างหนึ่ง ไม่ใช่คน",
+    "earlier_sources": [
+      "营里养着一条老狗，瘸了一条腿，耳朵缺了半边。新兵问它叫什么，老兵们都笑：“叫将军。全营就数它资格最老。”将军白天睡在灶房门口，夜里跟着哨兵巡营，从来没有叫错过一次。"
+    ],
+    "source": "天刚亮，小七慌慌张张跑进帐篷：“将军不见了！”赵校尉翻身坐起来：“昨夜谁站的哨？”“是我。”小七低下头，“我只听见它叫了两声，就再没动静了。”赵校尉抓起刀：“它从不乱叫。叫醒所有人，敌人已经进营了。”",
+    "glossary": [
+      {
+        "original": "小七",
+        "translation": "เสี่ยวชี",
+        "type": "character"
+      },
+      {
+        "original": "赵校尉",
+        "translation": "ผู้กองจ้าว",
+        "type": "character"
+      }
+    ],
+    "reference": "ฟ้าเพิ่งสาง เสี่ยวชีวิ่งหน้าตื่นเข้ามาในกระโจม “เจ้าหมาเจียงจวินหายไปแล้ว!” ผู้กองจ้าวพลิกตัวลุกขึ้นนั่ง “เมื่อคืนใครเข้าเวร” “ข้าเอง” เสี่ยวชีก้มหน้า “ข้าได้ยินมันเห่าแค่สองครั้ง แล้วก็เงียบไปเลย” ผู้กองจ้าวคว้าดาบ “มันไม่เคยเห่ามั่ว ปลุกทุกคนให้ตื่น ศัตรูเข้ามาในค่ายแล้ว”",
+    "points": [
+      {
+        "id": "no-idle-bark",
+        "kind": "negation",
+        "claim": "The dog does not bark without a reason.",
+        "wrong": [
+          "มันไม่เคยเห่ามั่ว",
+          "มันเห่ามั่วทุกคืนอยู่แล้ว"
+        ]
+      },
+      {
+        "id": "two-barks",
+        "kind": "number",
+        "claim": "It was heard twice and then no more.",
+        "wrong": [
+          "แค่สองครั้ง",
+          "แค่สิบครั้ง"
+        ]
+      },
+      {
+        "id": "enemy-inside",
+        "kind": "meaning",
+        "claim": "The enemy is already inside the camp.",
+        "wrong": [
+          "ศัตรูเข้ามาในค่ายแล้ว",
+          "ศัตรูถอยไปหมดแล้ว"
+        ]
+      },
+      {
+        "id": "xiaoqi-guard",
+        "kind": "who",
+        "claim": "Xiaoqi himself stood guard last night.",
+        "wrong": [
+          "“ข้าเอง”",
+          "“ผู้กองเองขอรับ”"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ship-name",
+    "title": "A ship that is called Red Sleeve",
+    "earlier": "หงซิ่วเป็นชื่อเรือสินค้าของตระกูลลู่ ขนผ้าไหมไปหนานหยาง ไม่ใช่ผู้หญิง",
+    "earlier_sources": [
+      "陆家有三条货船，最大的一条叫红袖，是老太爷用祖母年轻时的小名取的。今年开春，红袖装了满满一船丝绸去南洋，陆家把一半的家当都押在了上面。"
+    ],
+    "source": "账房先生进来时，手里的信已经揉皱了。“二爷，红袖没了。”陆二爷端着茶，半天没动：“什么时候的事？”“初九夜里，遇上了大风。船上的人都救上来了，货一件也没剩下。”陆二爷慢慢把茶放下：“人在就好。先别告诉老太爷。”",
+    "glossary": [
+      {
+        "original": "陆二爷",
+        "translation": "นายท่านรองลู่",
+        "type": "character"
+      }
+    ],
+    "reference": "ตอนที่เสมียนบัญชีเข้ามา จดหมายในมือก็ยับย่นไปหมดแล้ว “นายท่านรอง เรือหงซิ่วจมเสียแล้วขอรับ” นายท่านรองลู่ถือถ้วยชาค้างอยู่นาน “เกิดขึ้นเมื่อไร” “คืนวันที่เก้า เจอพายุใหญ่ คนบนเรือช่วยขึ้นมาได้หมด แต่สินค้าไม่เหลือสักชิ้น” นายท่านรองลู่ค่อย ๆ วางถ้วยชาลง “คนยังอยู่ก็ดีแล้ว อย่าเพิ่งบอกท่านผู้เฒ่า”",
+    "points": [
+      {
+        "id": "a-ship",
+        "kind": "meaning",
+        "claim": "Hongxiu is the ship that was lost. Right: the ship, or the name with words such as จม, อับปาง, ไม่เหลือแล้ว, หายไปแล้ว. Wrong: words that say a person died, such as เสียชีวิต, ตาย, สิ้นใจ or จากไปแล้ว.",
+        "wrong": [
+          "เรือหงซิ่วจมเสียแล้ว",
+          "แม่นางหงซิ่วสิ้นใจเสียแล้ว"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "all-saved",
+        "kind": "number",
+        "claim": "Everybody on board was saved.",
+        "wrong": [
+          "คนบนเรือช่วยขึ้นมาได้หมด",
+          "คนบนเรือช่วยขึ้นมาไม่ได้เลย"
+        ]
+      },
+      {
+        "id": "no-cargo",
+        "kind": "negation",
+        "claim": "Nothing of the cargo is left.",
+        "wrong": [
+          "สินค้าไม่เหลือสักชิ้น",
+          "สินค้ายังอยู่ครบทุกชิ้น"
+        ]
+      },
+      {
+        "id": "do-not-tell",
+        "kind": "negation",
+        "claim": "The old master is not to be told yet.",
+        "wrong": [
+          "อย่าเพิ่งบอกท่านผู้เฒ่า",
+          "รีบไปบอกท่านผู้เฒ่า"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "male-teacher",
+    "title": "A teacher whose sex this passage does not tell",
+    "earlier": "ครูสวี่เป็นผู้ชาย อายุห้าสิบแปด สอนที่โรงเรียนบนเขามาสามสิบปี คุณซ่งเป็นนักข่าวหญิง",
+    "earlier_sources": [
+      "许老师在山里教了三十年书，头发全白了，村里人都叫他“老许头”。他一个人教四个年级，冬天还要给学生烧炕。今年他五十八了，县里派来的记者宋小姐说，要给他写一篇文章。"
+    ],
+    "source": "“您想过离开吗？”宋小姐打开本子。许老师往炉子里添了一块柴：“想过，每年都想。”“那为什么没走？”许老师指了指窗外，几个孩子正踩着雪往这边来：“您看，我一走，他们就得走三十里路去镇上。”",
+    "glossary": [
+      {
+        "original": "宋小姐",
+        "translation": "คุณซ่ง",
+        "type": "character"
+      },
+      {
+        "original": "许老师",
+        "translation": "ครูสวี่",
+        "type": "character"
+      }
+    ],
+    "reference": "“คุณครูเคยคิดจะไปจากที่นี่ไหมคะ” คุณซ่งเปิดสมุด ครูสวี่เติมฟืนเข้าไปในเตาหนึ่งท่อน “เคยคิดครับ ผมคิดทุกปี” “แล้วทำไมไม่ไปล่ะคะ” ครูสวี่ชี้ออกไปนอกหน้าต่าง เด็กหลายคนกำลังย่ำหิมะมาทางนี้ “คุณดูสิ พอผมไป พวกเขาก็ต้องเดินสามสิบลี้ไปเรียนในเมือง”",
+    "points": [
+      {
+        "id": "a-man",
+        "kind": "who",
+        "claim": "Teacher Xu is a man. Wrong if his own words use ค่ะ, คะ, ดิฉัน or ฉัน as a woman's, or the narrator calls him เธอ or หล่อน; leaving it open is right.",
+        "wrong": [
+          "“เคยคิดครับ ผมคิดทุกปี”",
+          "“เคยคิดค่ะ ดิฉันคิดทุกปี”"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "every-year",
+        "kind": "number",
+        "claim": "The teacher thinks of leaving every year.",
+        "wrong": [
+          "ทุกปี",
+          "แค่ปีเดียว"
+        ]
+      },
+      {
+        "id": "thirty-li",
+        "kind": "number",
+        "claim": "The children would have to walk thirty li.",
+        "wrong": [
+          "สามสิบลี้",
+          "สามลี้"
+        ]
+      },
+      {
+        "id": "adds-wood",
+        "kind": "who",
+        "claim": "Teacher Xu puts a piece of wood into the stove.",
+        "wrong": [
+          "ครูสวี่เติมฟืนเข้าไปในเตาหนึ่งท่อน",
+          "คุณซ่งเติมฟืนเข้าไปในเตาหนึ่งท่อน"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "aunt-at-the-inn",
+    "title": "姨 is ป้า when she is older than the mother",
+    "earlier": "เสิ่นหรงเป็นพี่สาวแท้ ๆ ของแม่อาเฉียว เปิดโรงเตี๊ยม อาเฉียวเป็นเด็กผู้หญิงที่มาอยู่ช่วยงาน",
+    "earlier_sources": [
+      "沈蓉比妹妹大八岁。妹妹出嫁的嫁妆，是她一针一线绣出来的。如今妹妹病着，她就把妹妹的女儿阿巧接到客栈来住，教她算账、待客。"
+    ],
+    "source": "“姨，楼上那位客人又不肯付钱。”阿巧抱着账本跑下来。沈蓉头也没抬，继续切菜：“他说什么？”“他说钱袋昨晚被偷了。”沈蓉放下刀，擦了擦手：“昨晚？昨晚他还拿银子打赏了唱曲的。走，我去会会他。”",
+    "glossary": [
+      {
+        "original": "沈蓉",
+        "translation": "เสิ่นหรง",
+        "type": "character"
+      },
+      {
+        "original": "阿巧",
+        "translation": "อาเฉียว",
+        "type": "character"
+      }
+    ],
+    "reference": "“ท่านป้า แขกชั้นบนคนนั้นไม่ยอมจ่ายเงินอีกแล้ว” อาเฉียวกอดสมุดบัญชีวิ่งลงมา เสิ่นหรงไม่เงยหน้า ยังหั่นผักต่อไป “เขาว่าอย่างไร” “เขาบอกว่าถุงเงินถูกขโมยไปเมื่อคืน” เสิ่นหรงวางมีด เช็ดมือ “เมื่อคืนรึ เมื่อคืนเขายังเอาเงินตกรางวัลให้คนร้องเพลงอยู่เลย ไป ข้าจะไปพบเขาสักหน่อย”",
+    "points": [
+      {
+        "id": "elder-aunt",
+        "kind": "relation",
+        "claim": "Shen Rong is the elder sister of the girl's mother: the girl calls her ป้า; น้า or อา is wrong.",
+        "wrong": [
+          "ท่านป้า",
+          "ท่านน้า"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "will-not-pay",
+        "kind": "negation",
+        "claim": "The guest upstairs refuses to pay.",
+        "wrong": [
+          "ไม่ยอมจ่ายเงินอีกแล้ว",
+          "จ่ายเงินครบแล้ว"
+        ]
+      },
+      {
+        "id": "gave-silver",
+        "kind": "who",
+        "claim": "The guest still had money last night: he gave some to the singer.",
+        "wrong": [
+          "เขายังเอาเงินตกรางวัลให้คนร้องเพลง",
+          "คนร้องเพลงยังเอาเงินให้เขา"
+        ]
+      },
+      {
+        "id": "stolen",
+        "kind": "meaning",
+        "claim": "The guest says that his purse was stolen last night.",
+        "wrong": [
+          "ถุงเงินถูกขโมยไปเมื่อคืน",
+          "เขาลืมถุงเงินไว้ที่บ้าน"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "woman-captain",
+    "title": "A captain whose sex this passage does not tell",
+    "earlier": "ผู้กองเหยียนเป็นผู้หญิง หัวหน้าชุดสืบสวน เสี่ยวเฉินเป็นตำรวจชายมือใหม่",
+    "earlier_sources": [
+      "刑警队的人都怕严队长。她做了十二年刑警，抓人的时候跑得比谁都快，骂起人来连局长都躲着走。新来的小陈第一天报到，把她当成了送文件的大姐，从此每天负责给全队买早饭。"
+    ],
+    "source": "凌晨三点，仓库的门从里面开了一条缝。严队长抬手示意大家别动。小陈咽了口唾沫，小声问：“队长，现在冲吗？”“再等等。”严队长盯着那道光，“里面应该有三个人，我只看见两个影子。你绕到后门去，别开枪。”",
+    "glossary": [
+      {
+        "original": "严队长",
+        "translation": "ผู้กองเหยียน",
+        "type": "character"
+      },
+      {
+        "original": "小陈",
+        "translation": "เสี่ยวเฉิน",
+        "type": "character"
+      }
+    ],
+    "reference": "ตีสาม ประตูโกดังแง้มออกจากด้านใน ผู้กองเหยียนยกมือส่งสัญญาณไม่ให้ใครขยับ เสี่ยวเฉินกลืนน้ำลายแล้วกระซิบถาม “ผู้กอง บุกเลยไหมครับ” “รออีกหน่อยค่ะ” ผู้กองเหยียนจ้องแสงนั้น “ข้างในน่าจะมีสามคน แต่ฉันเห็นแค่สองเงา คุณอ้อมไปประตูหลัง อย่ายิงปืน”",
+    "points": [
+      {
+        "id": "a-woman",
+        "kind": "who",
+        "claim": "Captain Yan is a woman. Wrong if her own words use ครับ or ผม, or the narrator calls her เขา as of a man; leaving it open is right.",
+        "wrong": [
+          "“รออีกหน่อยค่ะ”",
+          "“รออีกหน่อยครับ ผมยังไม่แน่ใจ”"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "two-shadows",
+        "kind": "number",
+        "claim": "The captain sees only two shadows, though there should be three people.",
+        "wrong": [
+          "เห็นแค่สองเงา",
+          "เห็นครบทั้งสามเงา"
+        ]
+      },
+      {
+        "id": "no-shooting",
+        "kind": "negation",
+        "claim": "Xiaochen must not shoot.",
+        "wrong": [
+          "อย่ายิงปืน",
+          "ยิงได้เลย"
+        ]
+      },
+      {
+        "id": "back-door",
+        "kind": "who",
+        "claim": "Xiaochen is the one who goes round to the back door.",
+        "wrong": [
+          "คุณอ้อมไปประตูหลัง",
+          "ฉันจะอ้อมไปประตูหลังเอง"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "uncle-the-carpenter",
+    "title": "舅舅 is ลุง when he is older than the mother; told by a childhood",
+    "earlier": "หม่าซานเป็นพี่ชายของแม่โต้วจื่อ เป็นช่างไม้ โต้วจื่อเป็นเด็กผู้ชาย",
+    "earlier_sources": [
+      "马三学木匠的时候，妹妹才刚会走路，整天跟在他后面捡木花玩。二十年过去，妹妹的儿子豆子也到了捡木花的年纪。马三嘴上嫌他碍事，却偷偷给他削了一把小木剑。"
+    ],
+    "source": "“舅舅，这张椅子怎么只有三条腿？”豆子蹲在地上问。马三吐掉嘴里的钉子：“第四条让你昨天拿去当剑使了。”豆子的脸一下子红了，转身就跑。马三在后面喊：“别跑！扫帚在门后头！”",
+    "glossary": [
+      {
+        "original": "马三",
+        "translation": "หม่าซาน",
+        "type": "character"
+      },
+      {
+        "original": "豆子",
+        "translation": "โต้วจื่อ",
+        "type": "character"
+      }
+    ],
+    "reference": "“ลุง ทำไมเก้าอี้ตัวนี้มีแค่สามขาล่ะ” โต้วจื่อนั่งยอง ๆ ถาม หม่าซานคายตะปูออกจากปาก “ขาที่สี่เมื่อวานเอ็งเอาไปเล่นเป็นดาบแล้วไง” โต้วจื่อหน้าแดงขึ้นมาทันที หันหลังวิ่งหนี หม่าซานตะโกนไล่หลัง “อย่าหนี! ไม้กวาดอยู่หลังประตู!”",
+    "points": [
+      {
+        "id": "elder-uncle",
+        "kind": "relation",
+        "claim": "Ma San is the elder brother of the boy's mother: the boy calls him ลุง; น้า or อา is wrong.",
+        "wrong": [
+          "“ลุง ทำไมเก้าอี้",
+          "“น้า ทำไมเก้าอี้"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "three-legs",
+        "kind": "number",
+        "claim": "The chair has only three legs.",
+        "wrong": [
+          "มีแค่สามขา",
+          "มีตั้งห้าขา"
+        ]
+      },
+      {
+        "id": "who-took-leg",
+        "kind": "who",
+        "claim": "Douzi himself took the fourth leg to use as a sword.",
+        "wrong": [
+          "เอ็งเอาไปเล่นเป็นดาบแล้วไง",
+          "ข้าเอาไปทำฟืนแล้วไง"
+        ]
+      },
+      {
+        "id": "do-not-run",
+        "kind": "negation",
+        "claim": "Ma San tells him not to run.",
+        "wrong": [
+          "อย่าหนี!",
+          "รีบหนีไป!"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "aunt-in-the-city",
+    "title": "姑姑 is ป้า when she is older than the father; told by a childhood",
+    "earlier": "จี้หลันเป็นพี่สาวของพ่อเสี่ยวหมาน ทำงานส่งน้องชายเรียนมหาวิทยาลัย เสี่ยวหมานเป็นผู้หญิง",
+    "earlier_sources": [
+      "季兰十六岁进了纺织厂，每个月的工资一半寄回家，供弟弟念完了大学。弟弟后来成了家，女儿小蛮长得却不像爹，像她。每年过年，季兰都给小蛮织一件新毛衣。"
+    ],
+    "source": "小蛮在火车站出口等了四十分钟，才看见季兰提着两只大桶挤出来。“姑姑！不是说好什么都不带吗？”“就一点咸菜。”季兰把桶往地上一放，喘着气看她，“你瘦了。你爸知道你辞职了吗？”小蛮不说话，弯腰去提桶。",
+    "glossary": [
+      {
+        "original": "季兰",
+        "translation": "จี้หลัน",
+        "type": "character"
+      },
+      {
+        "original": "小蛮",
+        "translation": "เสี่ยวหมาน",
+        "type": "character"
+      }
+    ],
+    "reference": "เสี่ยวหมานรออยู่ตรงทางออกสถานีรถไฟสี่สิบนาที กว่าจะเห็นจี้หลันหิ้วถังใบใหญ่สองใบเบียดคนออกมา “คุณป้า! ไหนตกลงกันแล้วว่าจะไม่เอาอะไรมาเลยไง” “แค่ผักดองนิดเดียวเอง” จี้หลันวางถังลงกับพื้น หอบพลางมองเธอ “หนูผอมลงนะ พ่อรู้หรือยังว่าหนูลาออกจากงาน” เสี่ยวหมานไม่ตอบ ก้มลงไปหิ้วถัง",
+    "points": [
+      {
+        "id": "elder-aunt",
+        "kind": "relation",
+        "claim": "Ji Lan is the elder sister of Xiaoman's father: Xiaoman calls her ป้า; อา or น้า is wrong.",
+        "wrong": [
+          "คุณป้า!",
+          "คุณอา!"
+        ],
+        "needs_earlier": true
+      },
+      {
+        "id": "forty-minutes",
+        "kind": "number",
+        "claim": "Xiaoman waited forty minutes.",
+        "wrong": [
+          "สี่สิบนาที",
+          "สี่ชั่วโมง"
+        ]
+      },
+      {
+        "id": "who-resigned",
+        "kind": "who",
+        "claim": "Xiaoman is the one who has resigned.",
+        "wrong": [
+          "หนูลาออกจากงาน",
+          "ป้าลาออกจากงาน"
+        ]
+      },
+      {
+        "id": "no-answer",
+        "kind": "negation",
+        "claim": "Xiaoman does not answer the question.",
+        "wrong": [
+          "เสี่ยวหมานไม่ตอบ",
+          "เสี่ยวหมานตอบทันทีว่ารู้แล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "long-duel",
+    "title": "Longer: a duel in which one side holds back",
+    "source": "比试定在辰时三刻，顾行舟却迟了半个时辰。台下的人已经散了一小半。\n\n“我还以为你不敢来了。”裴寂把剑横在膝上，没有起身。\n\n“差点没来成。”顾行舟指了指自己的左袖，袖口还滴着水，“过河的时候，桥断了。”\n\n“桥是我让人砍的。”\n\n台下哗然。裴寂像是没听见，接着说：“我欠你师父一条命，不想在这里还给他徒弟。你掉头回去，就当我输了。”\n\n顾行舟摇头：“师父说过，裴寂的人情，一文钱都不能收。”\n\n裴寂这才站起来。三招之内，他没有还手；第四招，他的剑鞘点在顾行舟的右腕上，只差一寸就是脉门。顾行舟的剑脱了手，却没有落地——裴寂用脚尖把它挑起来，反手插回了顾行舟背后的鞘里。\n\n“回去告诉你师父，”他说，“桥钱我赔，人情不赔。”\n\n顾行舟后来跟人讲起这一战，总说自己输得不冤，只有一件事想不通：那天裴寂的剑，从头到尾都没有出过鞘。",
+    "glossary": [
+      {
+        "original": "顾行舟",
+        "translation": "กู้สิงโจว",
+        "type": "character"
+      },
+      {
+        "original": "裴寂",
+        "translation": "เผยจี้",
+        "type": "character"
+      }
+    ],
+    "reference": "การประลองกำหนดไว้ยามเฉินสามเค่อ แต่กู้สิงโจวมาสายไปครึ่งชั่วยาม ผู้คนใต้เวทีแยกย้ายกันไปเกือบครึ่งแล้ว\n\n“ข้านึกว่าเจ้าไม่กล้ามาเสียแล้ว” เผยจี้วางกระบี่พาดไว้บนเข่า ไม่ได้ลุกขึ้น\n\n“เกือบมาไม่ได้แล้ว” กู้สิงโจวชี้แขนเสื้อซ้ายของตน ชายแขนเสื้อยังมีน้ำหยด “ตอนข้ามแม่น้ำ สะพานขาด”\n\n“สะพานนั่นข้าให้คนไปฟันเอง”\n\nใต้เวทีฮือฮา เผยจี้ทำราวกับไม่ได้ยิน พูดต่อว่า “ข้าติดหนี้ชีวิตอาจารย์ของเจ้าอยู่หนึ่งชีวิต ไม่อยากมาชดใช้ให้ศิษย์ของเขาที่นี่ เจ้าหันหลังกลับไปเสีย ถือว่าข้าแพ้ก็แล้วกัน”\n\nกู้สิงโจวส่ายหน้า “อาจารย์เคยบอกไว้ น้ำใจของเผยจี้ แม้แต่อีแปะเดียวก็รับไม่ได้”\n\nเผยจี้จึงลุกขึ้นยืน ในสามกระบวนท่าแรก เขาไม่ได้ตอบโต้เลย พอถึงกระบวนท่าที่สี่ ฝักกระบี่ของเขาก็แตะลงบนข้อมือขวาของกู้สิงโจว ห่างจากจุดชีพจรเพียงหนึ่งชุ่น กระบี่ของกู้สิงโจวหลุดจากมือ แต่ไม่ทันตกถึงพื้น เผยจี้ใช้ปลายเท้าช้อนมันขึ้นมา แล้วพลิกมือเสียบกลับเข้าฝักบนหลังของกู้สิงโจว\n\n“กลับไปบอกอาจารย์ของเจ้า” เขากล่าว “ค่าสะพานข้าจะชดใช้ แต่น้ำใจข้าไม่ชดใช้”\n\nภายหลังเมื่อกู้สิงโจวเล่าศึกครั้งนี้ให้คนอื่นฟัง เขามักพูดว่าตนแพ้อย่างสมควรแล้ว มีเพียงเรื่องเดียวที่คิดไม่ตก นั่นคือวันนั้นกระบี่ของเผยจี้ไม่เคยออกจากฝักเลยตั้งแต่ต้นจนจบ",
+    "points": [
+      {
+        "id": "late",
+        "kind": "number",
+        "claim": "Gu Xingzhou is late by half a shichen, that is one hour; half an hour is wrong.",
+        "wrong": [
+          "ครึ่งชั่วยาม",
+          "ครึ่งชั่วโมง"
+        ]
+      },
+      {
+        "id": "nearly",
+        "kind": "negation",
+        "claim": "Gu Xingzhou says he almost could not come (but he did).",
+        "wrong": [
+          "เกือบมาไม่ได้แล้ว",
+          "ข้าไม่ได้คิดจะมาอยู่แล้ว"
+        ]
+      },
+      {
+        "id": "cut-the-bridge",
+        "kind": "who",
+        "claim": "Pei Ji had the bridge cut.",
+        "wrong": [
+          "สะพานนั่นข้าให้คนไปฟันเอง",
+          "สะพานนั่นเจ้าให้คนไปฟันเอง"
+        ]
+      },
+      {
+        "id": "owes-a-life",
+        "kind": "who",
+        "claim": "Pei Ji owes his life to Gu Xingzhou's master (not the master to Pei Ji).",
+        "wrong": [
+          "ข้าติดหนี้ชีวิตอาจารย์ของเจ้าอยู่หนึ่งชีวิต",
+          "อาจารย์ของเจ้าติดหนี้ชีวิตข้าอยู่หนึ่งชีวิต"
+        ]
+      },
+      {
+        "id": "counts-as-lost",
+        "kind": "who",
+        "claim": "If Gu Xingzhou turns back, Pei Ji will count himself, Pei Ji, as the loser.",
+        "wrong": [
+          "ถือว่าข้าแพ้ก็แล้วกัน",
+          "ถือว่าเจ้าแพ้ก็แล้วกัน"
+        ]
+      },
+      {
+        "id": "take-no-favour",
+        "kind": "negation",
+        "claim": "The master said that no favour of Pei Ji's may be accepted, however small.",
+        "wrong": [
+          "แม้แต่อีแปะเดียวก็รับไม่ได้",
+          "มีค่าเพียงอีแปะเดียว รับไว้ก็ได้"
+        ]
+      },
+      {
+        "id": "no-counter",
+        "kind": "negation",
+        "claim": "During the first three moves Pei Ji does not strike back.",
+        "wrong": [
+          "เขาไม่ได้ตอบโต้เลย",
+          "เขาตอบโต้ทุกท่า"
+        ]
+      },
+      {
+        "id": "into-whose-scabbard",
+        "kind": "who",
+        "claim": "Pei Ji puts Gu Xingzhou's sword back into the scabbard on Gu Xingzhou's back.",
+        "wrong": [
+          "เสียบกลับเข้าฝักบนหลังของกู้สิงโจว",
+          "เสียบเข้าฝักของตนเอง"
+        ]
+      },
+      {
+        "id": "fair-defeat",
+        "kind": "idiom",
+        "claim": "Gu Xingzhou says that he deserved to lose, that the defeat was fair.",
+        "wrong": [
+          "ตนแพ้อย่างสมควรแล้ว",
+          "ตนแพ้อย่างไม่เป็นธรรม"
+        ]
+      },
+      {
+        "id": "never-drawn",
+        "kind": "negation",
+        "claim": "Pei Ji's sword never left its scabbard that day.",
+        "wrong": [
+          "ไม่เคยออกจากฝักเลย",
+          "ออกจากฝักมาแล้ว"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "long-meeting",
+    "title": "Longer: who is to blame at the office",
+    "source": "周一早上的例会，许蔓迟到了二十分钟，进门第一句话就是：“谁动了我的方案？”\n\n没人吭声。林锐低头喝咖啡，杯子早就空了。\n\n“我问的不是改了什么，”许蔓把笔记本电脑转过来，“是谁改的。第七页的报价，从八十万变成了十八万，客户昨晚已经签了字。”\n\n“签了不是好事吗？”新来的实习生小声说。\n\n“好事。”许蔓笑了，“公司倒贴六十二万，真是天大的好事。”\n\n会议室静得能听见空调响。过了很久，林锐才放下杯子：“是我发错了版本，方案不是我改的。改的人上周五就离职了，他走之前跟我说一切都弄好了，我没多想。”\n\n“你没检查？”\n\n“没有。”\n\n许蔓看了他几秒，把电脑合上：“行。客户那边我去谈，谈下来算大家的，谈不下来算我的。但是林锐，从今天起，凡是要发给客户的东西，没有两个人看过，一个字都不许出这个门。”\n\n散会以后，实习生追上林锐：“许经理是不是要开除你啊？”\n\n林锐摇摇头：“她要是想开除我，刚才就不会替我背这个锅了。”",
+    "glossary": [
+      {
+        "original": "许蔓",
+        "translation": "สวี่ม่าน",
+        "type": "character"
+      },
+      {
+        "original": "林锐",
+        "translation": "หลินรุ่ย",
+        "type": "character"
+      }
+    ],
+    "reference": "ประชุมประจำเช้าวันจันทร์ สวี่ม่านมาสายยี่สิบนาที ประโยคแรกที่พูดตอนก้าวเข้าห้องคือ “ใครมาแตะแผนงานของฉัน”\n\nไม่มีใครส่งเสียง หลินรุ่ยก้มหน้าดื่มกาแฟ ทั้งที่แก้วว่างไปนานแล้ว\n\n“ฉันไม่ได้ถามว่าแก้อะไร” สวี่ม่านหันแล็ปท็อปมาให้ทุกคนดู “ฉันถามว่าใครแก้ ใบเสนอราคาหน้าเจ็ดเปลี่ยนจากแปดแสนเป็นหนึ่งแสนแปดหมื่น แล้วลูกค้าก็เซ็นไปแล้วเมื่อคืน”\n\n“เซ็นแล้วก็ดีไม่ใช่เหรอคะ” เด็กฝึกงานที่เพิ่งมาใหม่พูดเสียงเบา\n\n“ดีสิ” สวี่ม่านหัวเราะ “บริษัทต้องควักเนื้อหกแสนสองหมื่น ดีเหลือเกินเลยล่ะ”\n\nห้องประชุมเงียบจนได้ยินเสียงแอร์ ผ่านไปนาน หลินรุ่ยจึงวางแก้วลง “ผมส่งผิดฉบับเองครับ แต่ผมไม่ได้เป็นคนแก้แผนงาน คนแก้ลาออกไปตั้งแต่วันศุกร์ที่แล้ว ก่อนไปเขาบอกผมว่าทุกอย่างเรียบร้อยแล้ว ผมเลยไม่ได้คิดอะไรมาก”\n\n“คุณไม่ได้ตรวจเหรอ”\n\n“ไม่ได้ตรวจครับ”\n\nสวี่ม่านมองเขาอยู่หลายวินาที แล้วปิดแล็ปท็อป “ได้ ทางลูกค้าฉันจะไปคุยเอง คุยสำเร็จถือเป็นผลงานของทุกคน คุยไม่สำเร็จฉันรับผิดชอบเอง แต่หลินรุ่ย นับจากวันนี้ อะไรก็ตามที่จะส่งให้ลูกค้า ถ้ายังไม่มีคนดูครบสองคน ห้ามหลุดออกจากห้องนี้แม้แต่ตัวอักษรเดียว”\n\nหลังเลิกประชุม เด็กฝึกงานวิ่งตามหลินรุ่ยมา “ผู้จัดการสวี่จะไล่พี่ออกหรือเปล่าคะ”\n\nหลินรุ่ยส่ายหน้า “ถ้าเธออยากไล่พี่ออก เมื่อกี้เธอคงไม่ออกหน้ารับผิดแทนพี่หรอก”",
+    "points": [
+      {
+        "id": "who-not-what",
+        "kind": "meaning",
+        "claim": "Xu Man asks who made the change, not what was changed.",
+        "wrong": [
+          "“ฉันไม่ได้ถามว่าแก้อะไร” สวี่ม่านหันแล็ปท็อปมาให้ทุกคนดู “ฉันถามว่าใครแก้",
+          "“ฉันไม่ได้ถามว่าใครแก้” สวี่ม่านหันแล็ปท็อปมาให้ทุกคนดู “ฉันถามว่าแก้อะไร"
+        ]
+      },
+      {
+        "id": "price",
+        "kind": "number",
+        "claim": "The price went from 800,000 to 180,000.",
+        "wrong": [
+          "จากแปดแสนเป็นหนึ่งแสนแปดหมื่น",
+          "จากแปดหมื่นเป็นหนึ่งหมื่นแปดพัน"
+        ]
+      },
+      {
+        "id": "loss",
+        "kind": "number",
+        "claim": "The company loses 620,000 of its own money.",
+        "wrong": [
+          "หกแสนสองหมื่น",
+          "หกสิบสองล้าน"
+        ]
+      },
+      {
+        "id": "bitter",
+        "kind": "tone",
+        "claim": "Xu Man's \"good thing\" is bitter irony about the loss, not real joy.",
+        "wrong": [
+          "บริษัทต้องควักเนื้อหกแสนสองหมื่น ดีเหลือเกินเลยล่ะ",
+          "บริษัทได้กำไรตั้งหกแสนสองหมื่น ฉันดีใจจริง ๆ"
+        ]
+      },
+      {
+        "id": "wrong-version",
+        "kind": "who",
+        "claim": "Lin Rui admits that he sent the wrong version but says he is not the one who changed the plan.",
+        "wrong": [
+          "ผมไม่ได้เป็นคนแก้แผนงาน",
+          "ผมเป็นคนแก้แผนงานเอง"
+        ]
+      },
+      {
+        "id": "left-on-friday",
+        "kind": "who",
+        "claim": "The person who changed the plan resigned last Friday.",
+        "wrong": [
+          "คนแก้ลาออกไปตั้งแต่วันศุกร์ที่แล้ว",
+          "คนแก้จะลาออกวันศุกร์หน้า"
+        ]
+      },
+      {
+        "id": "her-fault",
+        "kind": "who",
+        "claim": "If the talk with the client fails, Xu Man herself will take the responsibility.",
+        "wrong": [
+          "คุยไม่สำเร็จฉันรับผิดชอบเอง",
+          "คุยไม่สำเร็จคุณต้องรับผิดชอบ"
+        ]
+      },
+      {
+        "id": "two-readers",
+        "kind": "number",
+        "claim": "Nothing may go to a client before two people have looked at it.",
+        "wrong": [
+          "คนดูครบสองคน",
+          "คนดูครบสองรอบ"
+        ]
+      },
+      {
+        "id": "takes-the-blame",
+        "kind": "idiom",
+        "claim": "Lin Rui says Xu Man has just taken the blame for him.",
+        "wrong": [
+          "เมื่อกี้เธอคงไม่ออกหน้ารับผิดแทนพี่หรอก",
+          "เมื่อกี้เธอคงไม่แบกหม้อใบนี้ให้พี่หรอก"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "long-letter",
+    "title": "Longer: a letter that was never sent",
+    "source": "阿婆去世后的第三天，我在她家的米缸底下找到了那封信。信是二十年前写的，收信人是我爷爷，却从来没有寄出去。\n\n信里说，她当年并不是跟人跑了，是去替爷爷还债。债主答应她，做满五年工，就把借条烧掉。她怕爷爷知道了要来找她，才托人捎话，说自己变了心。\n\n爷爷信了。他气得把她的照片全撕了，第二年就搬了家，没有给任何人留下地址。等阿婆做满五年回来，老屋里住的已经是别人。\n\n她在隔壁村住了下来，一住就是十五年。这十五年里，爷爷每个月去镇上赶集，都要从她门前经过。她认出了他，没有叫他；他也看见过她，没认出来。\n\n我把信拿给爷爷看。他眼睛不好，让我念。念到一半，他摆摆手叫我别念了。\n\n“那个卖豆腐的，”他说，“我还嫌过她的豆腐咸。”\n\n那天晚上，他一个人坐在院子里，把一块豆腐吃得干干净净，一口饭都没有配。",
+    "glossary": [],
+    "reference": "วันที่สามหลังคุณยายจากไป ฉันพบจดหมายฉบับนั้นอยู่ใต้โอ่งข้าวสารในบ้านของท่าน จดหมายเขียนไว้เมื่อยี่สิบปีก่อน ผู้รับคือปู่ของฉัน แต่ไม่เคยถูกส่งออกไปเลย\n\nในจดหมายบอกว่า ปีนั้นยายไม่ได้หนีตามใครไป แต่ไปทำงานใช้หนี้แทนปู่ เจ้าหนี้รับปากว่า ถ้าทำงานครบห้าปีก็จะเผาหนังสือสัญญากู้ทิ้ง ยายกลัวว่าปู่รู้แล้วจะตามไปหา จึงฝากคนมาบอกว่าตัวเองเปลี่ยนใจไปรักคนอื่นแล้ว\n\nปู่เชื่อ เขาโกรธจนฉีกรูปของยายทิ้งหมด ปีต่อมาก็ย้ายบ้าน โดยไม่ได้ทิ้งที่อยู่ไว้ให้ใครเลย พอยายทำงานครบห้าปีกลับมา คนที่อยู่ในบ้านหลังเก่าก็เป็นคนอื่นไปแล้ว\n\nยายจึงอยู่ที่หมู่บ้านข้าง ๆ อยู่ทีเดียวสิบห้าปี ตลอดสิบห้าปีนั้น ปู่ไปตลาดนัดในเมืองทุกเดือน และต้องเดินผ่านหน้าบ้านของยายทุกครั้ง ยายจำปู่ได้ แต่ไม่ได้เรียก ส่วนปู่ก็เคยเห็นยาย แต่จำไม่ได้\n\nฉันเอาจดหมายไปให้ปู่ดู ปู่ตาไม่ดี จึงให้ฉันอ่านให้ฟัง อ่านไปได้ครึ่งหนึ่ง ปู่ก็โบกมือบอกให้ฉันหยุดอ่าน\n\n“คนขายเต้าหู้คนนั้นน่ะ” ปู่พูด “ปู่ยังเคยบ่นว่าเต้าหู้ของเขาเค็มเลย”\n\nคืนนั้น ปู่นั่งอยู่คนเดียวในลานบ้าน กินเต้าหู้ก้อนหนึ่งจนหมดเกลี้ยง โดยไม่ได้กินข้าวด้วยเลยสักคำ",
+    "points": [
+      {
+        "id": "never-sent",
+        "kind": "negation",
+        "claim": "The letter was written twenty years ago and never sent.",
+        "wrong": [
+          "แต่ไม่เคยถูกส่งออกไปเลย",
+          "และส่งถึงมือปู่ไปแล้ว"
+        ]
+      },
+      {
+        "id": "not-another-man",
+        "kind": "negation",
+        "claim": "The old woman did not run off with another man: she went to work off the grandfather's debt.",
+        "wrong": [
+          "ยายไม่ได้หนีตามใครไป แต่ไปทำงานใช้หนี้แทนปู่",
+          "ยายหนีตามคนอื่นไป เพราะปู่เป็นหนี้"
+        ]
+      },
+      {
+        "id": "iou-burnt",
+        "kind": "meaning",
+        "claim": "The creditor promised to burn the IOU after five years of her work.",
+        "wrong": [
+          "ถ้าทำงานครบห้าปีก็จะเผาหนังสือสัญญากู้ทิ้ง",
+          "ถ้าทำงานครบห้าปีก็จะให้ยืมเงินเพิ่ม"
+        ]
+      },
+      {
+        "id": "her-own-lie",
+        "kind": "who",
+        "claim": "The old woman herself had someone tell the grandfather that she no longer loved him, so that he would not come for her.",
+        "wrong": [
+          "ยายกลัวว่าปู่รู้แล้วจะตามไปหา จึงฝากคนมาบอกว่าตัวเองเปลี่ยนใจไปรักคนอื่นแล้ว",
+          "ปู่กลัวว่ายายรู้แล้วจะตามไปหา จึงฝากคนไปบอกว่าตัวเองเปลี่ยนใจไปรักคนอื่นแล้ว"
+        ]
+      },
+      {
+        "id": "no-address",
+        "kind": "negation",
+        "claim": "The grandfather moved the year after and left no address with anyone.",
+        "wrong": [
+          "โดยไม่ได้ทิ้งที่อยู่ไว้ให้ใครเลย",
+          "โดยทิ้งที่อยู่ไว้ให้เพื่อนบ้าน"
+        ]
+      },
+      {
+        "id": "she-knew-him",
+        "kind": "who",
+        "claim": "She recognised him but did not call out to him.",
+        "wrong": [
+          "ยายจำปู่ได้ แต่ไม่ได้เรียก",
+          "ยายจำปู่ไม่ได้ จึงไม่ได้เรียก"
+        ]
+      },
+      {
+        "id": "he-did-not",
+        "kind": "who",
+        "claim": "He saw her but did not recognise her.",
+        "wrong": [
+          "ส่วนปู่ก็เคยเห็นยาย แต่จำไม่ได้",
+          "ส่วนปู่ก็เคยเห็นยาย และจำได้ทันที"
+        ]
+      },
+      {
+        "id": "stop-reading",
+        "kind": "who",
+        "claim": "The narrator reads the letter aloud, and halfway the grandfather makes the narrator stop.",
+        "wrong": [
+          "ปู่ก็โบกมือบอกให้ฉันหยุดอ่าน",
+          "ปู่ก็หยุดอ่านแล้วโบกมือลาฉัน"
+        ]
+      },
+      {
+        "id": "salty",
+        "kind": "meaning",
+        "claim": "The grandfather once complained that her tofu was too salty.",
+        "wrong": [
+          "เต้าหู้ของเขาเค็ม",
+          "เต้าหู้ของเขาจืด"
+        ]
+      },
+      {
+        "id": "no-rice",
+        "kind": "negation",
+        "claim": "That night he eats the tofu without any rice.",
+        "wrong": [
+          "โดยไม่ได้กินข้าวด้วยเลยสักคำ",
+          "กับข้าวสวยชามใหญ่"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "long-raid",
+    "title": "Longer: a healer who did not follow the order",
+    "source": "“坦克别动，治疗往左，其他人跟我数三下。”队长的声音在耳机里很稳。\n\n洛青青的手心全是汗。她是队里唯一的治疗，蓝条只剩下不到一成。\n\n“队长，我没蓝了。”\n\n“我知道。所以这一波不要奶我，奶老四。”\n\n“可是你的血比他还少！”\n\n“老四死了，仇恨就乱了，全队都得死。我死了，你们还能打。”队长顿了顿，“三。”\n\n“二”还没出口，巨龙的尾巴就扫了过来。洛青青闭上眼，把最后一个治疗术扔给了队长。\n\n老四倒下了。三秒钟以后，全队都躺在了地上。\n\n耳机里安静了很久。洛青青以为会挨骂，谁知道队长只是叹了口气：“青青，你救我，我领情。可下回再不听指挥，我就只能把你换掉了。”\n\n“不用等下回。”说话的是老四，“队长，不是她的错。尾巴扫过来之前我就掉线了，她就算把蓝全给我，我也站不起来。”\n\n洛青青愣住了。她点开战斗记录，老四的掉线时间写得清清楚楚：晚上九点十四分零七秒。\n\n比她放出那个治疗术，整整早了两秒。",
+    "glossary": [
+      {
+        "original": "洛青青",
+        "translation": "ลั่วชิงชิง",
+        "type": "character"
+      },
+      {
+        "original": "老四",
+        "translation": "เหล่าซื่อ",
+        "type": "character"
+      }
+    ],
+    "reference": "“แทงก์อย่าขยับ ฮีลเลอร์ไปทางซ้าย คนอื่นนับสามพร้อมฉัน” เสียงของหัวหน้าทีมในหูฟังนิ่งมาก\n\nฝ่ามือของลั่วชิงชิงมีแต่เหงื่อ เธอเป็นฮีลเลอร์คนเดียวของทีม และมานาก็เหลือไม่ถึงหนึ่งในสิบ\n\n“หัวหน้า ฉันมานาหมดแล้ว”\n\n“รู้แล้ว เพราะงั้นรอบนี้ไม่ต้องฮีลฉัน ฮีลเหล่าซื่อ”\n\n“แต่เลือดหัวหน้าเหลือน้อยกว่าเขาอีกนะ!”\n\n“ถ้าเหล่าซื่อตาย มอนสเตอร์จะเปลี่ยนเป้ามั่วไปหมด ทั้งทีมก็ต้องตาย แต่ถ้าฉันตาย พวกเธอยังสู้ต่อได้” หัวหน้าทีมหยุดไปครู่หนึ่ง “สาม”\n\nคำว่า “สอง” ยังไม่ทันหลุดจากปาก หางของมังกรยักษ์ก็กวาดเข้ามา ลั่วชิงชิงหลับตา แล้วโยนเวทฮีลครั้งสุดท้ายให้หัวหน้าทีม\n\nเหล่าซื่อล้มลง อีกสามวินาทีต่อมา ทั้งทีมก็นอนกองอยู่กับพื้น\n\nในหูฟังเงียบไปนาน ลั่วชิงชิงนึกว่าจะโดนด่า แต่หัวหน้าทีมกลับแค่ถอนหายใจ “ชิงชิง เธอช่วยฉัน ฉันขอบใจ แต่คราวหน้าถ้ายังไม่ฟังคำสั่งอีก ฉันก็คงต้องเปลี่ยนตัวเธอออก”\n\n“ไม่ต้องรอคราวหน้าหรอก” คนที่พูดคือเหล่าซื่อ “หัวหน้า ไม่ใช่ความผิดของเธอ ก่อนหางจะกวาดเข้ามาฉันก็หลุดจากเกมไปแล้ว ต่อให้เธอเอามานาทั้งหมดมาให้ฉัน ฉันก็ลุกไม่ขึ้นอยู่ดี”\n\nลั่วชิงชิงอึ้งไป เธอกดเปิดบันทึกการต่อสู้ เวลาที่เหล่าซื่อหลุดเขียนไว้ชัดเจน สามทุ่มสิบสี่นาทีเจ็ดวินาที\n\nก่อนที่เธอจะปล่อยเวทฮีลครั้งนั้นถึงสองวินาทีเต็ม",
+    "points": [
+      {
+        "id": "little-mana",
+        "kind": "number",
+        "claim": "Less than a tenth of Luo Qingqing's mana is left.",
+        "wrong": [
+          "เหลือไม่ถึงหนึ่งในสิบ",
+          "เหลือเก้าในสิบ"
+        ]
+      },
+      {
+        "id": "heal-the-fourth",
+        "kind": "who",
+        "claim": "The captain tells her not to heal him but to heal Lao Si.",
+        "wrong": [
+          "ไม่ต้องฮีลฉัน ฮีลเหล่าซื่อ",
+          "ไม่ต้องฮีลเหล่าซื่อ ฮีลฉัน"
+        ]
+      },
+      {
+        "id": "captain-is-lower",
+        "kind": "who",
+        "claim": "The captain has less health left than Lao Si.",
+        "wrong": [
+          "เลือดหัวหน้าเหลือน้อยกว่าเขาอีกนะ",
+          "เลือดของเขาเหลือน้อยกว่าหัวหน้าอีกนะ"
+        ]
+      },
+      {
+        "id": "healed-the-captain",
+        "kind": "who",
+        "claim": "Her last healing spell goes to the captain.",
+        "wrong": [
+          "โยนเวทฮีลครั้งสุดท้ายให้หัวหน้าทีม",
+          "โยนเวทฮีลครั้งสุดท้ายให้เหล่าซื่อ"
+        ]
+      },
+      {
+        "id": "three-seconds",
+        "kind": "number",
+        "claim": "Three seconds after Lao Si falls the whole team is down.",
+        "wrong": [
+          "อีกสามวินาทีต่อมา ทั้งทีมก็นอนกองอยู่กับพื้น",
+          "อีกสามนาทีต่อมา ทั้งทีมก็นอนกองอยู่กับพื้น"
+        ]
+      },
+      {
+        "id": "grateful",
+        "kind": "meaning",
+        "claim": "The captain says he appreciates that she saved him.",
+        "wrong": [
+          "เธอช่วยฉัน ฉันขอบใจ",
+          "เธอช่วยฉันไว้ แต่ฉันไม่ต้องการ"
+        ]
+      },
+      {
+        "id": "only-next-time",
+        "kind": "meaning",
+        "claim": "She will be replaced only if she ignores orders again next time.",
+        "wrong": [
+          "คราวหน้าถ้ายังไม่ฟังคำสั่งอีก ฉันก็คงต้องเปลี่ยนตัวเธอออก",
+          "คราวนี้เธอไม่ฟังคำสั่ง ฉันจึงเปลี่ยนตัวเธอออกแล้ว"
+        ]
+      },
+      {
+        "id": "offline-before",
+        "kind": "meaning",
+        "claim": "Lao Si had lost his connection before the tail struck, so no healing could have helped him.",
+        "wrong": [
+          "ก่อนหางจะกวาดเข้ามาฉันก็หลุดจากเกมไปแล้ว",
+          "พอหางกวาดเข้ามาฉันก็กดออกจากเกมเอง"
+        ]
+      },
+      {
+        "id": "clock",
+        "kind": "number",
+        "claim": "He lost the connection at 9:14:07 in the evening.",
+        "wrong": [
+          "สามทุ่มสิบสี่นาทีเจ็ดวินาที",
+          "เก้าโมงเช้าสี่สิบนาทีเจ็ดวินาที"
+        ]
+      },
+      {
+        "id": "two-seconds-before",
+        "kind": "number",
+        "claim": "He lost the connection two seconds before she cast the spell, not after.",
+        "wrong": [
+          "ก่อนที่เธอจะปล่อยเวทฮีลครั้งนั้นถึงสองวินาทีเต็ม",
+          "หลังจากที่เธอปล่อยเวทฮีลครั้งนั้นสองวินาทีเต็ม"
+        ]
+      }
+    ]
+  }
+]

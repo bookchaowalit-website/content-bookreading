@@ -1,16 +1,23 @@
 'use client';
 
+import TranslationWait, { type TranslationStage } from '@/components/TranslationWait';
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, translationApi, ExtractedTerm, Chapter as DbChapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, getNovelById, FeaturedNovel } from '@/lib/novels';
+import api, { AI_PROXY_PATH, authHeader, aiApi, myTranslationApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
+import { findNovel, FeaturedNovel } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
+import { chapterGlossary } from '@/lib/glossary';
+import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
+import { usableKeys } from '@/lib/aiKeys';
+import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -36,7 +43,6 @@ type ViewMode = 'original' | 'translated' | 'sideBySide';
 type FontSize = 'small' | 'medium' | 'large' | 'xlarge';
 type FontFamily = 'sarabun' | 'noto' | 'inter' | 'system';
 type LineSpacing = 'tight' | 'normal' | 'relaxed' | 'loose';
-type AIModel = 'gpt-4o' | 'gpt-4o-mini' | 'gpt-4-turbo' | 'gemini-1.5-pro' | 'gemini-2.0-flash';
 
 interface Chapter {
   chapter_number: number;
@@ -47,11 +53,7 @@ interface Chapter {
   translated?: string;
   isTranslated?: boolean;
   id?: string;
-  translationQuality?: {
-    grade: string;
-    overall_score: number;
-    issues: string[];
-  };
+  report?: AgenticReport; // How the text in `translated` was made
 }
 
 interface NovelData {
@@ -64,6 +66,31 @@ interface NovelData {
   currentChapterIndex: number;
   novelId?: string;
 }
+
+const CHAPTERS_PER_LOAD = 100;
+
+const fromDb = (ch: DbChapter): Chapter => ({
+  chapter_number: ch.chapter_number,
+  title: ch.title,
+  original_title: ch.original_title,
+  url: ch.source_url,
+  content: ch.original_content || '',
+  translated: ch.content || undefined,
+  isTranslated: ch.is_translated || false,
+  report: ch.translation_report,
+  id: ch.id,
+});
+
+// Reloading the page is the way on after the first, and loses the translation after the second.
+const OTHER_ACCOUNT = 'มีการเข้าสู่ระบบด้วยบัญชีอื่นในเบราว์เซอร์นี้ กรุณาโหลดหน้าใหม่';
+const NOT_IN_CATALOG = 'แปลเสร็จแล้ว แต่บทนี้ยังไม่อยู่ในคลัง จึงบันทึกไม่ได้ คำแปลนี้จะหายเมื่อปิดหรือโหลดหน้าใหม่';
+const isOtherAccount = (err: unknown) => (err as { response?: { status?: number } } | undefined)?.response?.status === 409;
+
+const byGoogle = (report?: AgenticReport) => report?.model_used === 'google-translate';
+
+/** The list with the text of one chapter, wherever that chapter is by now. */
+const withText = (novel: NovelData | null, { url, chapter_number }: Pick<Chapter, 'url' | 'chapter_number'>, content: string) =>
+  novel && { ...novel, chapters: novel.chapters.map(ch => (ch.url === url && ch.chapter_number === chapter_number ? { ...ch, content } : ch)) };
 
 // Helper function to format content into readable paragraphs
 function formatContent(content: string): string[] {
@@ -156,10 +183,15 @@ export default function ReaderPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
   const [error, setError] = useState('');
+  // A finished translation whose save failed; the button in the error box saves it again.
+  const [unsaved, setUnsaved] = useState<{ chapter: Chapter; translated: string; report: AgenticReport } | null>(null);
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
-  const [translateProgress, setTranslateProgress] = useState(0);
-  const [terminology, setTerminology] = useState<ExtractedTerm[]>([]);
+  const [stage, setStage] = useState<TranslationStage>('names');
+  // Names found on this page, by novel: readers cannot store them.
+  const foundNames = useRef<Record<string, GlossaryTerm[]>>({});
+  // Stories made on this page, by novel: a reader cannot store them.
+  const madeStories = useRef<Record<string, ChapterStory[]>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('original');
   const [fontSize, setFontSize] = useState<FontSize>('medium');
   const [fontFamily, setFontFamily] = useState<FontFamily>('sarabun');
@@ -168,33 +200,72 @@ export default function ReaderPage() {
   const [showChapterList, setShowChapterList] = useState(false);
   const [readingProgress, setReadingProgress] = useState(0);
   const [currentChapterForNav, setCurrentChapterForNav] = useState(1);
-  const [totalChaptersForNav, setTotalChaptersForNav] = useState(0);
+  // Every chapter of the open novel: novelData holds only the parts loaded so far
+  const [chapterCount, setChapterCount] = useState(0);
+  const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
+  const moves = useRef(0); // Counts every way to another chapter: only the latest one may change the page
+  const turning = useRef(0); // The move that fetches the next part of the list
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
   // backend allows it for admins only, so readers skip those calls.
-  const { isAdmin } = useIsAdmin();
+  const { isAdmin, loading: roleLoading } = useIsAdmin();
+  const admin = useRef(false); // For a translation that began before the role was known
+  useEffect(() => {
+    admin.current = isAdmin;
+  }, [isAdmin]);
+  const ownChecked = useRef(new Set<string>()); // Chapters whose own translation was asked for
+  const ownRead = useRef(new Set<string>()); // Those of them that were answered
+  const madeHere = useRef(new Set<string>()); // Chapters translated on this page
+  const pickedView = useRef<string | undefined>(undefined); // The chapter whose view the reader chose
+  const saving = useRef<Promise<unknown>>(Promise.resolve()); // One save at a time, so the newest text is written last
+  const failedSave = useRef<string | undefined>(undefined); // The chapter that the save button is for
+  const newestSave = useRef(new Map<string, number>()); // How many saves each chapter had
+  // Whose page this is: another tab may sign someone else in before a translation is ready.
+  const reader = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    reader.current = currentUserId();
+    // Signed out or in as someone else in another tab: nothing private may stay on this page.
+    const onStorage = () => {
+      if (currentUserId() !== reader.current) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<AIModel>('gpt-4o');
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
-  const [translationStats, setTranslationStats] = useState<{
-    model: string;
-    tokens: number;
-    quality?: { grade: string; score: number };
-  } | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Initialize from URL params
   useEffect(() => {
-    if (novelIdParam) {
-      const novel = getNovelById(novelIdParam);
-      if (novel) {
+    if (!novelIdParam) return;
+    let stale = false;
+    setIsLoading(true);
+    setSelectedNovel(null);
+    setNovelData(null);
+    setError('');
+    findNovel(novelIdParam)
+      .then(novel => {
+        if (stale) return;
+        if (!novel) {
+          setIsLoading(false);
+          setError('ไม่พบนิยายเรื่องนี้');
+          return;
+        }
         setSelectedNovel(novel);
         loadNovel(novel, chapterParam ? parseInt(chapterParam) : undefined);
-      }
-    }
+      })
+      .catch(() => {
+        if (stale) return;
+        setIsLoading(false);
+        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      });
+    return () => {
+      stale = true;
+    };
   }, [novelIdParam, chapterParam]);
 
   // Load settings
@@ -207,6 +278,8 @@ export default function ReaderPage() {
       setLineSpacing(parsed.lineSpacing || 'normal');
       setTextWidth(parsed.textWidth || 768);
     }
+    // Start with the provider that has a key; after that the reader's choice counts.
+    usableKeys().then(keys => setSelectedProvider(chosen => providerWithKey(chosen, keys))).catch(() => {});
   }, []);
 
   // Save settings
@@ -237,10 +310,15 @@ export default function ReaderPage() {
   }, [novelData]);
 
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
+    moves.current++;
+    setIsLoadingChapter(false);
     setIsLoading(true);
     setError('');
+    setUnsaved(null);
     setNovelData(null);
-    setTranslateProgress(0);
+    ownChecked.current = new Set();
+    ownRead.current = new Set();
+    madeHere.current = new Set();
 
     try {
       // Try to load from database first
@@ -258,12 +336,8 @@ export default function ReaderPage() {
         }
 
         // Load surrounding chapters for navigation
-        const chaptersPerPage = 100;
-        const targetChapterNumber = startChapter || 1;
-        const targetPage = Math.floor((targetChapterNumber - 1) / chaptersPerPage);
-        const offset = targetPage * chaptersPerPage;
-
-        const { chapters: dbChapters, total } = await chapterApi.listChapters(novel.id, chaptersPerPage, offset);
+        const guess = Math.floor(((startChapter || 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
+        const { chapters: dbChapters, total, offset } = await chapterApi.listChapters(novel.id, CHAPTERS_PER_LOAD, guess, startChapter);
 
         if (dbChapters.length > 0 || targetChapter) {
           // Combine target chapter with surrounding chapters if needed
@@ -281,27 +355,20 @@ export default function ReaderPage() {
               initialChapterIndex = allChapters.findIndex(ch => ch.chapter_number === startChapter);
             }
           } else if (startChapter) {
-            // No target chapter found, find closest in list
-            const foundIndex = dbChapters.findIndex(ch => ch.chapter_number === startChapter);
-            initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
+            // No such chapter: the next one there is, or the last
+            const foundIndex = dbChapters.findIndex(ch => ch.chapter_number >= startChapter);
+            initialChapterIndex = foundIndex >= 0 ? foundIndex : dbChapters.length - 1;
           }
 
+          setChapterCount(Math.max(total, offset + allChapters.length));
+          setListStart(offset);
           setNovelData({
             title: novelFromDb.title || novel.titleTh,
             original_title: novelFromDb.original_title || novel.titleZh,
             author: novelFromDb.author || novel.authorTh,
             description: novelFromDb.description || novel.descriptionTh,
             cover_image_url: novelFromDb.cover_image_url || novel.coverUrl,
-            chapters: allChapters.map(ch => ({
-              chapter_number: ch.chapter_number,
-              title: ch.title,
-              original_title: ch.original_title,
-              url: ch.source_url,
-              content: ch.original_content || '',
-              translated: ch.content || undefined,
-              isTranslated: ch.is_translated || false,
-              id: ch.id,
-            })),
+            chapters: allChapters.map(fromDb),
             currentChapterIndex: initialChapterIndex,
             novelId: novel.id,
           });
@@ -310,15 +377,7 @@ export default function ReaderPage() {
           const currentTargetChapter = allChapters[initialChapterIndex];
           if (currentTargetChapter && !currentTargetChapter.original_content && currentTargetChapter.source_url) {
             const chapterResult = await aiApi.fetchChapterContent(currentTargetChapter.source_url);
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[initialChapterIndex] = {
-                ...updatedChapters[initialChapterIndex],
-                content: chapterResult.content,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
+            setNovelData(prev => withText(prev, fromDb(currentTargetChapter), chapterResult.content));
           }
 
           setIsLoading(false);
@@ -329,7 +388,7 @@ export default function ReaderPage() {
       }
 
       // If not in database, scrape from source
-      const result = await aiApi.scrapeNovel(novel.chapterListUrl, 'zh');
+      const result = await aiApi.scrapeNovel(novel.chapterListUrl, novel.sourceType === 'korean' ? 'ko' : 'zh');
 
       // Find the chapter by chapter_number (in case there are gaps in chapter numbers)
       let initialChapterIndex = 0;
@@ -338,6 +397,8 @@ export default function ReaderPage() {
         initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
       }
 
+      setChapterCount(result.chapters.length);
+      setListStart(0);
       setNovelData({
         title: result.title || novel.titleTh,
         original_title: result.original_title || novel.titleZh,
@@ -358,35 +419,11 @@ export default function ReaderPage() {
         if (initialChapter?.url) {
           try {
             const chapterResult = await aiApi.fetchChapterContent(initialChapter.url);
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[initialChapterIndex] = {
-                ...updatedChapters[initialChapterIndex],
-                content: chapterResult.content,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
-
-            // Extract terminology from first chapter
-            const terms = await aiApi.extractTerminology(
-              chapterResult.content.substring(0, 2000),
-              'zh',
-              'th'
-            );
-            setTerminology(terms);
+            setNovelData(prev => withText(prev, initialChapter, chapterResult.content));
           } catch (err) {
             console.error('Failed to fetch initial chapter:', err);
           }
         }
-      } else if (result.chapters.length > 0 && result.chapters[initialChapterIndex]?.content) {
-        // Extract terminology from first chapter
-        const terms = await aiApi.extractTerminology(
-          result.chapters[initialChapterIndex].content.substring(0, 2000),
-          'zh',
-          'th'
-        );
-        setTerminology(terms);
       }
 
       // Load saved progress
@@ -400,7 +437,7 @@ export default function ReaderPage() {
         }
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load novel. Please try again.');
+      setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setIsLoading(false);
     }
@@ -434,50 +471,140 @@ export default function ReaderPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to add novel');
+        throw new Error('เพิ่มนิยายไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
       }
 
-      const { novel_id, title, total_chapters } = data.data;
-
-      // Add to localStorage library
-      const savedLibrary = JSON.parse(localStorage.getItem('novelLibrary') || '[]');
-      const existingIndex = savedLibrary.findIndex((n: any) => n.novelId === novel_id || n.url === customNovelUrl);
-      if (existingIndex >= 0) {
-        savedLibrary[existingIndex] = {
-          ...savedLibrary[existingIndex],
-          title: title || savedLibrary[existingIndex].title,
-        };
-      } else {
-        savedLibrary.push({
-          id: novel_id,
-          novelId: novel_id,
-          url: customNovelUrl,
-          title: title || 'Unknown Novel',
-          author: 'Unknown Author',
-          chapterNumber: 1,
-          totalChapters: total_chapters || 0,
-          savedAt: Date.now(),
-          lastReadAt: Date.now(),
-          readingProgress: 0,
-        });
-      }
-      localStorage.setItem('novelLibrary', JSON.stringify(savedLibrary));
+      const { novel_id, title } = data.data;
+      await libraryApi.add({ novel_id, title: title || '' })
+        .catch(err => console.error('Failed to add to the library:', err)); // Opening it adds it as well
 
       // Clear input and navigate to chapters
       setCustomNovelUrl('');
       router.push(`/app/chapters?novel=${novel_id}`);
     } catch (err: any) {
-      setError(err.message || 'Failed to add novel. Please check the URL.');
+      setError(err.message || 'เพิ่มนิยายไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
     } finally {
       setIsLoadingCustomNovel(false);
     }
+  };
+
+  const showError = (err: unknown) => {
+    const { title, message, suggestion } = getErrorDisplay(err);
+    setError(isOtherAccount(err) ? OTHER_ACCOUNT : `${title}: ${message}\n\n💡 ${suggestion}`);
+  };
+
+  const pickView = (mode: ViewMode) => {
+    pickedView.current = openId.current;
+    setViewMode(mode);
+  };
+
+  // An admin saves to the chapter every reader sees, a reader to their own account.
+  const saveTranslation = async (chapter: Chapter, translated: string, report: AgenticReport) => {
+    const id = chapter.id;
+    if (!id) {
+      setError(NOT_IN_CATALOG);
+      return;
+    }
+    madeHere.current.add(id); // Newer than anything still on its way from the server
+    if (!admin.current && !AI_PROXY_PATH) return;
+    const number = (newestSave.current.get(id) ?? 0) + 1;
+    newestSave.current.set(id, number);
+    failedSave.current = undefined;
+    setUnsaved(null);
+    try {
+      const save = saving.current.then((): Promise<unknown> => (admin.current
+        ? chapterApi.saveTranslation(id, translated, report)
+        : myTranslationApi.save(id, translated, report, reader.current)));
+      saving.current = save.catch(() => undefined);
+      await save;
+      if (failedSave.current && failedSave.current !== id) return; // Another chapter still waits for its button
+      setUnsaved(null);
+      setError('');
+    } catch (err) {
+      console.error('Failed to save translation:', err);
+      if (isOtherAccount(err)) {
+        setError(OTHER_ACCOUNT);
+        return;
+      }
+      if (newestSave.current.get(id) !== number) return; // A newer text of this chapter is on its way: do not offer the old one
+      failedSave.current = id;
+      setUnsaved({ chapter, translated, report });
+      setError(`แปลบทที่ ${chapter.chapter_number} เสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า`);
+    }
+  };
+
+  // Written to the chapter it was made for, also when the reader has moved on meanwhile.
+  const showTranslation = (chapter: Chapter, translated: string, report?: AgenticReport) =>
+    setNovelData(prev => prev && {
+      ...prev,
+      chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
+    });
+
+  // The saved translation to show: the reader's own, unless that one is Google's and everyone's is not.
+  const savedTranslation = async (chapter: Chapter, onError: (err: unknown) => null, onOwnError = onError) => {
+    if (!chapter.id) return null;
+    const [shared, own] = await Promise.all([
+      chapterApi.getChapter(chapter.id).catch(onError),
+      admin.current || !AI_PROXY_PATH ? null : myTranslationApi.get(chapter.id, reader.current).catch(onOwnError),
+    ]);
+    const all = shared?.is_translated && shared.content ? shared : null;
+    return own && !(all && byGoogle(own.translation_report) && !byGoogle(all.translation_report)) ? own : all;
+  };
+
+  // A reader's own translation is not in the chapter list, so it is asked for when the chapter opens.
+  const openChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const openId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    openId.current = openChapter?.id;
+  }, [openChapter?.id]);
+  useEffect(() => {
+    const id = openChapter?.id;
+    const asked = ownChecked.current;
+    if (!id || roleLoading || isAdmin || !AI_PROXY_PATH || asked.has(id)) return;
+    asked.add(id);
+    myTranslationApi.get(id, reader.current).then(own => {
+      if (asked === ownChecked.current) ownRead.current.add(id);
+      // Translated on this page or loaded again meanwhile: that is the newer one
+      if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;
+      if (openChapter.translated && byGoogle(own.translation_report) && !byGoogle(openChapter.report)) return;
+      showTranslation(openChapter, own.content, own.translation_report);
+      if (openId.current === id && pickedView.current !== id) setViewMode('translated');
+    }).catch(() => asked.delete(id)); // Asked again the next time the chapter opens
+  }, [openChapter?.id, roleLoading, isAdmin]);
+
+  // The names to translate a chapter with; new ones are found (and stored by an admin) first.
+  const glossaryFor = async (chapter: Chapter, ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string }) => {
+    const novelId = novelData?.novelId || '';
+    const before = ai ? await storyBefore(novelId, chapter.chapter_number, madeStories.current[novelId] ?? []) : {};
+    const glossary = await chapterGlossary({
+      text: chapter.content,
+      novelId,
+      canSave: isAdmin && Boolean(chapter.id),
+      found: foundNames.current[novelId] ?? [],
+      storyBefore: before.story,
+      ai,
+    });
+    foundNames.current[novelId] = glossary.found;
+    const warnings = [...glossary.warnings, ...(before.warning ? [before.warning] : [])];
+    // One made without the chapters before it would make every later chapter forget them.
+    if (glossary.story && !before.warning) {
+      const number = chapter.chapter_number;
+      const others = (madeStories.current[novelId] ?? []).filter(made => made.chapter_number !== number);
+      madeStories.current[novelId] = [...others, { chapter_number: number, story: glossary.story }];
+      if (isAdmin && chapter.id) {
+        await storyApi.save(chapter.id, glossary.story).catch(() => warnings.push('บันทึกเรื่องของบทนี้ไม่ได้ บทต่อไปอาจไม่รู้เรื่องในบทนี้'));
+      }
+    }
+    return { ...glossary, story: storyForTranslating(before.story, glossary.story), warnings };
   };
 
   const handleTranslate = async () => {
     if (!novelData || novelData.chapters.length === 0) return;
 
     setIsTranslating(true);
-    setTranslateProgress(0);
+    setStage('names');
+    setError('');
+    setUnsaved(null);
 
     try {
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
@@ -486,41 +613,28 @@ export default function ReaderPage() {
       const settingsStr = localStorage.getItem('appSettings');
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
 
-      // Check for cached translation first (if chapter has an ID)
-      if (currentChapter.id) {
-        const cached = await translationApi.getCachedTranslation(currentChapter.id);
-        if (cached && cached.translated_text) {
-          // Use cached translation
-          setNovelData(prev => {
-            if (!prev) return null;
-            const updatedChapters = [...prev.chapters];
-            updatedChapters[prev.currentChapterIndex] = {
-              ...updatedChapters[prev.currentChapterIndex],
-              translated: cached.translated_text,
-            };
-            return { ...prev, chapters: updatedChapters };
-          });
-          // Show Thai tab since this chapter already has a saved translation
-          setViewMode('translated');
-          setIsTranslating(false);
-          return; // Exit early, no need to translate
-        }
+      // Someone may have saved a translation since the page was opened.
+      // Not knowing about the reader's own one stops here: a new one would replace it.
+      const saved = await savedTranslation(currentChapter, () => null, err => { throw err; });
+      if (saved) {
+        showTranslation(currentChapter, saved.content, saved.translation_report);
+        setViewMode('translated');
+        return; // Exit early, no need to translate
       }
 
-      const progressInterval = setInterval(() => {
-        setTranslateProgress(prev => Math.min(prev + 10, 90));
-      }, 500);
+      // Use agentic translation if the reader has an AI key
+      const keys = await usableKeys();
+      const provider = providerWithKey(selectedProvider, keys);
+      let translatedText: string;
+      let report: AgenticReport;
 
-      // Use agentic translation if API keys are available
-      let result: {
-        translated_text: string;
-        model_used: string;
-        tokens?: number;
-        quality?: { grade: string; score: number };
-      };
-
-      if (settings.openaiApiKey || settings.geminiApiKey) {
-        // Use agentic translation with user's API keys
+      if (keys.openai || keys.gemini) {
+        setSelectedProvider(provider);
+        const glossary = await glossaryFor(currentChapter, {
+          provider,
+          ...keys.own,
+        });
+        setStage('ai');
         const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
           novelId: novelData.novelId,
           novelTitle: novelData.original_title,
@@ -530,128 +644,96 @@ export default function ReaderPage() {
           chapterTitle: currentChapter.title,
           genre: settings.defaultGenre || 'fantasy',
           tone: settings.defaultTone || 'dark',
-          provider: selectedModel.includes('gemini') ? 'gemini' : 'openai',
+          provider,
           twoStep: settings.twoStepTranslation !== false,
+          terminology: glossary.terms,
+          story: glossary.story,
           pronounStyle: settings.pronounStyle || 'traditional',
-          openaiApiKey: settings.openaiApiKey,
-          geminiApiKey: settings.geminiApiKey,
+          ...keys.own,
         });
-        result = {
-          translated_text: agenticResult.translated_text,
-          model_used: agenticResult.model_used,
-          tokens: agenticResult.tokens_used,
-          quality: agenticResult.quality_score ? {
-            grade: agenticResult.grade || 'B',
-            score: agenticResult.quality_score
-          } : undefined
-        };
-
-        // Save translation stats
-        setTranslationStats({
-          model: agenticResult.model_used,
-          tokens: agenticResult.tokens_used,
-          quality: result.quality
-        });
+        translatedText = agenticResult.translated_text;
+        report = toReport(agenticResult, glossary);
       } else {
         // Fallback to Google Translate
-        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th');
-        result = {
-          translated_text: googleResult.translated_text,
-          model_used: 'google-translate',
-          tokens: 0
-        };
-        setTranslationStats({
-          model: 'google-translate',
-          tokens: 0
-        });
+        setStage('google');
+        const glossary = await glossaryFor(currentChapter);
+        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th', glossary.terms);
+        translatedText = googleResult.translated_text;
+        report = { model_used: 'google-translate', tokens_used: 0 };
       }
 
-      clearInterval(progressInterval);
-      setTranslateProgress(100);
-
-      // Update chapter with translation in local state
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: result.translated_text,
-          translationQuality: result.quality ? {
-            grade: result.quality.grade,
-            overall_score: result.quality.score,
-            issues: []
-          } : undefined
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-
-      // Save translation to the shared chapter (admin only; readers keep it locally)
-      if (currentChapter.id && isAdmin) {
-        try {
-          const response = await fetch(`/api/chapters/translate?id=${currentChapter.id}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...authHeader(),
-            },
-            body: JSON.stringify({
-              target_lang: 'th',
-              use_context: true,
-              translated_text: result.translated_text,
-              model_used: result.model_used || 'unknown'
-            })
-          });
-          if (response.ok) {
-            const data = await response.json();
-            const savedChapter = data.data;
-            // Update local state with the backend's confirmed saved version
-            setNovelData(prev => {
-              if (!prev) return null;
-              const updatedChapters = [...prev.chapters];
-              updatedChapters[prev.currentChapterIndex] = {
-                ...updatedChapters[prev.currentChapterIndex],
-                translated: savedChapter?.content || result.translated_text,
-              };
-              return { ...prev, chapters: updatedChapters };
-            });
-            console.log('✅ Translation saved to database');
-          } else {
-            console.warn('⚠️ Backend save failed, translation still works locally');
-          }
-        } catch (err) {
-          console.error('Failed to save translation to database:', err);
-        }
-      }
+      showTranslation(currentChapter, translatedText, report);
+      await saveTranslation(currentChapter, translatedText, report);
 
       // Don't auto-switch to translated - user clicks the tab to switch
       // But since they clicked the translate tab/button, switch to Thai
       setViewMode('translated');
     } catch (err) {
-      const errorInfo = getErrorDisplay(err);
-      setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
+      showError(err);
     } finally {
       setIsTranslating(false);
     }
   };
 
   const handleRefine = async (options: {
-    model?: AIModel;
+    provider?: AIProvider;
     improveStyle?: boolean;
     fixIssues?: boolean;
   }) => {
-    if (!novelData || !currentChapter) return;
+    // One at a time: a slow first answer must not replace a newer one.
+    if (!novelData || !currentChapter || isRefining) return;
 
     setIsRefining(true);
+    setStage('names');
     setShowRefineModal(false);
+    setError('');
+    setUnsaved(null);
 
     try {
       const settingsStr = localStorage.getItem('appSettings');
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const modelToUse = options.model || selectedModel;
-      setSelectedModel(modelToUse);
+      // Their own one was not read when the chapter opened, or not yet: a new one may not replace what they never saw.
+      const id = currentChapter.id;
+      if (id && !admin.current && AI_PROXY_PATH && !ownRead.current.has(id) && !madeHere.current.has(id)) {
+        const [checked, read] = [ownChecked.current, ownRead.current]; // The list may be loaded again meanwhile
+        const mine = await myTranslationApi.get(id, reader.current);
+        checked.add(id);
+        read.add(id);
+        // As when the chapter opens: Google's does not come before the AI's
+        if (mine && !(currentChapter.translated && byGoogle(mine.translation_report) && !byGoogle(currentChapter.report))) {
+          showTranslation(currentChapter, mine.content, mine.translation_report);
+          return;
+        }
+      }
 
+      const { own, ...has } = await usableKeys();
+      // Without a key a Google translation can still be made again, by Google
+      if (!has.openai && !has.gemini && translationStats?.model === 'google-translate') {
+        // The AI may have translated it since the page was opened; not knowing stops here
+        const saved = await savedTranslation(currentChapter, err => { throw err; });
+        if (saved && !byGoogle(saved.translation_report)) {
+          showTranslation(currentChapter, saved.content, saved.translation_report);
+          return;
+        }
+        setStage('google');
+        const { terms } = await glossaryFor(currentChapter);
+        const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms);
+        const googleReport = { model_used: 'google-translate', tokens_used: 0 };
+        showTranslation(currentChapter, again.translated_text, googleReport);
+        await saveTranslation(currentChapter, again.translated_text, googleReport);
+        return;
+      }
+
+      const providerToUse = options.provider || selectedProvider;
+      setSelectedProvider(providerToUse);
+
+      const glossary = await glossaryFor(currentChapter, {
+        provider: providerToUse,
+        ...own,
+      });
+      setStage('ai');
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
         novelTitle: novelData.original_title,
@@ -661,58 +743,35 @@ export default function ReaderPage() {
         chapterTitle: currentChapter.title,
         genre: settings.defaultGenre || 'fantasy',
         tone: settings.defaultTone || 'dark',
-        provider: modelToUse.includes('gemini') ? 'gemini' : 'openai',
+        provider: providerToUse,
         twoStep: true, // Always use two-step for refinement
+        terminology: glossary.terms,
+        story: glossary.story,
         pronounStyle: settings.pronounStyle || 'traditional',
-        openaiApiKey: settings.openaiApiKey,
-        geminiApiKey: settings.geminiApiKey,
+        ...own,
       });
 
-      // Update with refined translation
-      setNovelData(prev => {
-        if (!prev) return null;
-        const updatedChapters = [...prev.chapters];
-        updatedChapters[prev.currentChapterIndex] = {
-          ...updatedChapters[prev.currentChapterIndex],
-          translated: agenticResult.translated_text,
-          translationQuality: {
-            grade: agenticResult.grade || 'B',
-            overall_score: agenticResult.quality_score || 80,
-            issues: agenticResult.issues || []
-          }
-        };
-        return { ...prev, chapters: updatedChapters };
-      });
-
-      setTranslationStats({
-        model: agenticResult.model_used,
-        tokens: agenticResult.tokens_used,
-        quality: {
-          grade: agenticResult.grade || 'B',
-          score: agenticResult.quality_score || 80
-        }
-      });
-
-      // Save refined translation to database
-      if (currentChapter.id) {
-        try {
-          await chapterApi.translateChapter(currentChapter.id, 'th', true);
-        } catch (err) {
-          console.error('Failed to save refined translation:', err);
-        }
+      // A Google translation, one with text missing or an unpolished draft may not replace the one the reader wanted to improve.
+      if (fallbackWarning(agenticResult) || agenticResult.incomplete || agenticResult.unpolished) {
+        setError(['แปลใหม่ไม่สำเร็จ จึงเก็บคำแปลเดิมไว้', ...toTranslationStats(agenticResult).warnings].join('\n'));
+        return;
       }
 
+      const report = toReport(agenticResult, glossary);
+      showTranslation(currentChapter, agenticResult.translated_text, report);
+      await saveTranslation(currentChapter, agenticResult.translated_text, report);
     } catch (err) {
-      setError('Refinement failed. Please try again.');
+      showError(err);
     } finally {
       setIsRefining(false);
     }
   };
 
-  const handleChapterChange = async (index: number) => {
-    if (!novelData || index < 0 || index >= novelData.chapters.length) return;
+  const handleChapterChange = async (index: number, data: NovelData | null = novelData) => {
+    if (!data || index < 0 || index >= data.chapters.length) return;
 
-    const targetChapter = novelData.chapters[index];
+    const move = ++moves.current;
+    const targetChapter = data.chapters[index];
 
     // Smart: if already translated, show Thai; otherwise show original
     if (targetChapter.translated || targetChapter.isTranslated) {
@@ -743,24 +802,18 @@ export default function ReaderPage() {
           }).catch(err => console.warn('Failed to save chapter content to DB:', err));
         }
 
-        setNovelData(prev => {
-          if (!prev) return null;
-          const updatedChapters = [...prev.chapters];
-          updatedChapters[index] = {
-            ...updatedChapters[index],
-            content: result.content,
-          };
-          return { ...prev, chapters: updatedChapters, currentChapterIndex: index };
-        });
+        setNovelData(prev => withText(prev, targetChapter, result.content));
+        if (move !== moves.current) return; // The reader went somewhere else meanwhile
       } catch (err: any) {
-        setError(err.response?.data?.detail || 'Failed to load chapter. Please try again.');
+        if (move !== moves.current) return;
+        setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
         setIsLoadingChapter(false);
         return;
       }
-      setIsLoadingChapter(false);
-    } else {
-      setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
     }
+    setIsLoadingChapter(false);
+    // A list only changes in a move, so the index still holds
+    setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
 
     setShowChapterList(false);
 
@@ -772,21 +825,59 @@ export default function ReaderPage() {
     if (selectedNovel) {
       const progressKey = `progress_${selectedNovel.id}`;
       localStorage.setItem(progressKey, JSON.stringify({
-        chapterNumber: novelData.chapters[index].chapter_number,
+        chapterNumber: data.chapters[index].chapter_number,
         lastRead: Date.now(),
       }));
     }
   };
 
-  const handlePreviousChapter = () => {
-    if (novelData && novelData.currentChapterIndex > 0) {
-      handleChapterChange(novelData.currentChapterIndex - 1);
+  // To the chapter before or after. Only a part of a long novel is loaded; at its edge the next part is fetched.
+  const turnPage = async (by: 1 | -1) => {
+    if (!novelData || (turning.current && turning.current === moves.current)) return;
+    const index = novelData.currentChapterIndex + by;
+    if (novelData.chapters[index]) return handleChapterChange(index);
+    if (listStart + index < 0 || listStart + index >= chapterCount || !novelData.novelId) return;
+
+    const { novelId } = novelData;
+    const move = ++moves.current;
+    const from = by > 0 ? listStart + index : Math.max(0, listStart - CHAPTERS_PER_LOAD);
+    turning.current = move;
+    setIsLoadingChapter(true);
+    try {
+      const { chapters } = await chapterApi.listChapters(novelId, by > 0 ? CHAPTERS_PER_LOAD : listStart - from, from);
+      if (move !== moves.current) return;
+      const known = new Set(novelData.chapters.map(ch => ch.chapter_number));
+      const more = chapters.map(fromDb).filter(ch => !known.has(ch.chapter_number));
+      if (more.length === 0) return;
+      const added = by > 0 ? 0 : more.length;
+      const joined = (old: NovelData): NovelData => ({
+        ...old,
+        chapters: by > 0 ? [...old.chapters, ...more] : [...more, ...old.chapters],
+        currentChapterIndex: old.currentChapterIndex + added,
+      });
+      setNovelData(prev => prev && joined(prev));
+      setListStart(start => start - added);
+      await handleChapterChange(index + added, joined(novelData));
+    } catch {
+      if (move === moves.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      if (move === moves.current) {
+        turning.current = 0;
+        setIsLoadingChapter(false);
+      }
     }
   };
+  const handlePreviousChapter = () => turnPage(-1);
+  const handleNextChapter = () => turnPage(1);
 
-  const handleNextChapter = () => {
-    if (novelData && novelData.currentChapterIndex < novelData.chapters.length - 1) {
-      handleChapterChange(novelData.currentChapterIndex + 1);
+  const jumpToChapter = (number: number) => {
+    if (!novelData || !(number >= 1)) return;
+    const index = novelData.chapters.findIndex(ch => ch.chapter_number === number);
+    if (index >= 0) {
+      handleChapterChange(index);
+    } else if (selectedNovel && novelData.chapters.length < chapterCount) {
+      setShowChapterList(false);
+      loadNovel(selectedNovel, number);
     }
   };
 
@@ -817,6 +908,7 @@ export default function ReaderPage() {
           // Toggle view mode
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
+            pickedView.current = openId.current;
             setViewMode(prev => {
               const modes: ViewMode[] = ['original', 'translated', 'sideBySide'];
               const idx = modes.indexOf(prev);
@@ -842,44 +934,37 @@ export default function ReaderPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [novelData, handleChapterChange]);
 
-  const saveToLibrary = () => {
-    if (!novelData || !selectedNovel || novelData.chapters.length === 0) return;
-
-    const currentChapter = novelData.chapters[novelData.currentChapterIndex];
-    const savedNovel = {
-      id: selectedNovel.id,
-      novelId: selectedNovel.id,
-      url: selectedNovel.chapterListUrl,
-      title: novelData.title,
-      originalTitle: novelData.original_title,
-      author: novelData.author,
-      chapterNumber: currentChapter.chapter_number,
-      content: currentChapter.content,
-      translatedContent: currentChapter.translated || '',
-      terminology: terminology,
-      savedAt: Date.now(),
-      lastReadAt: Date.now(),
-      readingProgress: readingProgress,
-    };
-
-    const savedLibrary = localStorage.getItem('novelLibrary');
-    const library = savedLibrary ? JSON.parse(savedLibrary) : [];
-    const newLibrary = [savedNovel, ...library.filter((n: any) => n.id !== selectedNovel.id)];
-    localStorage.setItem('novelLibrary', JSON.stringify(newLibrary));
-  };
-
   const currentChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const place = listStart + (novelData?.currentChapterIndex ?? 0) + 1;
+  const translationStats = currentChapter?.report && toTranslationStats(currentChapter.report);
   const translatedContent = currentChapter?.translated || '';
   const originalContent = currentChapter?.content || '';
+  const hasText = !!(originalContent || translatedContent);
 
   // New feature hooks (must be after currentChapter is defined)
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { feedbackList, qualityScore, submitFeedback } = useTranslationFeedback(
     novelData?.novelId || '',
     currentChapter?.chapter_number
   );
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelData?.novelId || '');
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
+
+  // A novel that is opened goes to the reader's library, on the server.
+  const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;
+  useEffect(() => {
+    if (!openedNovel || !novelData || !currentUserId()) return;
+    libraryApi.add({
+      novel_id: openedNovel,
+      title: selectedNovel?.titleTh || novelData.title,
+      author: selectedNovel?.authorTh || novelData.author,
+      chapter_number: hasText ? currentChapter?.chapter_number : undefined,
+    }).catch(err => console.error('Failed to add to the library:', err));
+    // On opening a novel, and again when the text of a chapter arrives later: only then is it the chapter reached.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedNovel, hasText]);
+
   const novelBookmarks = novelData?.novelId ? getBookmarksForNovel(novelData.novelId) : [];
 
   const handleAddBookmark = async (
@@ -899,27 +984,6 @@ export default function ReaderPage() {
   }) => {
     return submitFeedback(data);
   };
-
-  const LoadingSpinner = ({ message }: { message: string }) => (
-    <div className="flex flex-col items-center justify-center py-12">
-      <div className="relative">
-        <div className="w-16 h-16 border-4 border-blue-200 dark:border-blue-900 rounded-full"></div>
-        <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-      <p className="mt-4 text-gray-600 dark:text-gray-300 font-medium">{message}</p>
-      {isTranslating && (
-        <div className="w-48 mt-4">
-          <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-300"
-              style={{ width: `${translateProgress}%` }}
-            />
-          </div>
-          <p className="text-xs text-gray-500 mt-1 text-center">{translateProgress}%</p>
-        </div>
-      )}
-    </div>
-  );
 
   const ReadingSkeleton = () => (
     <div className="space-y-6 py-8">
@@ -957,7 +1021,7 @@ export default function ReaderPage() {
           </h2>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {FEATURED_NOVELS.map(novel => (
+            {catalog.map(novel => (
               <button
                 key={novel.id}
                 onClick={() => handleNovelSelect(novel)}
@@ -969,7 +1033,7 @@ export default function ReaderPage() {
                     alt={novel.title}
                     className="w-16 h-20 object-cover rounded-lg shadow"
                     onError={(e) => {
-                      e.currentTarget.src = '/placeholder-book.png';
+                      e.currentTarget.style.visibility = 'hidden';
                     }}
                   />
                   <div className="flex-1 min-w-0">
@@ -979,11 +1043,13 @@ export default function ReaderPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                       {novel.authorTh}
                     </p>
-                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
-                        {novel.category}
-                      </span>
-                      <span>{novel.totalChapters} บท</span>
+                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                      {novel.category && (
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                          {novel.category}
+                        </span>
+                      )}
+                      {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                     </div>
                   </div>
                 </div>
@@ -991,7 +1057,7 @@ export default function ReaderPage() {
             ))}
           </div>
 
-          {FEATURED_NOVELS.length === 0 && (
+          {catalog.length === 0 && (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">
               <p>ยังไม่มีนิยายในระบบ</p>
             </div>
@@ -1033,13 +1099,13 @@ export default function ReaderPage() {
       {/* Error State */}
       {error && !isLoading && (
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
-          <p className="text-red-600 dark:text-red-400">{error}</p>
-          <button
-            onClick={() => selectedNovel && loadNovel(selectedNovel)}
+          <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
+          {error !== NOT_IN_CATALOG && <button
+            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
-            ลองอีกครั้ง
-          </button>
+            {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
+          </button>}
         </div>
       )}
 
@@ -1048,7 +1114,7 @@ export default function ReaderPage() {
         <div className="space-y-4">
           {/* Novel Header */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
               <img
                 src={novelData.cover_image_url || selectedNovel?.coverUrl}
                 alt={novelData.title}
@@ -1065,15 +1131,23 @@ export default function ReaderPage() {
                   {novelData.author && `ผู้แต่ง: ${novelData.author}`}
                 </p>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  {novelData.chapters.length} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
+                  {chapterCount} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
+                {currentChapter.id && (
+                  <Link
+                    href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
+                    className="inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+                  >
+                    คลังคำของเรื่องนี้
+                  </Link>
+                )}
               </div>
               <button
                 onClick={() => {
                   setSelectedNovel(null);
                   setNovelData(null);
                 }}
-                className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="w-full sm:w-auto min-h-11 sm:min-h-0 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 เปลี่ยนนิยาย
               </button>
@@ -1086,7 +1160,7 @@ export default function ReaderPage() {
               {/* Previous */}
               <button
                 onClick={handlePreviousChapter}
-                disabled={novelData.currentChapterIndex === 0}
+                disabled={place === 1}
                 className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="text-lg">←</span>
@@ -1103,7 +1177,7 @@ export default function ReaderPage() {
                   <div className="text-sm font-semibold text-blue-600 dark:text-blue-300">
                     บท {currentChapter.chapter_number}
                   </div>
-                  <div className="text-xs text-blue-500 dark:text-blue-400 truncate max-w-[200px]">
+                  <div className="text-xs text-blue-700 dark:text-blue-300 truncate max-w-[200px]">
                     {currentChapter.original_title}
                   </div>
                 </div>
@@ -1123,7 +1197,7 @@ export default function ReaderPage() {
               {/* Next */}
               <button
                 onClick={handleNextChapter}
-                disabled={novelData.currentChapterIndex === novelData.chapters.length - 1}
+                disabled={place >= chapterCount}
                 className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>บทถัดไป</span>
@@ -1137,7 +1211,9 @@ export default function ReaderPage() {
             <ReadingProgressTracker
               novelId={novelData.novelId || ''}
               chapterNumber={currentChapter.chapter_number}
-              totalChapters={novelData.chapters.length}
+              place={place}
+              totalChapters={chapterCount}
+              hasText={hasText}
               scrollProgress={readingProgress}
             />
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
@@ -1168,7 +1244,7 @@ export default function ReaderPage() {
             {/* View Mode */}
             <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
               <button
-                onClick={() => setViewMode('original')}
+                onClick={() => pickView('original')}
                 aria-label="ดูต้นฉบับ"
                 className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'original'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
@@ -1194,7 +1270,7 @@ export default function ReaderPage() {
                 aria-label="ดูเทียบเคียง"
                 onClick={() => {
                   if (!translatedContent && !isTranslating) handleTranslate();
-                  setViewMode('sideBySide');
+                  pickView('sideBySide');
                 }}
                 className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'sideBySide'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
@@ -1209,6 +1285,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ขนาด:</span>
               <select
+                aria-label="ขนาดตัวอักษร"
                 value={fontSize}
                 onChange={(e) => setFontSize(e.target.value as FontSize)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1224,6 +1301,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">ฟอนต์:</span>
               <select
+                aria-label="ฟอนต์"
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value as FontFamily)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1239,6 +1317,7 @@ export default function ReaderPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500 dark:text-gray-400">บรรทัด:</span>
               <select
+                aria-label="ระยะบรรทัด"
                 value={lineSpacing}
                 onChange={(e) => setLineSpacing(e.target.value as LineSpacing)}
                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -1255,6 +1334,7 @@ export default function ReaderPage() {
               <span className="text-sm text-gray-500 dark:text-gray-400">กว้าง:</span>
               <input
                 type="range"
+                aria-label="ความกว้างของข้อความ"
                 min="480"
                 max="1200"
                 step="40"
@@ -1262,7 +1342,7 @@ export default function ReaderPage() {
                 onChange={(e) => setTextWidth(Number(e.target.value))}
                 className="w-20 accent-blue-600"
               />
-              <span className="text-xs text-gray-400 w-10">{textWidth}px</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400 w-10">{textWidth}px</span>
             </div>
           </div>
 
@@ -1272,7 +1352,7 @@ export default function ReaderPage() {
             {isLoadingChapter && <ReadingSkeleton />}
 
             {/* Translating State */}
-            {isTranslating && <LoadingSpinner message="กำลังแปล..." />}
+            {isTranslating && <TranslationWait stage={stage} />}
 
             {/* Content Display */}
             {!isTranslating && !isLoadingChapter && (
@@ -1313,14 +1393,12 @@ export default function ReaderPage() {
                 <div className="flex items-center justify-center gap-3">
                   <span className="text-sm text-gray-500 dark:text-gray-400">โมเดล AI:</span>
                   <select
-                    value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                    value={selectedProvider}
+                    onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                     className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
                   >
-                    <option value="gpt-4o">GPT-4o (แนะนำ)</option>
-                    <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                    <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                    <option value="openai">OpenAI GPT (แนะนำ)</option>
+                    <option value="gemini">Google Gemini</option>
                   </select>
                 </div>
 
@@ -1332,6 +1410,13 @@ export default function ReaderPage() {
                     <Globe size={16} className="inline mr-1" /> แปลเป็นภาษาไทย
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* Refining indicator */}
+            {isRefining && (
+              <div className="p-4 bg-purple-50 dark:bg-purple-900/20 border-t border-gray-200 dark:border-gray-700">
+                <TranslationWait stage={stage} compact />
               </div>
             )}
 
@@ -1356,19 +1441,45 @@ export default function ReaderPage() {
                   )}
 
                   {/* Model Used */}
-                  <div className="text-xs text-gray-400">
-                    ใช้: {translationStats?.model || 'AI'}
-                    {translationStats?.tokens ? ` (${translationStats.tokens} tokens)` : ''}
-                  </div>
+                  {translationStats && (
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
+                      ใช้: {translationStats.model === 'google-translate' ? 'Google Translate (ไม่ใช่ AI)' : translationStats.model}
+                      {translationStats.tokens > 0 && <span className="whitespace-nowrap"> ({translationStats.tokens} tokens)</span>}
+                    </div>
+                  )}
 
                   {/* Refine Button */}
                   <button
                     onClick={() => setShowRefineModal(true)}
-                    className="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
+                    disabled={isRefining}
+                    className="disabled:opacity-60 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2"
                   >
-                    ✨ ปรับปรุงการแปล
+                    ✨ {isRefining ? 'กำลังปรับปรุง...' : 'ปรับปรุงการแปล'}
                   </button>
                 </div>
+
+                {/* What the checks found, and what the AI model did not translate */}
+                {translationStats && translationStats.warnings.length > 0 && (
+                  <div
+                    role="status"
+                    className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100"
+                  >
+                    <ul className="space-y-1">
+                      {translationStats.warnings.map(warning => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* No key, so no AI: say why the text reads oddly and what helps. A new tab: this text may not be saved. */}
+                {translationStats?.model === 'google-translate' && translationStats.warnings.length === 0 && (
+                  <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
+                    บทนี้แปลด้วย Google Translate สำนวนและสรรพนามจึงอาจแปลก ถ้าต้องการให้ AI แปล{' '}
+                    <Link href="/app/settings" target="_blank" className="font-medium underline">ใส่คีย์ AI ในหน้าตั้งค่า</Link>{' '}
+                    แล้วกลับมากด “ปรับปรุงการแปล”
+                  </p>
+                )}
 
                 {/* New: Star Rating & Translation Feedback */}
                 <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 space-y-4">
@@ -1400,32 +1511,22 @@ export default function ReaderPage() {
               </div>
             )}
 
-            {/* Refining indicator */}
-            {isRefining && (
-              <div className="p-4 bg-purple-50 dark:bg-purple-900/20 border-t border-gray-200 dark:border-gray-700">
-                <div className="flex items-center justify-center gap-3">
-                  <div className="w-5 h-5 border-2 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-purple-600 dark:text-purple-300 font-medium">กำลังปรับปรุงการแปล...</span>
-                </div>
-              </div>
-            )}
-
             {/* Bottom Navigation */}
             <div className="p-4 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
               <div className="flex items-center justify-between">
                 <button
                   onClick={handlePreviousChapter}
-                  disabled={novelData.currentChapterIndex === 0}
+                  disabled={place === 1}
                   className="flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
                 >
                   ← บทก่อนหน้า
                 </button>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
-                  {currentChapter.chapter_number} / {novelData.chapters.length}
+                  {place} / {chapterCount}
                 </span>
                 <button
                   onClick={handleNextChapter}
-                  disabled={novelData.currentChapterIndex === novelData.chapters.length - 1}
+                  disabled={place >= chapterCount}
                   className="flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
                 >
                   บทถัดไป →
@@ -1442,7 +1543,9 @@ export default function ReaderPage() {
           <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-2xl mx-4 max-h-[80vh] overflow-hidden">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                <BookOpen size={20} className="inline mr-2" /> บททั้งหมด ({novelData.chapters.length} บท)
+                <BookOpen size={20} className="inline mr-2" /> {novelData.chapters.length < chapterCount
+                  ? `บท ${novelData.chapters[0].chapter_number} - ${novelData.chapters[novelData.chapters.length - 1].chapter_number} (ทั้งหมด ${chapterCount} บท)`
+                  : `บททั้งหมด (${chapterCount} บท)`}
               </h3>
               <button
                 onClick={() => setShowChapterList(false)}
@@ -1459,16 +1562,11 @@ export default function ReaderPage() {
                 <input
                   type="number"
                   min={1}
-                  max={novelData.chapters.length}
                   placeholder={String(currentChapter?.chapter_number || 1)}
                   className="w-20 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      const targetChapter = parseInt(e.currentTarget.value);
-                      const index = novelData.chapters.findIndex(ch => ch.chapter_number === targetChapter);
-                      if (index >= 0) {
-                        handleChapterChange(index);
-                      }
+                      jumpToChapter(parseInt(e.currentTarget.value));
                     }
                   }}
                 />
@@ -1520,14 +1618,12 @@ export default function ReaderPage() {
                   เปลี่ยนโมเดล AI
                 </label>
                 <select
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value as AIModel)}
+                  value={selectedProvider}
+                  onChange={(e) => setSelectedProvider(e.target.value as AIProvider)}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
                 >
-                  <option value="gpt-4o">GPT-4o (แนะนำ - คุณภาพสูง)</option>
-                  <option value="gpt-4o-mini">GPT-4o Mini (เร็วกว่า)</option>
-                  <option value="gemini-2.0-flash">Gemini 2.0 Flash (เร็วและดี)</option>
-                  <option value="gemini-1.5-pro">Gemini 1.5 Pro (คุณภาพสูง)</option>
+                  <option value="openai">OpenAI GPT (แนะนำ)</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
               </div>
 
@@ -1550,7 +1646,7 @@ export default function ReaderPage() {
               {/* Quick Options */}
               <div className="grid grid-cols-2 gap-3">
                 <button
-                  onClick={() => handleRefine({ model: selectedModel })}
+                  onClick={() => handleRefine({ provider: selectedProvider })}
                   className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-left"
                 >
                   <div className="font-medium text-blue-700 dark:text-blue-300">🔄 แปลใหม่</div>
@@ -1560,12 +1656,12 @@ export default function ReaderPage() {
                 </button>
 
                 <button
-                  onClick={() => handleRefine({ model: 'gpt-4o' })}
+                  onClick={() => handleRefine({ provider: 'openai' })}
                   className="p-3 bg-purple-50 dark:bg-purple-900/30 rounded-lg border border-purple-200 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors text-left"
                 >
-                  <div className="font-medium text-purple-700 dark:text-purple-300">⬆️ อัปเกรด</div>
+                  <div className="font-medium text-purple-700 dark:text-purple-300">✨ แปลด้วย GPT</div>
                   <div className="text-xs text-purple-600 dark:text-purple-400 mt-1">
-                    ใช้ GPT-4o เพื่อคุณภาพสูงสุด
+                    ใช้ OpenAI GPT แปลใหม่ทั้งหมด
                   </div>
                 </button>
               </div>
@@ -1579,7 +1675,7 @@ export default function ReaderPage() {
                 ยกเลิก
               </button>
               <button
-                onClick={() => handleRefine({ model: selectedModel })}
+                onClick={() => handleRefine({ provider: selectedProvider })}
                 className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 ✨ เริ่มปรับปรุง

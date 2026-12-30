@@ -21,6 +21,8 @@ from datetime import datetime
 # OpenAI
 from openai import AsyncOpenAI
 
+from llm_models import IncompleteAnswer, openai_chat_params, openai_text, resolve_openai_model
+
 # Google Gemini (new SDK - import removed as not actively used in this module)
 # Note: If Gemini support is needed, use: from google import genai
 
@@ -168,10 +170,10 @@ class TranslationAgent:
     - Preserves all meaning from source
     """
     
-    def __init__(self, openai_key: str = None, gemini_key: str = None, model: str = "gpt-4o"):
+    def __init__(self, openai_key: str = None, gemini_key: str = None, model: Optional[str] = None):
         self.openai_key = openai_key
         self.gemini_key = gemini_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         self._client = None
     
     def _get_client(self):
@@ -272,16 +274,14 @@ class TranslationAgent:
         # Call LLM
         client = self._get_client()
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพ แปลจีนเป็นไทย รักษาความหมายทุกประการ"},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=4000,
-            temperature=0.3,
+            **openai_chat_params(self.model, max_tokens=4000, temperature=0.3),
         )
         
-        result = response.choices[0].message.content
+        result = openai_text(response)
         tokens = response.usage.total_tokens
         
         # Postprocess
@@ -304,9 +304,9 @@ class TerminologyAgent:
     - Flags remaining English/mixed text
     """
     
-    def __init__(self, openai_key: str = None, gemini_key: str = None, model: str = "gpt-4o"):
+    def __init__(self, openai_key: str = None, gemini_key: str = None, model: Optional[str] = None):
         self.openai_key = openai_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         self._client = None
     
     def _get_client(self):
@@ -361,16 +361,17 @@ class TerminologyAgent:
 
             client = self._get_client()
             response = await client.chat.completions.create(
-                model=self.model,
                 messages=[
                     {"role": "system", "content": "คุณเป็นบรรณาธิการตรวจสอบคำศัพท์ แก้ไขปัญหาการแปล"},
                     {"role": "user", "content": fix_prompt}
                 ],
-                max_tokens=4000,
-                temperature=0.2,
+                **openai_chat_params(self.model, max_tokens=4000, temperature=0.2),
             )
             
-            fixed_text = response.choices[0].message.content
+            try:
+                fixed_text = openai_text(response)
+            except IncompleteAnswer:
+                fixed_text = translated_text  # Whole, only not corrected
             tokens = response.usage.total_tokens
         else:
             fixed_text = translated_text
@@ -395,9 +396,9 @@ class StyleAgent:
     - Ensures smooth flow and emotional resonance
     """
     
-    def __init__(self, openai_key: str = None, gemini_key: str = None, model: str = "gpt-4o"):
+    def __init__(self, openai_key: str = None, gemini_key: str = None, model: Optional[str] = None):
         self.openai_key = openai_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         self._client = None
     
     def _get_client(self):
@@ -459,16 +460,17 @@ class StyleAgent:
         
         client = self._get_client()
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "คุณเป็นนักเขียนนิยายมืออาชีพ ขัดเกลาบทนิยายให้สวยงามและอ่านสนุก"},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=4000,
-            temperature=0.5,  # Higher for creative polish
+            **openai_chat_params(self.model, max_tokens=4000, temperature=0.5),  # Higher for creative polish
         )
         
-        result = response.choices[0].message.content
+        try:
+            result = openai_text(response)
+        except IncompleteAnswer:
+            result = translated_text  # Whole, only not polished
         tokens = response.usage.total_tokens
         
         return AgentResult(
@@ -489,9 +491,9 @@ class QualityAgent:
     - Determines if human review is needed
     """
     
-    def __init__(self, openai_key: str = None, gemini_key: str = None, model: str = "gpt-4o"):
+    def __init__(self, openai_key: str = None, gemini_key: str = None, model: Optional[str] = None):
         self.openai_key = openai_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         self._client = None
     
     def _get_client(self):
@@ -565,21 +567,17 @@ class QualityAgent:
         
         client = self._get_client()
         response = await client.chat.completions.create(
-            model=self.model,
             messages=[
                 {"role": "system", "content": "คุณเป็นผู้ประเมินคุณภาพการแปล ออกคะแนนในรูปแบบ JSON เท่านั้น"},
                 {"role": "user", "content": prompt}
             ],
-            max_tokens=500,
-            temperature=0.2,  # Low for consistent scoring
+            **openai_chat_params(self.model, max_tokens=500, temperature=0.2),  # Low for consistent scoring
             response_format={"type": "json_object"},
         )
         
-        result_text = response.choices[0].message.content
-        
         # Parse JSON
         try:
-            data = json.loads(result_text)
+            data = json.loads(openai_text(response))
             
             grade_map = {"A": QualityGrade.A, "B": QualityGrade.B, "C": QualityGrade.C, "D": QualityGrade.D}
             grade = grade_map.get(data.get("grade", "C"), QualityGrade.C)
@@ -596,7 +594,7 @@ class QualityAgent:
                 needs_review=data.get("needs_review", grade.value in ["C", "D"]),
                 review_priority=data.get("review_priority", 3),
             )
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, IncompleteAnswer):
             # Fallback scoring
             return QualityScore(
                 grade=QualityGrade.C,
@@ -624,12 +622,12 @@ class TranslationPipeline:
         self,
         openai_key: str = None,
         gemini_key: str = None,
-        model: str = "gpt-4o",
+        model: Optional[str] = None,
         target_quality: str = "B",
     ):
         self.openai_key = openai_key
         self.gemini_key = gemini_key
-        self.model = model
+        self.model = resolve_openai_model(model)
         self.target_quality = target_quality
         
         # Initialize agents
@@ -841,7 +839,7 @@ class ReviewQueueManager:
 
 def create_pipeline(
     provider: str = "openai",
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     target_quality: str = "B",
 ) -> TranslationPipeline:
     """Create a translation pipeline"""

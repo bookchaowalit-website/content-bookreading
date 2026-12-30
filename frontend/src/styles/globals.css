@@ -13,8 +13,16 @@
   --background-end-rgb: 255, 255, 255;
 }
 
+/* The page follows the app's own light/dark switch (data-theme, ThemeProvider), like every panel on it;
+ * the device setting counts only until the switch has been read. */
+:root[data-theme="dark"] {
+  --foreground-rgb: 255, 255, 255;
+  --background-start-rgb: 0, 0, 0;
+  --background-end-rgb: 0, 0, 0;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --foreground-rgb: 255, 255, 255;
     --background-start-rgb: 0, 0, 0;
     --background-end-rgb: 0, 0, 0;

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/bookreading/backend/internal/usecase"
@@ -33,7 +35,9 @@ type Handler struct {
 	userUsecase                *usecase.UserUsecase
 	novelUsecase               domain.NovelUseCase
 	chapterUsecase             domain.ChapterUseCase
+	terminologyUseCase         domain.TerminologyUseCase
 	translationHistoryRepo     domain.TranslationHistoryRepository
+	userTranslationRepo        domain.UserTranslationRepository
 	novelUpdateUseCase         *usecase.NovelUpdateUseCase
 	readingProgressUseCase     *usecase.ReadingProgressUseCase
 	bookmarkUseCase            *usecase.BookmarkUseCase
@@ -56,7 +60,9 @@ func NewHandlerWithDeps(deps *ServerDependencies) *Handler {
 		userUsecase:                deps.UserUsecase,
 		novelUsecase:               deps.NovelUsecase,
 		chapterUsecase:             deps.ChapterUsecase,
+		terminologyUseCase:         deps.TerminologyUseCase,
 		translationHistoryRepo:     deps.TranslationHistRepo,
+		userTranslationRepo:        deps.UserTranslationRepo,
 		novelUpdateUseCase:         deps.NovelUpdateUseCase,
 		readingProgressUseCase:     deps.ReadingProgressUseCase,
 		bookmarkUseCase:            deps.BookmarkUseCase,
@@ -104,7 +110,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.userUsecase.Register(r.Context(), input)
 	if err != nil {
-		log.Printf("[REGISTER] Failed for email=%s: %v", input.Email, err)
+		log.Printf("[REGISTER] failed: %v", err)
 		h.respond(w, http.StatusBadRequest, Response{Error: err.Error()})
 		return
 	}
@@ -122,21 +128,68 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Debug logging
-	log.Printf("[LOGIN DEBUG] Attempting login for email: %s", input.Email)
-
 	result, err := h.userUsecase.Login(r.Context(), input)
 	if err != nil {
-		log.Printf("[LOGIN DEBUG] Login failed for %s: %v", input.Email, err)
 		h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid email or password"})
 		return
 	}
 
 	// Set HTTP-only cookie
 	h.setAuthCookie(w, result.Token)
-	log.Printf("[LOGIN DEBUG] Login successful for %s", input.Email)
 
 	h.respond(w, http.StatusOK, Response{Success: true, Data: result})
+}
+
+// ForgotPassword mails a link to choose a new password. The answer is the same whether or not the address has an account.
+func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil || !emailRegex.MatchString(input.Email) {
+		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid email format"})
+		return
+	}
+	if !h.userUsecase.CanSendResetLinks() {
+		h.respond(w, http.StatusServiceUnavailable, Response{Error: "Mail is not available"})
+		return
+	}
+	// Not waited for: the time it takes would tell whether the account exists.
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := h.userUsecase.SendResetLink(ctx, input.Email); err != nil {
+			log.Printf("[ERROR] password reset mail: %v", err)
+		}
+	}()
+	h.respond(w, http.StatusOK, Response{Success: true})
+}
+
+// ResetPassword sets a new password by a mailed link.
+func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
+		return
+	}
+	if len(input.Password) < 8 || len(input.Password) > 72 { // bcrypt takes no more
+		h.respond(w, http.StatusBadRequest, Response{Error: "Password must be 8 to 72 bytes"})
+		return
+	}
+	err := h.userUsecase.ResetPassword(r.Context(), input.Token, input.Password)
+	if errors.Is(err, domain.ErrNotFound) {
+		h.respond(w, http.StatusGone, Response{Error: "This link is no longer valid"})
+		return
+	}
+	if err != nil {
+		log.Printf("[ERROR] password reset: %v", err)
+		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to set the password"})
+		return
+	}
+	h.clearAuthCookie(w)
+	h.respond(w, http.StatusOK, Response{Success: true})
 }
 
 // Refresh rotates the token to extend the session
@@ -153,6 +206,11 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	good, err := h.userUsecase.SessionStillGood(r.Context(), claims)
+	if err != nil || !good { // The password changed while this was on its way
+		h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid session"})
+		return
+	}
 	token, err := h.userUsecase.GenerateToken(user)
 	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to refresh token"})
@@ -259,7 +317,23 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.userUsecase.Delete(r.Context(), userID); err != nil {
+	// Deleting the record would leave Stripe charging a card nobody here can stop any more.
+	user, err := h.userUsecase.GetByID(r.Context(), userID)
+	if err != nil {
+		h.respond(w, http.StatusNotFound, Response{Error: "User not found"})
+		return
+	}
+	if user.StripeSubscriptionID != nil && *user.StripeSubscriptionID != "" && user.SubscriptionStatus != "canceled" {
+		h.respond(w, http.StatusConflict, Response{Error: "Cancel the paid plan before deleting the account"})
+		return
+	}
+
+	err = h.userUsecase.Delete(r.Context(), userID)
+	if errors.Is(err, domain.ErrNotFound) { // Paid between the look above and here
+		h.respond(w, http.StatusConflict, Response{Error: "Cancel the paid plan before deleting the account"})
+		return
+	}
+	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to delete user"})
 		return
 	}
@@ -292,15 +366,17 @@ func (h *Handler) AddToLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var input struct {
-		NovelID string `json:"novel_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+	var input domain.LibraryNovel
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
 		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
 		return
 	}
+	if input.NovelID == "" || len(input.NovelID) > 100 || utf8.RuneCountInString(input.Title) > 500 || utf8.RuneCountInString(input.Author) > 255 {
+		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id is required; novel_id, title or author is too long"})
+		return
+	}
 
-	if err := h.userUsecase.AddToLibrary(r.Context(), userID, input.NovelID); err != nil {
+	if err := h.userUsecase.AddToLibrary(r.Context(), userID, input); err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to add to library"})
 		return
 	}
@@ -315,13 +391,19 @@ func (h *Handler) RemoveFromLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	novelID := r.URL.Query().Get("novel_id")
-	if novelID == "" {
-		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id is required"})
+	novelID, all := r.URL.Query().Get("novel_id"), r.URL.Query().Get("all") == "true"
+	if (novelID == "") != all {
+		h.respond(w, http.StatusBadRequest, Response{Error: "novel_id or all=true is required"})
 		return
 	}
 
-	if err := h.userUsecase.RemoveFromLibrary(r.Context(), userID, novelID); err != nil {
+	var err error
+	if all {
+		err = h.userUsecase.ClearLibrary(r.Context(), userID)
+	} else {
+		err = h.userUsecase.RemoveFromLibrary(r.Context(), userID, novelID)
+	}
+	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to remove from library"})
 		return
 	}
@@ -480,8 +562,16 @@ func (h *Handler) ListChapters(w http.ResponseWriter, r *http.Request) {
 		limit = 50
 	}
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	offset = max(offset, 0)
 
-	chapters, total, err := h.chapterUsecase.ListChapters(r.Context(), novelID, limit, offset)
+	var chapters []*domain.Chapter
+	var total int
+	var err error
+	if around, convErr := strconv.Atoi(r.URL.Query().Get("around")); convErr == nil {
+		chapters, total, offset, err = h.chapterUsecase.ListChaptersAround(r.Context(), novelID, limit, around)
+	} else {
+		chapters, total, err = h.chapterUsecase.ListChapters(r.Context(), novelID, limit, offset)
+	}
 	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to list chapters"})
 		return
@@ -490,6 +580,7 @@ func (h *Handler) ListChapters(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, http.StatusOK, Response{Success: true, Data: map[string]interface{}{
 		"chapters": chapters,
 		"total":    total,
+		"offset":   offset,
 	}})
 }
 
@@ -600,10 +691,11 @@ func (h *Handler) TranslateChapter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var input struct {
-		TargetLang     string `json:"target_lang"`
-		UseContext     bool   `json:"use_context"`
-		TranslatedText string `json:"translated_text"`
-		ModelUsed      string `json:"model_used"`
+		TargetLang     string                    `json:"target_lang"`
+		UseContext     bool                      `json:"use_context"`
+		TranslatedText string                    `json:"translated_text"`
+		ModelUsed      string                    `json:"model_used"`
+		Report         *domain.TranslationReport `json:"report"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		h.respond(w, http.StatusBadRequest, Response{Error: "Invalid request body"})
@@ -633,7 +725,11 @@ func (h *Handler) TranslateChapter(w http.ResponseWriter, r *http.Request) {
 		// Save the translated text directly
 		chapter.Content = input.TranslatedText
 		chapter.IsTranslated = true
-		if err := h.chapterUsecase.SaveTranslatedContent(r.Context(), chapterID, input.TranslatedText); err != nil {
+		chapter.TranslationReport = input.Report
+		if input.Report == nil && input.ModelUsed != "" {
+			chapter.TranslationReport = &domain.TranslationReport{ModelUsed: input.ModelUsed}
+		}
+		if err := h.chapterUsecase.SaveTranslatedContent(r.Context(), chapterID, input.TranslatedText, input.TargetLang, chapter.TranslationReport); err != nil {
 			h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to save translation"})
 			return
 		}
@@ -742,6 +838,16 @@ func (h *Handler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 		claims, err := h.userUsecase.ValidateToken(tokenString)
 		if err != nil {
+			h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid or expired token"})
+			return
+		}
+		good, err := h.userUsecase.SessionStillGood(r.Context(), claims)
+		if err != nil {
+			log.Printf("[ERROR] session check: %v", err)
+			h.respond(w, http.StatusServiceUnavailable, Response{Error: "Could not verify the session"})
+			return
+		}
+		if !good {
 			h.respond(w, http.StatusUnauthorized, Response{Error: "Invalid or expired token"})
 			return
 		}

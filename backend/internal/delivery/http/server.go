@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bookreading/backend/internal/crypto"
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/bookreading/backend/internal/infrastructure/aiservice"
+	"github.com/bookreading/backend/internal/infrastructure/mailer"
 	"github.com/bookreading/backend/internal/middleware"
 	"github.com/bookreading/backend/internal/repository/postgres"
 	"github.com/bookreading/backend/internal/usecase"
@@ -29,6 +31,7 @@ type ServerDependencies struct {
 	TranslationHistRepo        domain.TranslationHistoryRepository
 	SubRepo                    domain.NovelSubscriptionRepository
 	HistRepo                   domain.NovelUpdateHistoryRepository
+	UserTranslationRepo        domain.UserTranslationRepository
 	ReadingProgressRepo        domain.ReadingProgressRepository
 	BookmarkRepo               domain.BookmarkRepository
 	TranslationFeedbackRepo    domain.TranslationFeedbackRepository
@@ -37,6 +40,7 @@ type ServerDependencies struct {
 	UserUsecase                *usecase.UserUsecase
 	NovelUsecase               domain.NovelUseCase
 	ChapterUsecase             domain.ChapterUseCase
+	TerminologyUseCase         domain.TerminologyUseCase
 	NovelUpdateUseCase         *usecase.NovelUpdateUseCase
 	ReadingProgressUseCase     *usecase.ReadingProgressUseCase
 	BookmarkUseCase            *usecase.BookmarkUseCase
@@ -93,6 +97,12 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		log.Println("[INFO] billing disabled: STRIPE_SECRET_KEY and STRIPE_PRICE_* are not set")
 	}
 	userUsecase := usecase.NewUserUsecase(userRepo, libraryRepo, termRepo, jwtSecret)
+	if db != nil {
+		userUsecase.SetPasswordResets(postgres.NewPasswordResetRepository(db), mailer.FromEnv(os.Getenv), os.Getenv("FRONTEND_URL"))
+	}
+	if !userUsecase.CanSendResetLinks() {
+		log.Println("[INFO] password reset by mail is off: RESEND_API_KEY, MAIL_FROM or FRONTEND_URL is not set")
+	}
 	novelUsecase := usecase.NewNovelUseCase(novelRepo, chapterRepo, terminologyRepo, aiClient)
 	chapterUsecase := usecase.NewChapterUseCase(chapterRepo, terminologyRepo, translationHistRepo, aiClient)
 
@@ -110,6 +120,11 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 
 	// Initialize API key usecase
 	apiKeyUseCase := usecase.NewAPIKeyUseCase(apiKeyRepo)
+	if err := crypto.Ready(); err != nil {
+		log.Printf("[WARN] users cannot store AI keys: %v", err)
+	} else {
+		log.Println("[INFO] users' AI keys are stored encrypted")
+	}
 
 	return &ServerDependencies{
 		DB:                         db,
@@ -122,6 +137,7 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		TranslationHistRepo:        translationHistRepo,
 		SubRepo:                    subRepo,
 		HistRepo:                   histRepo,
+		UserTranslationRepo:        postgres.NewUserTranslationRepository(db),
 		ReadingProgressRepo:        readingProgressRepo,
 		BookmarkRepo:               bookmarkRepo,
 		TranslationFeedbackRepo:    translationFeedbackRepo,
@@ -130,6 +146,7 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		UserUsecase:                userUsecase,
 		NovelUsecase:               novelUsecase,
 		ChapterUsecase:             chapterUsecase,
+		TerminologyUseCase:         usecase.NewTerminologyUseCase(terminologyRepo, novelRepo),
 		NovelUpdateUseCase:         novelUpdateUseCase,
 		ReadingProgressUseCase:     readingProgressUseCase,
 		BookmarkUseCase:            bookmarkUseCase,
@@ -201,6 +218,8 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 	// Auth routes (public) - with stricter auth rate limiting (5 req/min)
 	mux.Handle("/api/auth/register", middleware.AuthRateLimitMiddleware(postOnly(h.Register)))
 	mux.Handle("/api/auth/login", middleware.AuthRateLimitMiddleware(postOnly(h.Login)))
+	mux.Handle("/api/auth/forgot-password", middleware.AuthRateLimitMiddleware(postOnly(h.ForgotPassword)))
+	mux.Handle("/api/auth/reset-password", middleware.AuthRateLimitMiddleware(postOnly(h.ResetPassword)))
 	mux.HandleFunc("/api/auth/logout", postOnly(h.Logout)) // clears the caller's own cookie only
 	mux.HandleFunc("/api/auth/refresh", h.AuthMiddleware(h.Refresh))
 
@@ -251,12 +270,37 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 		}
 	})
 	mux.HandleFunc("/api/novels/detail", readOnly(h.GetNovel))
+	// The novel's glossary: every reader translates with the same names, so
+	// reading it is public like the catalog and changing it is admin-only.
+	mux.HandleFunc("/api/novels/terms", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetNovelTerms(w, r)
+		case http.MethodPost:
+			h.AdminMiddleware(h.SaveNovelTerms)(w, r)
+		case http.MethodDelete:
+			h.AdminMiddleware(h.DeleteNovelTerm)(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 
 	// Chapter routes: reads are public; chapter text is shared by every
 	// reader, so overwriting it is admin-only.
 	mux.HandleFunc("/api/chapters", readOnly(h.ListChapters))
 	mux.HandleFunc("/api/chapters/detail", readOnly(h.GetChapter))
 	mux.HandleFunc("/api/chapters/by-number", readOnly(h.GetChapterByNumber))
+	// The story so far, for the translator: every chapter is translated with the same one.
+	mux.HandleFunc("/api/chapters/story", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetStoryBefore(w, r)
+		case http.MethodPost:
+			h.AdminMiddleware(h.SaveStory)(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
 	mux.HandleFunc("/api/chapters/update", h.AdminMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost && r.Method != http.MethodPut {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -275,6 +319,18 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})))
+
+	// A reader's own translations: only the caller's, never another reader's.
+	mux.HandleFunc("/api/my-translations", h.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetMyTranslation(w, r)
+		case http.MethodPost:
+			h.SaveMyTranslation(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
 
 	// Translation history routes (public for reading) - with stricter rate limiting (10 req/min)
 	mux.Handle("/api/translations/history", middleware.TranslationRateLimitMiddleware(readOnly(h.GetTranslationHistory)))
@@ -309,6 +365,7 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 		}
 	})))
 	mux.Handle("/api/reading-progress/novel", h.AuthMiddleware(http.HandlerFunc(h.GetNovelProgress)))
+	mux.Handle("/api/reading-stats", h.AuthMiddleware(http.HandlerFunc(h.GetReadingStats)))
 
 	// Bookmark routes (protected)
 	mux.Handle("/api/bookmarks", h.AuthMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -336,8 +393,8 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))))
-	mux.Handle("/api/feedback/chapter", middleware.TranslationRateLimitMiddleware(h.AuthMiddleware(http.HandlerFunc(h.GetChapterFeedback))))
-	mux.Handle("/api/feedback/quality-score", middleware.TranslationRateLimitMiddleware(h.AuthMiddleware(http.HandlerFunc(h.GetChapterQualityScore))))
+	mux.Handle("/api/feedback/chapter", h.AuthMiddleware(http.HandlerFunc(h.GetChapterFeedback)))
+	mux.Handle("/api/feedback/quality-score", h.AuthMiddleware(http.HandlerFunc(h.GetChapterQualityScore)))
 
 	// API Key management routes (authenticated)
 	mux.HandleFunc("/api/settings/api-keys", func(w http.ResponseWriter, r *http.Request) {
@@ -364,7 +421,11 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 
 	// ai-service proxy: the browser calls /api/ai/<allow-listed path> with its
 	// session; the backend forwards with AI_SERVICE_TOKEN via the aiservice client.
-	mux.Handle(AIProxyPrefix+"/", NewAIProxyHandler(deps.AIClient, h.AuthMiddleware, h.AdminMiddleware))
+	var userKeys UserAPIKeys
+	if deps.APIKeyUseCase != nil {
+		userKeys = deps.APIKeyUseCase.GetAPIKeys
+	}
+	mux.Handle(AIProxyPrefix+"/", NewAIProxyHandler(deps.AIClient, h.AuthMiddleware, h.AdminMiddleware, userKeys))
 
 	// Health check (basic - just checks if server is running)
 	mux.HandleFunc("/api/health", readOnly(func(w http.ResponseWriter, r *http.Request) {

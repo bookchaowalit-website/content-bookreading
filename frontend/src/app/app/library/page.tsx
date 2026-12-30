@@ -1,8 +1,9 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FEATURED_NOVELS } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ResumeReadingButton from '@/components/ResumeReadingButton';
 import Skeleton from '@/components/Skeleton';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
@@ -14,28 +15,17 @@ import { epubGenerator } from '@/lib/epub-generator';
 import { useToast } from '@/providers/ToastProvider';
 import { Library as LibraryIcon, Trash2, Loader2 } from 'lucide-react';
 
-interface LibraryNovel {
-  id: string;
-  novel_id: string;
-  title: string;
-  author: string;
-  chapter_number: number;
-  reading_progress: number;
-  last_read_at: string;
-  saved_at: string;
-}
-
 export default function LibraryPage() {
   const { success, error: showError, info, warning } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'progress'>('recent');
   const [apiProgressMap, setApiProgressMap] = useState<Record<string, ReadingProgress | null>>({});
   const [downloadingNovel, setDownloadingNovel] = useState<string | null>(null);
-  const [localLibrary, setLocalLibrary] = useState<LibraryNovel[]>([]);
 
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { progressList } = useReadingProgress(userId);
-  const { novels, loading: libraryLoading, refetch: refetchLibrary } = useLibrary();
+  const { novels, loading: libraryLoading, failed, refetch, remove } = useLibrary();
 
   // Build progress map from API
   useEffect(() => {
@@ -48,31 +38,16 @@ export default function LibraryPage() {
     }
   }, [progressList]);
 
-  // Merge backend novels with localStorage fallback
-  useEffect(() => {
-    if (novels.length > 0) {
-      setLocalLibrary(novels);
-    } else if (novels.length === 0 && !libraryLoading) {
-      // API returned empty, try localStorage fallback
-      const saved = localStorage.getItem('novelLibrary');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setLocalLibrary(parsed.map((n: any) => ({
-          id: n.id || n.novelId,
-          novel_id: n.novelId || n.id,
-          title: n.title,
-          author: n.author || 'ไม่ทราบผู้แต่ง',
-          chapter_number: n.chapterNumber || 1,
-          reading_progress: n.readingProgress || 0,
-          last_read_at: new Date(n.lastReadAt || 0).toISOString(),
-          saved_at: new Date(n.savedAt || 0).toISOString(),
-        })));
-      }
+  const handleRemove = async (novelId: string) => {
+    try {
+      await remove(novelId);
+    } catch {
+      showError('ลบออกจากไลบรารีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     }
-  }, [novels, libraryLoading]);
+  };
 
   // Sort library
-  const sortedLibrary = [...localLibrary].sort((a, b) => {
+  const sortedLibrary = [...novels].sort((a, b) => {
     if (sortBy === 'recent') {
       return new Date(b.last_read_at).getTime() - new Date(a.last_read_at).getTime();
     } else if (sortBy === 'title') {
@@ -88,7 +63,7 @@ export default function LibraryPage() {
   );
 
   // Loading state
-  if (libraryLoading && localLibrary.length === 0) {
+  if (libraryLoading && novels.length === 0) {
     return (
       <div className="max-w-6xl mx-auto space-y-6">
         <Skeleton variant="title" className="w-48 mb-6" />
@@ -106,7 +81,7 @@ export default function LibraryPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white"><LibraryIcon size={24} className="inline" /> ไลบรารี</h1>
-          <p className="text-gray-500 dark:text-gray-400">นิยายที่บันทึกไว้ {filteredLibrary.length} เรื่อง</p>
+          <p className="text-gray-500 dark:text-gray-400">นิยายที่เคยเปิดอ่าน {filteredLibrary.length} เรื่อง</p>
         </div>
         <Link
           href="/app/reader"
@@ -120,7 +95,7 @@ export default function LibraryPage() {
       <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"><LibraryIcon size={16} className="inline" /> นิยายแนะนำ</h3>
         <div className="flex gap-3 overflow-x-auto pb-2">
-          {FEATURED_NOVELS.map(novel => (
+          {catalog.map(novel => (
             <Link
               key={novel.id}
               href={`/app/reader?novel=${novel.id}`}
@@ -136,7 +111,7 @@ export default function LibraryPage() {
               />
               <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white">{novel.titleTh}</div>
-                <div className="text-xs text-gray-500">{novel.totalChapters} บท</div>
+                {novel.totalChapters > 0 && <div className="text-xs text-gray-500 dark:text-gray-400">{novel.totalChapters} บท</div>}
               </div>
             </Link>
           ))}
@@ -151,11 +126,13 @@ export default function LibraryPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ค้นหานิยาย..."
+            aria-label="ค้นหานิยาย"
             className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-900 dark:text-white"
           />
         </div>
         <select
           value={sortBy}
+          aria-label="เรียงตาม"
           onChange={(e) => setSortBy(e.target.value as any)}
           className="px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-900 dark:text-white"
         >
@@ -166,14 +143,24 @@ export default function LibraryPage() {
       </div>
 
       {/* Library Grid */}
-      {filteredLibrary.length === 0 ? (
+      {failed && novels.length === 0 ? (
+        <div role="alert" className="bg-white dark:bg-gray-900 rounded-2xl p-12 border border-gray-200 dark:border-gray-700 text-center">
+          <p className="text-gray-700 dark:text-gray-300 mb-4">โหลดไลบรารีไม่สำเร็จ</p>
+          <button
+            onClick={refetch}
+            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium"
+          >
+            ลองอีกครั้ง
+          </button>
+        </div>
+      ) : filteredLibrary.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-12 border border-gray-200 dark:border-gray-700 text-center">
           <Inbox size={48} className="mx-auto text-gray-300 dark:text-gray-600 mb-4" />
           <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
             {searchQuery ? 'ไม่พบนิยาย' : 'ยังไม่มีนิยายในไลบรารี'}
           </h3>
           <p className="text-gray-500 dark:text-gray-400 mb-6">
-            {searchQuery ? 'ลองค้นหาด้วยคำอื่น' : 'เริ่มอ่านนิยายและบันทึกไว้'}
+            {searchQuery ? 'ลองค้นหาด้วยคำอื่น' : 'นิยายที่เปิดอ่านจะมาอยู่ที่นี่'}
           </p>
           {!searchQuery && (
             <Link
@@ -188,8 +175,8 @@ export default function LibraryPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredLibrary.map(novel => {
             const apiProgress = apiProgressMap[novel.novel_id] || null;
-            const progressPercent = apiProgress?.progress_percentage || novel.reading_progress || 0;
-            const chapterNum = apiProgress?.chapter_number || novel.chapter_number || 1;
+            const progressPercent = Math.round((apiProgress?.progress_percentage || novel.reading_progress || 0) * 10) / 10;
+            const chapterNum = apiProgress?.chapter_number || novel.last_chapter_read || 1;
 
             return (
               <div
@@ -207,13 +194,9 @@ export default function LibraryPage() {
                       </p>
                     </div>
                     <button
-                      onClick={() => {
-                        setLocalLibrary(prev => prev.filter(n => n.id !== novel.id));
-                        localStorage.setItem('novelLibrary', JSON.stringify(
-                          JSON.parse(localStorage.getItem('novelLibrary') || '[]').filter((n: any) => (n.id !== novel.id && n.novelId !== novel.novel_id))
-                        ));
-                      }}
-                      className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                      onClick={() => handleRemove(novel.novel_id)}
+                      aria-label={`ลบ ${novel.title} ออกจากไลบรารี`}
+                      className="p-3 -m-1 text-gray-500 dark:text-gray-400 hover:text-red-600 transition-colors"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -237,7 +220,7 @@ export default function LibraryPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 text-xs text-gray-400 dark:text-gray-500">
+                  <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                     อ่านล่าสุด: {new Date(novel.last_read_at).toLocaleDateString('th-TH')}
                   </div>
 

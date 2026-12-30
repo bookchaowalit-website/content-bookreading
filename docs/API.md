@@ -110,6 +110,29 @@ Content-Type: application/json
 GET /api/novels/detail?id=novel_id
 ```
 
+**Glossary of a novel:** the names and terms every chapter is translated with. Reading is public,
+changing is admin only. The AI service has no database: a caller of `/api/ai/translate/agentic` or
+`/api/ai/translate` sends these terms as `terminology`, as the reader page does. `suggested: true` (names found by the AI) never replaces a term the novel
+already has. A save answers with the whole glossary.
+```http
+GET /api/novels/terms?novel_id=123
+
+POST /api/novels/terms
+Authorization: Bearer <admin token>
+Content-Type: application/json
+
+{
+  "novel_id": "123",
+  "terms": [
+    { "original_term": "林远", "translation": "หลินหย่วน", "term_type": "character", "description": "" }
+  ],
+  "suggested": false
+}
+
+DELETE /api/novels/terms?id=<term id>
+Authorization: Bearer <admin token>
+```
+
 ---
 
 #### Chapters
@@ -343,8 +366,7 @@ Content-Type: application/json
   "target_lang": "th",
   "novel_id": "novel_123",
   "chapter_number": 5,
-  "llm_provider": "openai",
-  "model": "gpt-4o"
+  "provider": "openai"
 }
 ```
 
@@ -357,7 +379,6 @@ Content-Type: application/json
   "text": "这是一段需要翻译的文本",
   "novel_id": "novel_123",
   "chapter_number": 5,
-  "model": "gpt-4o",
   "target_quality": "A"
 }
 ```

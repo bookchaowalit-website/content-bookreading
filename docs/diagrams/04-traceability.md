@@ -39,11 +39,11 @@ Sources: ไฟล์ทั้งหมดในตารางด้านล�
 | REQ-10 | pagination clamp ก่อนถึง SQL (pass 4) | `backend/internal/domain/pagination.go`, `delivery/grpc/pagination.go` | `usecase/pagination_test.go`, `delivery/grpc/pagination_test.go` | `ci.yml` backend-test |
 | REQ-11 | HTTP server timeouts จาก env (pass 8) | `backend/internal/delivery/http/server_config.go` | `server_config_test.go` | `ci.yml` backend-test |
 | REQ-12 | gRPC ต้องมี `GRPC_SERVICE_TOKEN` (pass 10) | `backend/internal/delivery/grpc/auth.go` | `backend/internal/delivery/grpc/auth_test.go` | `ci.yml` backend-test (gRPC ไม่ได้ start จริง) |
-| REQ-13 | API key เข้ารหัส, legacy plaintext อ่านได้ (pass 1) | `backend/internal/crypto/apikeys.go` | `backend/internal/crypto/apikeys_test.go` | `ci.yml` backend-test |
+| REQ-13 | API key เข้ารหัสเสมอ ไม่เก็บ plaintext | `backend/internal/crypto/apikeys.go` | `backend/internal/crypto/apikeys_test.go` | `ci.yml` backend-test |
 | REQ-14 | migration chain up/down/up และ rollback ไม่ลบคอลัมน์ของ init.sql (pass 9, 11) | `database/migrations/*.sql`, `database/init.sql` | `scripts/check-migrations.sh` | `ci.yml` backend-test |
 | REQ-15 | SSRF guard: allow-list host, ปฏิเสธ private IP, pin IP (pass 5–6) | `ai-service/url_safety.py`, `site_routing.py` | `test_url_safety.py`, `test_manga_ssrf.py`, `test_source_routing.py` | `ci.yml` ai-service |
 | REQ-16 | service token บังคับทุก route ยกเว้น public (pass 6) | `ai-service/service_auth.py` | `ai-service/test_service_auth.py` | `ci.yml` ai-service |
-| REQ-17 | `/manga/translate-url` ใช้งานได้ (pass 1) | `ai-service/main.py` | `ai-service/test_manga_translate_url.py` | `ci.yml` ai-service |
+| REQ-17 | `/manga/translate-url` ใช้งานได้ (pass 1) | `ai-service/main.py` | `ai-service/test_manga_translate_url.py`, `test_manga_provider.py`, `test_manga_page.py`, `test_manga_bubbles.py` | `ci.yml` ai-service |
 | REQ-18 | reading streak นับวันตามเวลาท้องถิ่น (pass 4) | `frontend/src/lib/readingStats.ts` | `frontend/src/lib/__tests__/readingStats.test.ts` | `ci.yml` frontend |
 | REQ-19 | ป้ายสถานะ subscription ภาษาไทย (pass 4) | `frontend/src/lib/subscriptionStatus.ts` | `frontend/src/lib/__tests__/subscriptionStatus.test.ts` | `ci.yml` frontend |
 | REQ-20 | parse error การแปล (Network Error, 504) (pass 1) | `frontend/src/lib/translationErrors.ts` | `frontend/src/lib/__tests__/translationErrors.test.ts` | `ci.yml` frontend |

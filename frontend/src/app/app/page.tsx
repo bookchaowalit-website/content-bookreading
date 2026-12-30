@@ -1,78 +1,25 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FEATURED_NOVELS } from '@/lib/novels';
+import { useLibrary } from '@/hooks/useLibrary';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useNovelSubscriptions } from '@/hooks/useSubscriptions';
 import Skeleton from '@/components/Skeleton';
 import { BookOpen, Library, FileText, Bell, Settings, Lightbulb, Inbox } from 'lucide-react';
 
-interface SavedNovel {
-  id: string;
-  title: string;
-  author: string;
-  chapterNumber: number;
-  savedAt: number;
-  readingProgress: number;
-}
-
 export default function DashboardPage() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [recentNovels, setRecentNovels] = useState<SavedNovel[]>([]);
-  const [stats, setStats] = useState({
-    totalNovels: 0,
-    totalChapters: 0,
-    totalWords: 0,
-  });
   const [apiStats, setApiStats] = useState({ totalProgress: 0, activeSubscriptions: 0 });
 
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
+  const { novels: library, loading: isLoading, failed: libraryFailed } = useLibrary();
+  const recentNovels = library.slice(0, 5); // the server sends the last read first
+  const chaptersRead = library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0);
   const { progressList } = useReadingProgress(userId);
   const { subscriptions } = useNovelSubscriptions(userId);
-
-  useEffect(() => {
-    // Load library from backend API with localStorage fallback
-    const loadLibrary = async () => {
-      try {
-        const { getLibrary } = await import('@/lib/new-api');
-        const response = await getLibrary();
-        if (response.data?.library && response.data.library.length > 0) {
-          setRecentNovels(response.data.library.slice(0, 5).map((n: any) => ({
-            id: n.id || n.novel_id,
-            title: n.title,
-            author: n.author || 'ไม่ทราบผู้แต่ง',
-            chapterNumber: n.chapter_number || 1,
-            savedAt: new Date(n.saved_at || Date.now()).getTime(),
-            readingProgress: n.reading_progress || 0,
-          })));
-          setStats({
-            totalNovels: response.data.library.length,
-            totalChapters: response.data.library.reduce((acc: number, n: any) => acc + (n.chapter_number || 1), 0),
-            totalWords: 0, // Would need word count from backend
-          });
-          return;
-        }
-      } catch (err) {
-        console.log('Backend library unavailable, falling back to localStorage');
-      }
-
-      // Fallback to localStorage
-      const savedLibrary = localStorage.getItem('novelLibrary');
-      if (savedLibrary) {
-        const library = JSON.parse(savedLibrary);
-        setRecentNovels(library.slice(0, 5));
-        setStats({
-          totalNovels: library.length,
-          totalChapters: library.reduce((acc: number, n: any) => acc + (n.chapterNumber || 1), 0),
-          totalWords: library.reduce((acc: number, n: any) => acc + (n.content?.length || 0), 0),
-        });
-      }
-    };
-
-    loadLibrary();
-    return () => { };
-  }, []);
 
   useEffect(() => {
     // Update API stats
@@ -92,8 +39,8 @@ export default function DashboardPage() {
             <Skeleton count={3} variant="card" className="h-32" />
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <Skeleton count={5} variant="card" className="h-24" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Skeleton count={4} variant="card" className="h-24" />
         </div>
         <div>
           <Skeleton variant="title" className="w-48 mb-4" />
@@ -119,7 +66,7 @@ export default function DashboardPage() {
       <div>
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4"><Library size={20} className="inline" /> นิยายแนะนำ</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {FEATURED_NOVELS.map(novel => (
+          {catalog.map(novel => (
             <Link
               key={novel.id}
               href={`/app/reader?novel=${novel.id}`}
@@ -141,13 +88,15 @@ export default function DashboardPage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                     {novel.authorTh}
                   </p>
-                  <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                    <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
-                      {novel.category}
-                    </span>
-                    <span>{novel.totalChapters} บท</span>
+                  <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                    {novel.category && (
+                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                        {novel.category}
+                      </span>
+                    )}
+                    {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                   </div>
-                  <p className="mt-2 text-xs text-gray-400 dark:text-gray-500 line-clamp-2">
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
                     {novel.descriptionTh}
                   </p>
                 </div>
@@ -158,18 +107,14 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">{stats.totalNovels}</div>
+          <div className="text-3xl font-bold text-gray-900 dark:text-white">{library.length}</div>
           <div className="text-sm text-gray-500 dark:text-gray-400">นิยายในไลบรารี</div>
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">{stats.totalChapters}</div>
+          <div className="text-3xl font-bold text-gray-900 dark:text-white">{chaptersRead}</div>
           <div className="text-sm text-gray-500 dark:text-gray-400">บทที่อ่าน</div>
-        </div>
-        <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-          <div className="text-3xl font-bold text-gray-900 dark:text-white">{Math.round(stats.totalWords / 1000)}K</div>
-          <div className="text-sm text-gray-500 dark:text-gray-400">คำที่แปล</div>
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
           <div className="text-3xl font-bold text-gray-900 dark:text-white">{apiStats.totalProgress}</div>
@@ -243,7 +188,7 @@ export default function DashboardPage() {
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">อ่านล่าสุด</h2>
-          <Link href="/app/library" className="text-sm text-blue-600 hover:underline">
+          <Link href="/app/library" className="text-sm text-blue-600 dark:text-blue-400 hover:underline">
             ดูทั้งหมด
           </Link>
         </div>
@@ -251,7 +196,7 @@ export default function DashboardPage() {
         {recentNovels.length === 0 ? (
           <div className="bg-white dark:bg-gray-900 rounded-xl p-8 border border-gray-200 dark:border-gray-700 text-center">
             <Inbox size={32} className="mx-auto text-gray-300 dark:text-gray-600 mb-4" />
-            <p className="text-gray-500 dark:text-gray-400 mb-4">ยังไม่มีนิยายในไลบรารี</p>
+            <p className="text-gray-500 dark:text-gray-400 mb-4">{libraryFailed ? 'โหลดไลบรารีไม่สำเร็จ กรุณาเปิดหน้านี้ใหม่' : 'ยังไม่มีนิยายในไลบรารี'}</p>
             <Link
               href="/app/reader"
               className="inline-block px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:opacity-90 transition-opacity"
@@ -264,21 +209,21 @@ export default function DashboardPage() {
             {recentNovels.map((novel) => (
               <Link
                 key={novel.id}
-                href={`/app/reader?novel=${novel.id}`}
+                href={`/app/reader?novel=${novel.novel_id}&chapter=${novel.last_chapter_read || 1}`}
                 className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700 hover:shadow-lg transition-all"
               >
                 <h3 className="font-semibold text-gray-900 dark:text-white truncate">{novel.title}</h3>
                 <p className="text-sm text-gray-500 dark:text-gray-400">{novel.author || 'ไม่ทราบผู้แต่ง'}</p>
                 <div className="mt-3 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <span>บท {novel.chapterNumber}</span>
+                  <span>บท {novel.last_chapter_read || 1}</span>
                   <span>•</span>
-                  <span>{new Date(novel.savedAt).toLocaleDateString('th-TH')}</span>
+                  <span>{new Date(novel.last_read_at).toLocaleDateString('th-TH')}</span>
                 </div>
                 <div className="mt-3">
                   <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
-                      style={{ width: `${novel.readingProgress || 0}%` }}
+                      style={{ width: `${novel.reading_progress || 0}%` }}
                     />
                   </div>
                 </div>

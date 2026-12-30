@@ -1,10 +1,11 @@
+import type { AgenticReport } from './translationResult';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
 
 // Create axios instance with cookie-based auth
 // The browser automatically sends cookies for same-origin requests
-const apiClient = axios.create({
+export const apiClient = axios.create({
   baseURL: BACKEND_URL,
   withCredentials: true, // Important: send cookies with requests
 });
@@ -88,6 +89,7 @@ export interface Chapter {
   is_scraped: boolean;
   created_at: string;
   updated_at: string;
+  translation_report?: AgenticReport; // how `content` was made; absent when nothing is known
 }
 
 export interface Terminology {
@@ -130,13 +132,13 @@ export interface ExtractedTerm {
   confidence: number;
 }
 
-export interface UserLibrary {
+export interface LibraryNovel {
   id: string;
-  user_id: string;
   novel_id: string;
+  title: string;
+  author: string;
   reading_progress: number;
   last_chapter_read: number;
-  is_bookmarked: boolean;
   saved_at: string;
   last_read_at: string;
 }
@@ -164,6 +166,15 @@ export const authApi = {
     return response.data.data;
   },
 
+  /** The answer is the same whether or not the address has an account. */
+  async forgotPassword(email: string): Promise<void> {
+    await apiClient.post('/api/auth/forgot-password', { email });
+  },
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await apiClient.post('/api/auth/reset-password', { token, password });
+  },
+
   async getMe(): Promise<User> {
     const response = await apiClient.get('/api/users/me');
     return response.data.data;
@@ -179,19 +190,82 @@ export const authApi = {
   },
 };
 
-// Library API
+// Library API: the novels the signed-in reader has opened, kept on the server
 export const libraryApi = {
-  async getLibrary(): Promise<UserLibrary[]> {
+  async list(): Promise<LibraryNovel[]> {
     const response = await apiClient.get('/api/library');
+    return response.data.data || [];
+  },
+
+  /** Adding one that is there already only renews its title. */
+  async add(novel: { novel_id: string; title: string; author?: string; chapter_number?: number }): Promise<void> {
+    await apiClient.post('/api/library', novel);
+  },
+
+  async clear(): Promise<void> {
+    await apiClient.delete('/api/library', { params: { all: true } });
+  },
+
+  async remove(novelId: string): Promise<void> {
+    await apiClient.delete('/api/library', { params: { novel_id: novelId } });
+  },
+};
+
+// The names and terms every chapter of a novel is translated with. Changing them is admin only.
+export interface GlossaryTerm {
+  original: string;
+  translation: string;
+  type?: string;
+  description?: string;
+}
+
+// What a translator must remember between chapters: who is who, and the story so far.
+export interface Story {
+  people: { name: string; who: string }[];
+  so_far: string;
+}
+
+export interface ChapterStory {
+  chapter_number: number;
+  story: Story;
+}
+
+export const storyApi = {
+  // Of the closest chapter before this one that has it
+  async before(novelId: string, chapterNumber: number): Promise<ChapterStory | null> {
+    const response = await apiClient.get('/api/chapters/story', { params: { novel_id: novelId, chapter_number: chapterNumber } });
+    return response.data.data ?? null;
+  },
+
+  // Admin only
+  async save(chapterId: string, story: Story): Promise<void> {
+    await apiClient.post('/api/chapters/story', { chapter_id: chapterId, story });
+  },
+};
+
+export const novelTermsApi = {
+  async list(novelId: string): Promise<Terminology[]> {
+    const response = await apiClient.get('/api/novels/terms', { params: { novel_id: novelId } });
     return response.data.data;
   },
 
-  async addToLibrary(novelId: string): Promise<void> {
-    await apiClient.post('/api/library', { novel_id: novelId });
+  // `suggested`: found by the AI, so it never replaces a term the novel already has. Answers with the whole glossary.
+  async save(novelId: string, terms: GlossaryTerm[], suggested = false): Promise<Terminology[]> {
+    const response = await apiClient.post('/api/novels/terms', {
+      novel_id: novelId,
+      terms: terms.map(term => ({
+        original_term: term.original,
+        translation: term.translation,
+        term_type: term.type,
+        description: term.description,
+      })),
+      suggested,
+    });
+    return response.data.data;
   },
 
-  async removeFromLibrary(novelId: string): Promise<void> {
-    await apiClient.delete(`/api/library?novel_id=${novelId}`);
+  async remove(id: string): Promise<void> {
+    await apiClient.delete('/api/novels/terms', { params: { id } });
   },
 };
 
@@ -241,13 +315,15 @@ export const novelApi = {
 
 // Chapter API
 export const chapterApi = {
-  async listChapters(novelId: string, limit = 50, offset = 0): Promise<{ chapters: Chapter[]; total: number }> {
+  /** One page of chapters. `around`: the page that has this chapter number, wherever the gaps in the numbers are. */
+  async listChapters(novelId: string, limit = 50, offset = 0, around?: number): Promise<{ chapters: Chapter[]; total: number; offset: number }> {
     const params = new URLSearchParams();
     params.append('novel_id', novelId);
     params.append('limit', limit.toString());
     params.append('offset', offset.toString());
+    if (around !== undefined) params.append('around', around.toString());
     const response = await apiClient.get(`/api/chapters?${params.toString()}`);
-    return response.data.data;
+    return { offset, ...response.data.data };
   },
 
   async getChapter(id: string): Promise<Chapter> {
@@ -269,6 +345,37 @@ export const chapterApi = {
       use_context: useContext,
     });
     return response.data.data;
+  },
+
+  // Save a translation made in the browser as the chapter text every reader sees (admin only).
+  async saveTranslation(id: string, translatedText: string, report: AgenticReport): Promise<Chapter> {
+    const response = await apiClient.post(`/api/chapters/translate?id=${id}`, {
+      target_lang: 'th',
+      translated_text: translatedText,
+      model_used: report.model_used,
+      report,
+    });
+    return response.data.data;
+  },
+};
+
+export interface OwnTranslation {
+  content: string;
+  translation_report?: AgenticReport;
+}
+
+/** The signed-in reader's own translations; no other reader sees them. */
+export const myTranslationApi = {
+  /** readerId is whose page asks; both calls answer 409 when someone else is signed in by now. */
+  async get(chapterId: string, readerId?: string): Promise<OwnTranslation | null> {
+    const response = await apiClient.get('/api/my-translations', { params: { chapter_id: chapterId, reader_id: readerId } });
+    return response.data.data ?? null;
+  },
+
+  async save(chapterId: string, translatedText: string, report: AgenticReport, readerId?: string): Promise<void> {
+    await apiClient.post('/api/my-translations', {
+      chapter_id: chapterId, translated_text: translatedText, report, reader_id: readerId,
+    });
   },
 };
 
@@ -299,16 +406,6 @@ export const translationApi = {
     const response = await apiClient.get(`/api/translations/history?${params.toString()}`);
     return response.data.data;
   },
-
-  // Get cached translation for a chapter
-  async getCachedTranslation(chapterId: string): Promise<TranslationHistoryItem | null> {
-    try {
-      const response = await apiClient.get(`/api/translations/cached?chapter_id=${chapterId}`);
-      return response.data.data;
-    } catch (error) {
-      return null;
-    }
-  },
 };
 
 // AI Service API
@@ -334,12 +431,50 @@ export const aiApi = {
   async translateContent(
     text: string,
     sourceLang = 'zh',
-    targetLang = 'th'
+    targetLang = 'th',
+    terminology: GlossaryTerm[] = []
   ): Promise<{ translated_text: string; model_used: string }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate`, {
       text,
       source_lang: sourceLang,
       target_lang: targetLang,
+      terminology,
+    });
+    return response.data;
+  },
+
+  // Names in a chapter that the glossary does not have, each with one Thai spelling
+  async findNames(
+    text: string,
+    terminology: GlossaryTerm[],
+    options: { novelId?: string; story?: Story; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+  ): Promise<{ names: GlossaryTerm[]; tokens_used: number; failed_reason?: string | null }> {
+    const response = await aiClient.post(`${AI_PROXY_PATH}/names/find`, {
+      text,
+      novel_id: options.novelId,
+      terminology,
+      story: options.story,
+      provider: options.provider,
+      openai_api_key: options.openaiApiKey,
+      gemini_api_key: options.geminiApiKey,
+    });
+    return response.data;
+  },
+
+  // The story up to the chapter before (`story`) with this chapter added
+  async updateStory(
+    text: string,
+    terminology: GlossaryTerm[],
+    options: { novelId?: string; story?: Story; provider: 'openai' | 'gemini'; openaiApiKey?: string; geminiApiKey?: string }
+  ): Promise<{ story: Story | null; tokens_used: number; failed_reason?: string | null }> {
+    const response = await aiClient.post(`${AI_PROXY_PATH}/story/update`, {
+      text,
+      novel_id: options.novelId,
+      terminology,
+      story: options.story,
+      provider: options.provider,
+      openai_api_key: options.openaiApiKey,
+      gemini_api_key: options.geminiApiKey,
     });
     return response.data;
   },
@@ -376,7 +511,8 @@ export const aiApi = {
       tone?: string;
       chapterNumber?: number;
       chapterTitle?: string;
-      terminology?: ExtractedTerm[];
+      terminology?: GlossaryTerm[];
+      story?: Story; // see storyForTranslating
       translationContext?: { chapter_number: number; source_text: string; translated_text: string }[];
       provider?: 'openai' | 'gemini';
       twoStep?: boolean;
@@ -392,11 +528,14 @@ export const aiApi = {
     provider: string;
     tokens_used: number;
     terms_applied: string[];
-    quality_score: number;
-    grade?: string;
-    overall_score?: number;
+    quality_score?: number | null; // 0-100
+    grade?: string | null;
     issues?: string[];
-    strengths?: string[];
+    incomplete?: boolean; // part of the source is probably missing
+    unpolished?: boolean; // the second pass failed for some part
+    total_chunks?: number;
+    fallback_chunks?: number; // parts Google Translate did because the model failed
+    fallback_reason?: string | null;
   }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate/agentic`, {
       text,
@@ -412,6 +551,7 @@ export const aiApi = {
       chapter_title: options.chapterTitle,
       terminology: options.terminology || [],
       translation_context: options.translationContext || [],
+      story: options.story,
       provider: options.provider,
       two_step: options.twoStep !== false,
       pronoun_style: options.pronounStyle || 'traditional',
@@ -549,7 +689,7 @@ export const mangaApi = {
       tone: options.tone || 'casual',
       setting: options.setting || '',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });
@@ -597,7 +737,7 @@ export const mangaApi = {
       tone: options.tone || 'casual',
       setting: options.setting || '',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });
@@ -657,7 +797,7 @@ export const mangaApi = {
       series_title: options.seriesTitle || '',
       tone: options.tone || 'casual',
       provider: options.provider,
-      model: options.model || 'gpt-4o',
+      model: options.model,
       openai_api_key: options.openaiApiKey,
       gemini_api_key: options.geminiApiKey,
     });

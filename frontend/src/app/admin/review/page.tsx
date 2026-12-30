@@ -258,7 +258,7 @@ export default function ReviewQueuePage() {
   return (
     <div className={`min-h-screen bg-gray-50 dark:bg-gray-950 ${darkMode ? 'dark' : ''}`}>
       <Head>
-        <title>Review Queue - Admin</title>
+        <title>ตรวจคำแปล - แอดมิน</title>
       </Head>
 
       {/* Toast Container */}
@@ -329,10 +329,10 @@ export default function ReviewQueuePage() {
         <div className="max-w-7xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <FileText size={28} />
+              <FileText size={28} className="text-gray-900 dark:text-white" />
               <div>
-                <h1 className="text-lg font-bold text-gray-900 dark:text-white">Review Queue</h1>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Human-in-the-Loop Translation Review</p>
+                <h1 className="text-lg font-bold text-gray-900 dark:text-white">ตรวจคำแปล</h1>
+                <p className="text-xs text-gray-500 dark:text-gray-400">คำแปลที่รอคนตรวจก่อนเผยแพร่</p>
               </div>
               {stats.pending > 0 && (
                 <span className="px-2.5 py-1 bg-red-500 text-white text-sm font-medium rounded-full animate-pulse">
@@ -349,6 +349,7 @@ export default function ReviewQueuePage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ค้นหานิยาย/บท..."
+                  aria-label="ค้นหานิยายหรือบท"
                   className="w-48 pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Search size={16} /></span>
@@ -357,7 +358,7 @@ export default function ReviewQueuePage() {
               <button
                 onClick={() => setDarkMode(!darkMode)}
                 className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
-                title="Toggle dark mode"
+                aria-label={darkMode ? 'ใช้พื้นสว่าง' : 'ใช้พื้นมืด'}
               >
                 {darkMode ? <Sun size={20} /> : <Moon size={20} />}
               </button>
@@ -367,7 +368,7 @@ export default function ReviewQueuePage() {
                 disabled={loading}
                 className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Refresh
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} โหลดใหม่
               </button>
             </div>
           </div>
@@ -457,11 +458,11 @@ export default function ReviewQueuePage() {
           <div className="flex-1" />
 
           {/* Keyboard shortcuts hint */}
-          <div className="hidden md:flex items-center gap-2 text-xs text-gray-400">
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">O</kbd> แสดงต้นฉบับ
-            <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">Esc</kbd> ปิด
+          <div className="hidden md:flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">O</kbd> แสดงต้นฉบับ
+            <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">Esc</kbd> ปิด
           </div>
         </div>
 
@@ -485,7 +486,7 @@ export default function ReviewQueuePage() {
                   <div className="p-8 text-center">
                     <div className="mb-3"><CheckCircle2 size={48} className="mx-auto text-green-500" /></div>
                     <p className="text-gray-500 dark:text-gray-400 font-medium">ไม่มีรายการรอตรวจสอบ</p>
-                    <p className="text-xs text-gray-400 mt-1">ข้อความที่มีคุณภาพต่ำจะปรากฏที่นี่</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">ข้อความที่มีคุณภาพต่ำจะปรากฏที่นี่</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -504,7 +505,7 @@ export default function ReviewQueuePage() {
                       >
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs text-gray-400">#{index + 1}</span>
+                            <span className="text-xs text-gray-500 dark:text-gray-400">#{index + 1}</span>
                             <span className="text-sm font-medium text-gray-900 dark:text-white">
                               {item.novel_title || item.novel_id}
                             </span>
@@ -554,7 +555,7 @@ export default function ReviewQueuePage() {
                       <button
                         onClick={handlePrev}
                         disabled={items.findIndex(i => i.id === selectedItem.id) === 0}
-                        className="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <ChevronLeft size={20} />
                       </button>
@@ -566,14 +567,14 @@ export default function ReviewQueuePage() {
                           บท {selectedItem.chapter_number}
                           {selectedItem.chapter_title && `: ${selectedItem.chapter_title}`}
                         </p>
-                        <p className="text-xs text-gray-400 dark:text-gray-500 font-mono mt-1">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-mono mt-1">
                           ID: {selectedItem.id}
                         </p>
                       </div>
                       <button
                         onClick={handleNext}
                         disabled={items.findIndex(i => i.id === selectedItem.id) === items.length - 1}
-                        className="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-2 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <ChevronRight size={20} />
                       </button>
@@ -597,17 +598,18 @@ export default function ReviewQueuePage() {
                   {/* Score Breakdown */}
                   <div className="grid grid-cols-4 gap-3">
                     {[
-                      { label: 'คำศัพท์', score: selectedItem.terminology_score || 85, icon: <Library size={20} /> },
-                      { label: 'ความลื่นไหล', score: selectedItem.flow_score || 80, icon: <BarChart3 size={20} /> },
-                      { label: 'ความถูกต้อง', score: selectedItem.accuracy_score || 85, icon: <Target size={20} /> },
-                      { label: 'บทสนทนา', score: selectedItem.dialogue_score || 75, icon: <FileText size={20} /> },
+                      { label: 'คำศัพท์', score: selectedItem.terminology_score, icon: <Library size={20} /> },
+                      { label: 'ความลื่นไหล', score: selectedItem.flow_score, icon: <BarChart3 size={20} /> },
+                      { label: 'ความถูกต้อง', score: selectedItem.accuracy_score, icon: <Target size={20} /> },
+                      { label: 'บทสนทนา', score: selectedItem.dialogue_score, icon: <FileText size={20} /> },
                     ].map((metric, idx) => (
                       <div key={idx} className="text-center p-3 bg-gray-50 dark:bg-gray-800 rounded-xl">
                         <div className="mb-1 text-gray-600 dark:text-gray-400">{metric.icon}</div>
-                        <div className={`text-xl font-bold ${metric.score >= 80 ? 'text-green-600' :
+                        <div className={`text-xl font-bold ${metric.score == null ? 'text-gray-500 dark:text-gray-400' :
+                          metric.score >= 80 ? 'text-green-600' :
                           metric.score >= 60 ? 'text-yellow-600' :
                             'text-red-600'
-                          }`}>{metric.score}</div>
+                          }`}>{metric.score ?? '-'}</div>
                         <div className="text-xs text-gray-500 dark:text-gray-400">{metric.label}</div>
                       </div>
                     ))}
@@ -670,7 +672,7 @@ export default function ReviewQueuePage() {
                   {showOriginal && originalText && (
                     <div className="p-4 bg-gray-100 dark:bg-gray-800 rounded-xl">
                       <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2">
-                        <Library size={14} /> ต้นฉบับ (Chinese)
+                        <Library size={14} /> ต้นฉบับ (จีน)
                       </h4>
                       <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
                         {originalText}
@@ -684,7 +686,7 @@ export default function ReviewQueuePage() {
                       <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">
                         <Edit3 size={14} /> ข้อความที่แปล{canModerate ? ' (สามารถแก้ไขได้)' : ''}
                       </label>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
                         {editedText.length} ตัวอักษร
                       </span>
                     </div>
@@ -759,8 +761,8 @@ export default function ReviewQueuePage() {
                 <p className="text-gray-500 dark:text-gray-400 mb-4">
                   คลิกที่รายการด้านซ้ายเพื่อดูรายละเอียดและดำเนินการ
                 </p>
-                <div className="text-sm text-gray-400 flex items-center justify-center gap-2 flex-wrap">
-                  <Lightbulb size={14} /> ใช้ปุ่มลัด: <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ, <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
+                <div className="text-sm text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2 flex-wrap">
+                  <Lightbulb size={14} /> ใช้ปุ่มลัด: <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">A</kbd> อนุมัติ, <kbd className="px-2 py-1 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">R</kbd> ปฏิเสธ
                 </div>
               </div>
             )}
@@ -771,8 +773,7 @@ export default function ReviewQueuePage() {
       {/* Footer */}
       <footer className="mt-8 py-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
         <div className="max-w-7xl mx-auto px-4 flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-          <span>© 2024 BookReading - Multi-Agent Translation Pipeline</span>
-          <span>v1.0.0</span>
+          <span>BookReading</span>
         </div>
       </footer>
 

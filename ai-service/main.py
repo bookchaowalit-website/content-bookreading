@@ -1,16 +1,17 @@
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional, Dict
+from typing import Dict, List, Optional, Sequence
+import dataclasses
 import asyncio
 import httpx
 import os
 from bs4 import BeautifulSoup
+from bs4.element import PreformattedString
 from urllib.parse import urljoin
 import re
 from collections import Counter
-from deep_translator import GoogleTranslator
-from translatepy import Translator as TranslatePyTranslator
+from google_translate import translate_passage
 
 # Import agentic translator
 from agentic_translator import (
@@ -21,7 +22,6 @@ from agentic_translator import (
     TerminologyTerm,
     NovelContext,
     ChapterContext,
-    create_translator,
 )
 
 # Import multi-agent translator
@@ -42,9 +42,9 @@ from translation_cache import translation_cache
 from manga_translator import (
     MangaTranslationPipeline,
     MangaTranslationContext,
-    SourceLanguage,
     create_manga_translator,
     EASYOCR_AVAILABLE,
+    source_language,
 )
 
 # Image processing
@@ -80,6 +80,10 @@ app.add_middleware(
 )
 
 from name_protect import protect_text, restore_text
+from site_text import drop_repeated_title, drop_site_lines
+from llm_models import failure_code
+from name_finder import find_names
+from story_notes import StoryNotes, clean_notes, update_notes
 from terminology import KNOWN_TERMINOLOGY
 
 
@@ -109,10 +113,13 @@ class ScrapeResponse(BaseModel):
 class Term(BaseModel):
     original: str
     translation: str
+    type: str = ""
+    description: str = ""
 
 
 class TranslationContext(BaseModel):
-    chapter_id: str
+    chapter_id: str = ""
+    chapter_number: Optional[int] = None
     source_text: str
     translated_text: str
 
@@ -154,6 +161,20 @@ class ExtractTerminologyResponse(BaseModel):
 
 # ==================== Agentic Translation Models ====================
 
+class Person(BaseModel):
+    name: str  # as the source writes it
+    who: str
+
+
+class Story(BaseModel):
+    """What a translator must remember between chapters, see story_notes"""
+    people: List[Person] = []
+    so_far: str = ""
+
+    def notes(self) -> StoryNotes:
+        return clean_notes([person.model_dump() for person in self.people], self.so_far)
+
+
 class AgenticTranslateRequest(BaseModel):
     """Request for agentic AI translation with full context"""
     text: str
@@ -169,6 +190,7 @@ class AgenticTranslateRequest(BaseModel):
     chapter_title: Optional[str] = None
     terminology: List[Term] = []
     translation_context: List[TranslationContext] = []
+    story: Optional[Story] = None  # the people with this chapter's, the story before it: see story_notes.for_translating
     provider: Optional[str] = None  # "openai" or "gemini", defaults to config
     two_step: bool = True  # Enable two-step translation (literal → polish)
     pronoun_style: Optional[str] = "traditional"
@@ -188,7 +210,37 @@ class AgenticTranslateResponse(BaseModel):
     provider: str
     tokens_used: int = 0
     terms_applied: List[str] = []
-    quality_score: float = 0.0
+    quality_score: Optional[float] = None  # 0-100, see quality_checks
+    grade: Optional[str] = None
+    issues: List[str] = []
+    incomplete: bool = False  # Part of the source is probably missing
+    unpolished: bool = False  # The second pass failed for some part
+    total_chunks: int = 0
+    fallback_chunks: int = 0  # Parts Google Translate did because the model failed
+    fallback_reason: Optional[str] = None
+
+
+class FindNamesRequest(BaseModel):
+    """Request for the names in a chapter that the glossary does not have"""
+    text: str
+    novel_id: Optional[str] = None
+    terminology: List[Term] = []
+    story: Optional[Story] = None  # as the chapter before left it
+    provider: str = "openai"
+    openai_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+
+
+class FindNamesResponse(BaseModel):
+    names: List[Term]
+    tokens_used: int = 0
+    failed_reason: Optional[str] = None  # A code from llm_models.failure_code; no names were found then
+
+
+class UpdateStoryResponse(BaseModel):
+    story: Optional[Story] = None  # with this chapter added
+    tokens_used: int = 0
+    failed_reason: Optional[str] = None  # A code from llm_models.failure_code; there is no story then
 
 
 class InitializeContextRequest(BaseModel):
@@ -224,30 +276,17 @@ class UpdateTerminologyRequest(BaseModel):
 terminology_manager = TerminologyManager()
 context_manager = ContextManager(max_context_chapters=10)
 
-# Default translator (will be created based on config)
-_default_translator: Optional[AgenticTranslator] = None
-
-
-def get_default_translator() -> AgenticTranslator:
-    """Get or create default translator based on environment config"""
-    global _default_translator
-    
-    if _default_translator is None:
-        provider = os.getenv("LLM_PROVIDER", "openai").lower()
-        model = os.getenv("LLM_MODEL", None)
-        
-        if provider == "gemini":
-            _default_translator = create_translator("gemini", model)
-        else:
-            _default_translator = create_translator("openai", model)
-    
-    return _default_translator
-
 
 # Translation functions
-def preprocess_terminology(text: str) -> tuple[str, dict]:
-    """Replace glossary and remaining place/title spans before machine translation."""
-    return protect_text(text, KNOWN_TERMINOLOGY)
+def preprocess_terminology(text: str, terminology: Sequence["Term"] = ()) -> tuple[str, dict]:
+    """Replace glossary and remaining place/title spans before machine translation. The novel's own terms win."""
+    own = {
+        term.original: {"translation": term.translation}
+        for term in terminology
+        # Without a letter it could match the number inside a placeholder
+        if term.translation and any(char.isalpha() for char in term.original)
+    }
+    return protect_text(text, {**KNOWN_TERMINOLOGY, **own})
 
 
 def postprocess_terminology(text: str, placeholders: dict) -> str:
@@ -257,7 +296,8 @@ def postprocess_terminology(text: str, placeholders: dict) -> str:
 
 def format_translated_text(text: str) -> str:
     """Clean up and format translated text for better readability"""
-    # Remove UI artifacts and navigation elements (Thai patterns after translation)
+    # Remove UI artifacts and navigation elements (Thai patterns after translation). Words a story can also use
+    # ("รายงาน", "ดาวน์โหลด") go only when they are the whole line.
     cleanup_patterns = [
         r'\(ปุ่มลัด[^)]*\)',
         r'[\|｜]{2,}',
@@ -265,8 +305,7 @@ def format_translated_text(text: str) -> str:
         r'ชั้นหนังสือของฉัน',
         r'ข้อผิดพลาดของบท',
         r'คลิกที่นี่เพื่อรายงาน',
-        r'รายงาน',
-        r'ดาวน์โหลด',
+        r'(?m)^\s*(?:รายงาน|ดาวน์โหลด)\s*$',
         r'โทรศัพท์อ่าน',
     ]
 
@@ -304,6 +343,7 @@ def clean_source_text(text: str) -> str:
     """Clean source text before translation - remove UI elements"""
     # Remove UI artifacts and navigation elements (Chinese patterns)
     cleanup_patterns = [
+        r'[\ufeff\u200b]',  # invisible, and would hide a name of the glossary
         r'\(快捷键[^)]*\)',
         r'[\|｜]{2,}',
         r'返回顶部',
@@ -311,14 +351,14 @@ def clean_source_text(text: str) -> str:
         r'点此举报',
         r'我的藏书架',
         r'手机阅读',
-        r'下载',
+        r'(?m)^\s*下载\s*$',
         r'加入书签',
         r'上一章',
         r'下一章',
         r'返回目录',
     ]
 
-    result = text
+    result = drop_site_lines(text)
     for pattern in cleanup_patterns:
         result = re.sub(pattern, '', result)
 
@@ -329,7 +369,7 @@ def clean_source_text(text: str) -> str:
     return result.strip()
 
 
-def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
+def translate_with_google(text: str, source_lang: str, target_lang: str, terminology: Sequence[Term] = ()) -> str:
     """Translate text using multiple translation services"""
     # Map language codes
     lang_map = {
@@ -344,32 +384,11 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
     # Clean source text first - remove UI elements
     cleaned_text = clean_source_text(text)
 
-    # Pre-process: replace known terms with placeholders
-    processed_text, placeholders = preprocess_terminology(cleaned_text)
+    # Pre-process: replace known terms with placeholders; the novel's glossary is Thai
+    processed_text, placeholders = preprocess_terminology(cleaned_text, terminology if tgt == "th" else ())
 
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
-
-    def translate_chunk(chunk: str) -> str:
-        """Translate a single chunk using multiple methods"""
-        # Method 1: Try translatepy (uses multiple providers)
-        try:
-            translator = TranslatePyTranslator()
-            result = translator.translate(chunk, source_language=src, destination_language=tgt)
-            return result.result
-        except Exception as e:
-            print(f"translatepy failed: {e}")
-
-        # Method 2: Try deep_translator as fallback
-        try:
-            deep_translator = GoogleTranslator(source=src, target=tgt)
-            return deep_translator.translate(chunk)
-        except Exception as e:
-            print(f"deep_translator failed: {e}")
-
-        # Return original if all methods fail
-        print("All translation methods failed for chunk")
-        return chunk
 
     if len(processed_text) > max_chars:
         chunks = []
@@ -386,29 +405,14 @@ def translate_with_google(text: str, source_lang: str, target_lang: str) -> str:
 
         translated_chunks = []
         for chunk in chunks:
-            translated_chunks.append(translate_chunk(chunk))
+            translated_chunks.append(translate_passage(chunk, src, tgt))
 
         translated = '\n\n'.join(translated_chunks)
     else:
-        translated = translate_chunk(processed_text)
+        translated = translate_passage(processed_text, src, tgt)
 
-    # Post-process: replace placeholders with actual translations
-    translated = postprocess_terminology(translated, placeholders)
-
-    # Format the text for better readability
-    return format_translated_text(translated)
-
-
-def apply_terminology(text: str, terminology: List[Term], source_lang: str, target_lang: str) -> str:
-    """Apply terminology replacements to translated text (for user-provided terms)"""
-    result = text
-
-    # First, check if we have user-provided translations
-    for term in terminology:
-        if term.original in result:
-            result = result.replace(term.original, term.translation)
-
-    return result
+    # Formatting removes site words, so the names go back in after it
+    return postprocess_terminology(format_translated_text(translated), placeholders)
 
 
 # Scraping functions
@@ -448,11 +452,11 @@ async def fetch_piaotia_page(client: httpx.AsyncClient, url: str) -> str:
     # Rate limiting - wait if we made a request recently
     domain = "piaotia.com"
     if domain in last_request_time:
-        elapsed = asyncio.get_event_loop().time() - last_request_time[domain]
+        elapsed = asyncio.get_running_loop().time() - last_request_time[domain]
         if elapsed < RATE_LIMIT_DELAY:
             await asyncio.sleep(RATE_LIMIT_DELAY - elapsed)
     
-    last_request_time[domain] = asyncio.get_event_loop().time()
+    last_request_time[domain] = asyncio.get_running_loop().time()
     
     response = await safe_get(client, url, headers=PIAOTIA_HEADERS)
     # Try to decode with GBK encoding (common for Chinese sites)
@@ -608,6 +612,8 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
 
     # Find all text that looks like novel content
     for elem in body.find_all(text=True):
+        if isinstance(elem, PreformattedString):  # a comment or the document type
+            continue
         text = elem.strip()
         if not text:
             continue
@@ -633,7 +639,7 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
         text_parts.append(text)
 
     # Join and clean up
-    content = '\n\n'.join(text_parts)
+    content = drop_repeated_title(drop_site_lines('\n\n'.join(text_parts)))
 
     # Clean up excessive whitespace
     content = re.sub(r'\n{3,}', '\n\n', content)
@@ -1189,27 +1195,88 @@ async def translate_content(request: TranslateRequest):
     """Translate content with terminology consistency using Google Translate (fallback)"""
     try:
         # First, translate the main text
-        translated = translate_with_google(
+        translated = await asyncio.to_thread(
+            translate_with_google,
             request.text,
             request.source_lang,
-            request.target_lang
-        )
-
-        # Apply terminology replacements
-        translated = apply_terminology(
-            translated,
+            request.target_lang,
             request.terminology,
-            request.source_lang,
-            request.target_lang
         )
 
         return TranslateResponse(
             translated_text=translated,
             model_used="google-translate",
-            tokens_used=len(request.text)
+            tokens_used=0
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Translation failed: {str(e)}")
+
+
+def user_translator(provider: Optional[str], openai_key: Optional[str], gemini_key: Optional[str]) -> AgenticTranslator:
+    """A translator that runs on the user's own key; the service has none to fall back on."""
+    provider = (provider or os.getenv("LLM_PROVIDER") or "openai").lower()
+    if not openai_key and not gemini_key:
+        raise HTTPException(status_code=400, detail="API key required. Please add your OpenAI or Gemini API key in Settings.")
+    if provider == "openai" and not openai_key:
+        raise HTTPException(status_code=400, detail="OpenAI API key required for OpenAI provider.")
+    if provider == "gemini" and not gemini_key:
+        raise HTTPException(status_code=400, detail="Gemini API key required for Gemini provider.")
+    return AgenticTranslator(
+        provider=LLMProvider.OPENAI if provider == "openai" else LLMProvider.GEMINI,
+        openai_api_key=openai_key,
+        gemini_api_key=gemini_key,
+    )
+
+
+def novel_terms(novel_id: Optional[str], terms: List[Term]) -> List[TerminologyTerm]:
+    """The built-in terms first: a later one wins, so the novel's own glossary has the last word."""
+    built_in = terminology_manager.get_terminology(novel_id) if novel_id else []
+    return built_in + [
+        TerminologyTerm(term.original, term.translation, term.type, term.description)
+        for term in terms
+        if term.original and term.translation
+    ]
+
+
+@app.post("/names/find", response_model=FindNamesResponse)
+async def find_new_names(request: FindNamesRequest):
+    """Names in a chapter that the glossary does not have, each with the one Thai spelling to use from now on."""
+    translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+    try:
+        story = request.story.notes().text() if request.story else ""
+        names, tokens = await find_names(translator, request.text, novel_terms(request.novel_id, request.terminology), story)
+    except Exception as e:
+        # The chapter can still be translated with the names the glossary has, so the caller gets the reason, not an error.
+        print(f"Finding names failed: {type(e).__name__}")
+        return FindNamesResponse(names=[], tokens_used=getattr(e, "tokens", 0), failed_reason=failure_code(e))
+    return FindNamesResponse(
+        names=[
+            Term(
+                original=name.original,
+                # The spelling that Google translations already use, where there is one
+                translation=KNOWN_TERMINOLOGY.get(name.original, {}).get("translation") or name.translation,
+                type=name.term_type,
+                description=name.description,
+            )
+            for name in names
+        ],
+        tokens_used=tokens,
+    )
+
+
+@app.post("/story/update", response_model=UpdateStoryResponse)
+async def update_story(request: FindNamesRequest):
+    """The notes of the chapter before with this chapter added: who is who, and the story so far."""
+    translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+    before = request.story.notes() if request.story else None
+    try:
+        notes, tokens = await update_notes(translator, request.text, before, novel_terms(request.novel_id, request.terminology))
+    except Exception as e:
+        # The chapter can still be translated with the notes of the chapter before, so the caller gets the reason.
+        print(f"Updating the story failed: {type(e).__name__}")
+        return UpdateStoryResponse(tokens_used=getattr(e, "tokens", 0), failed_reason=failure_code(e))
+    people = [Person(name=name, who=who) for name, who in notes.people]
+    return UpdateStoryResponse(story=Story(people=people, so_far=notes.so_far), tokens_used=tokens)
 
 
 @app.post("/translate/agentic", response_model=AgenticTranslateResponse)
@@ -1221,48 +1288,10 @@ async def translate_agentic(request: AgenticTranslateRequest):
     API keys can be provided in request or use server defaults.
     """
     try:
-        # Determine provider
-        provider = request.provider or os.getenv("LLM_PROVIDER", "openai").lower()
-        
-        # Get API keys - prefer request keys over environment
-        openai_key = request.openai_api_key
-        gemini_key = request.gemini_api_key
-        
-        # Validate that at least one API key is provided (strict BYOK)
-        if not openai_key and not gemini_key:
-            raise HTTPException(status_code=400, detail="API key required. Please add your OpenAI or Gemini API key in Settings.")
-        
-        # Validate selected provider has a key
-        provider_lower = provider.lower() if provider else "openai"
-        if provider_lower == "openai" and not openai_key:
-            raise HTTPException(status_code=400, detail="OpenAI API key required for OpenAI provider.")
-        if provider_lower == "gemini" and not gemini_key:
-            raise HTTPException(status_code=400, detail="Gemini API key required for Gemini provider.")
-        
-        # Create translator with user-provided or server keys
-        provider_enum = LLMProvider.OPENAI if provider == "openai" else LLMProvider.GEMINI
-        translator = AgenticTranslator(
-            provider=provider_enum,
-            openai_api_key=openai_key,
-            gemini_api_key=gemini_key,
-        )
-        
-        # Build terminology list
-        terms = []
-        for term in request.terminology:
-            terms.append(TerminologyTerm(
-                original=term.original,
-                translation=term.translation,
-                term_type="unknown",
-                description="",
-                confidence=1.0,
-            ))
-        
-        # Add known terminology if novel_id is provided
-        if request.novel_id:
-            known_terms = terminology_manager.get_terminology(request.novel_id)
-            terms.extend(known_terms)
-        
+        translator = user_translator(request.provider, request.openai_api_key, request.gemini_api_key)
+
+        terms = novel_terms(request.novel_id, request.terminology)
+
         # Build context
         context = None
         if request.novel_id:
@@ -1280,17 +1309,25 @@ async def translate_agentic(request: AgenticTranslateRequest):
                 terminology=terms,
                 previous_chapters=[
                     ChapterContext(
-                        chapter_number=ctx.chapter_number,
+                        chapter_number=ctx.chapter_number or number,
                         chapter_title="",
                         source_text=ctx.source_text,
                         translated_text=ctx.translated_text,
                         key_events=[],
                     )
-                    for ctx in request.translation_context
+                    # Without a number they are taken for the chapters just before this one
+                    for number, ctx in enumerate(
+                        request.translation_context,
+                        start=max(1, (request.chapter_number or 0) - len(request.translation_context)),
+                    )
                 ],
                 pronoun_style=request.pronoun_style,
             )
         
+        if request.story:
+            # A copy: a stored context is shared with the other requests for this novel
+            context = dataclasses.replace(context, story=request.story.notes().text())
+
         # Perform translation
         result = await translator.translate_chapter(
             text=request.text,
@@ -1318,27 +1355,25 @@ async def translate_agentic(request: AgenticTranslateRequest):
             tokens_used=result.tokens_used,
             terms_applied=result.terms_applied,
             quality_score=result.quality_score,
+            grade=result.grade,
+            issues=result.issues,
+            incomplete=result.incomplete,
+            unpolished=result.unpolished,
+            total_chunks=result.total_chunks,
+            fallback_chunks=result.fallback_chunks,
+            fallback_reason=result.fallback_reason or None,
         )
-        
+
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Translation timeout")
     except Exception as e:
-        # Fallback to Google Translate on error
-        print(f"Agentic translation failed: {e}, falling back to Google Translate")
-        try:
-            translated = translate_with_google(
-                request.text,
-                request.source_lang,
-                request.target_lang
-            )
-            return AgenticTranslateResponse(
-                translated_text=translated,
-                model_used="google-translate",
-                provider="google_translate",
-                tokens_used=len(request.text),
-            )
-        except Exception as fallback_error:
-            raise HTTPException(status_code=500, detail=f"Translation failed: {str(fallback_error)}")
+        # Each part already tried the free translators, so a second round would only use up the site's time limit.
+        print(f"Agentic translation failed: {type(e).__name__} {failure_code(e)}")
+        raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
 
 
 @app.post("/context/initialize")
@@ -1542,7 +1577,7 @@ class PipelineTranslateRequest(BaseModel):
     skip_polish: Optional[bool] = False          # Skip style agent for speed
     add_to_review_queue: Optional[bool] = True   # Add to human review queue
     openai_api_key: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
 
 
 class PipelineTranslateResponse(BaseModel):
@@ -1599,7 +1634,7 @@ class ReviewStatsResponse(BaseModel):
 _pipeline: Optional[TranslationPipeline] = None
 
 
-def get_pipeline(model: str = "gpt-4o", target_quality: str = "B") -> TranslationPipeline:
+def get_pipeline(model: Optional[str] = None, target_quality: str = "B") -> TranslationPipeline:
     """Get or create pipeline instance"""
     global _pipeline
     if _pipeline is None:
@@ -1959,7 +1994,7 @@ class MangaTranslateRequest(BaseModel):
     tone: str = "casual"                 # casual, serious, comedy, action
     setting: str = ""                    # modern, fantasy, historical, sci-fi
     provider: Optional[str] = None       # openai or gemini
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2011,7 +2046,7 @@ class MangaBatchTranslateRequest(BaseModel):
     tone: str = "casual"
     setting: str = ""
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2031,19 +2066,17 @@ _manga_translator: Optional[MangaTranslationPipeline] = None
 def get_manga_translator(
     source_lang: str = "ko",
     provider: str = "openai",
-    model: str = "gpt-4o",
+    model: Optional[str] = None,
     openai_key: str = None,
     gemini_key: str = None
 ) -> MangaTranslationPipeline:
     """Get or create manga translator instance"""
-    openai_key = openai_key
-    gemini_key = gemini_key
-
     return create_manga_translator(
         openai_api_key=openai_key,
         gemini_api_key=gemini_key,
         model=model,
-        source_lang=source_lang
+        source_lang=source_lang,
+        provider=provider,
     )
 
 
@@ -2065,15 +2098,7 @@ async def translate_manga_image(request: MangaTranslateRequest):
         image_data = base64.b64decode(request.image_base64)
         image = Image.open(BytesIO(image_data))
 
-        # Map source language
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-            "en": SourceLanguage.ENGLISH,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         # Build translation context
         context = MangaTranslationContext(
@@ -2122,7 +2147,7 @@ async def translate_manga_image(request: MangaTranslateRequest):
             regions=regions_response,
             model_used=result.model_used,
             provider=result.provider,
-            tokens_used=0,  # TODO: track actual token usage
+            tokens_used=result.tokens_used,
         )
 
     except Exception as e:
@@ -2206,22 +2231,17 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
             gemini_key=request.gemini_api_key,
         )
 
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         for idx, image_base64 in enumerate(request.images):
+            page_tokens = 0
             try:
                 # Decode image
                 image_data = base64.b64decode(image_base64)
                 image = Image.open(BytesIO(image_data))
 
                 # Update chapter number for context
-                context.chapter_number = request.chapter_start + idx
+                context.chapter_number = (request.chapter_start or 1) + idx
 
                 # Translate
                 result = await translator.translate_image(
@@ -2230,6 +2250,7 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                     context=context,
                     render_style=request.render_style,
                 )
+                page_tokens = result.tokens_used
 
                 # Update context with dialogues from this page
                 for region in result.regions:
@@ -2261,21 +2282,23 @@ async def batch_translate_manga(request: MangaBatchTranslateRequest):
                     regions=regions_response,
                     model_used=result.model_used,
                     provider=result.provider,
-                    tokens_used=0,
+                    tokens_used=page_tokens,
                 ))
                 successful += 1
 
             except Exception as e:
                 # Log error but continue with other images
-                print(f"Failed to translate image {idx}: {e}")
+                print(f"Failed to translate image {idx}: {type(e).__name__}")
+                page_tokens = page_tokens or getattr(e, "tokens_used", 0)
                 results.append(MangaTranslateResponse(
                     translated_image_base64=image_base64,  # Return original
                     original_image_base64=image_base64,
                     regions=[],
                     model_used="error",
                     provider="error",
-                    tokens_used=0,
+                    tokens_used=page_tokens,
                 ))
+            total_tokens += page_tokens
 
         return MangaBatchTranslateResponse(
             results=results,
@@ -2370,7 +2393,7 @@ class MangaTranslateURLRequest(BaseModel):
     series_title: Optional[str] = ""
     tone: str = "casual"
     provider: Optional[str] = None
-    model: Optional[str] = "gpt-4o"
+    model: Optional[str] = None  # None: the server default (llm_models.py)
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
 
@@ -2815,13 +2838,7 @@ async def translate_manga_from_url(request: MangaTranslateURLRequest):
             gemini_key=gemini_key,
         )
 
-        lang_map = {
-            "ko": SourceLanguage.KOREAN,
-            "ja": SourceLanguage.JAPANESE,
-            "zh": SourceLanguage.CHINESE,
-            "zh-TW": SourceLanguage.CHINESE_TRAD,
-        }
-        source_lang = lang_map.get(request.source_lang, SourceLanguage.KOREAN)
+        source_lang = source_language(request.source_lang)
 
         # Build context
         context = MangaTranslationContext(
@@ -2899,10 +2916,11 @@ async def translate_manga_from_url(request: MangaTranslateURLRequest):
                     })
                     continue
                 except Exception as e:
-                    print(f"Failed to translate page {page_info.page_number}: {e}")
+                    # A provider's message can quote the reader's key: only the kind of error is told
+                    print(f"Failed to translate page {page_info.page_number}: {type(e).__name__}")
                     results.append({
                         "page_number": page_info.page_number,
-                        "error": str(e),
+                        "error": type(e).__name__,
                     })
 
         return {

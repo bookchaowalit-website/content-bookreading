@@ -1,39 +1,8 @@
 import type { Metadata } from 'next'
-import { Inter, Sarabun, Noto_Sans_Thai, Noto_Serif_Thai, Noto_Serif_SC } from 'next/font/google'
+import { inter, sarabun, notoSansThai, notoSerifThai, notoSerifSC, preloadFonts } from './fonts'
 import '@/styles/globals.css'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { ToastProvider } from '@/providers/ToastProvider'
-
-// Font variables go on <html> (design-floor adoption step: next/font classes on html, not body, so
-// the variables resolve at the root). Noto Sans Thai is the default Thai face (thai-font rule);
-// Sarabun stays loaded only for the reader's own font choice.
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
-const sarabun = Sarabun({
-  subsets: ['thai', 'latin'],
-  weight: ['300', '400', '600', '700'],
-  variable: '--font-sarabun',
-})
-const notoSansThai = Noto_Sans_Thai({
-  subsets: ['thai', 'latin'],
-  weight: ['300', '400', '600', '700'],
-  variable: '--font-noto',
-})
-
-// Headings (ink-wash identity, frontend/DESIGN.md).
-const notoSerifThai = Noto_Serif_Thai({
-  subsets: ['thai', 'latin'],
-  weight: ['600', '700'],
-  variable: '--font-serif-thai',
-})
-
-// The few Chinese glyphs on the landing (the seal mark, chapter numerals, the vertical line in the hero).
-// Not preloaded: the browser fetches only the unicode-range slices those glyphs need.
-const notoSerifSC = Noto_Serif_SC({
-  weight: ['700'],
-  variable: '--font-serif-sc',
-  preload: false,
-  display: 'swap',
-})
 
 export const metadata: Metadata = {
   title: 'BookReading - อ่านนิยายแปลอัตโนมัติ',
@@ -54,6 +23,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  preloadFonts(inter, sarabun, notoSansThai, notoSerifThai)
   return (
     <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable} ${notoSerifThai.variable} ${notoSerifSC.variable}`}>
       <body className="font-sans rice-paper">

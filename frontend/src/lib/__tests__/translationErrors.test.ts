@@ -12,6 +12,11 @@ describe('parseTranslationError', () => {
     expect(parseTranslationError({ code: 'constructor' }).code).toBe('UNKNOWN');
   });
 
+  it('knows a missing key from the text of the AI service', () => {
+    const response = { status: 400, data: { detail: 'OpenAI API key required for OpenAI provider.' } };
+    expect(parseTranslationError({ response }).code).toBe('API_KEY_MISSING');
+  });
+
   it('maps HTTP status codes', () => {
     expect(parseTranslationError({ response: { status: 401 } }).code).toBe('API_KEY_INVALID');
     expect(parseTranslationError({ response: { status: 403 } }).code).toBe('API_KEY_INVALID');

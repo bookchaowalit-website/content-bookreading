@@ -65,9 +65,14 @@ func (r *readingProgressRepository) Update(ctx context.Context, progress *domain
 	return err
 }
 
-func (r *readingProgressRepository) Upsert(ctx context.Context, progress *domain.ReadingProgress) error {
+func (r *readingProgressRepository) Upsert(ctx context.Context, progress *domain.ReadingProgress, on time.Time) error {
 	now := time.Now()
 	query := `
+		WITH day AS (
+			INSERT INTO reading_days (user_id, novel_id, chapter_number, read_on)
+			VALUES ($1, $2, $3, $6::date)
+			ON CONFLICT DO NOTHING
+		)
 		INSERT INTO reading_progress (user_id, novel_id, chapter_number, progress_percentage, last_read_at)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (user_id, novel_id) 
@@ -80,8 +85,16 @@ func (r *readingProgressRepository) Upsert(ctx context.Context, progress *domain
 	progress.LastReadAt = now
 	return r.db.QueryRowContext(ctx, query,
 		progress.UserID, progress.NovelID, progress.ChapterNumber,
-		progress.ProgressPercentage, now,
+		progress.ProgressPercentage, now, on.Format(time.DateOnly),
 	).Scan(&progress.ID, &progress.CreatedAt)
+}
+
+func (r *readingProgressRepository) ReadingDays(ctx context.Context, userID string) ([]domain.ReadingDay, error) {
+	var days []domain.ReadingDay
+	err := r.db.SelectContext(ctx, &days, `SELECT read_on, COUNT(*) AS chapters
+	          FROM reading_days WHERE user_id = $1
+	          GROUP BY read_on ORDER BY read_on DESC`, userID)
+	return days, err
 }
 
 func (r *readingProgressRepository) Delete(ctx context.Context, id string) error {

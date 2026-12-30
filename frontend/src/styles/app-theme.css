@@ -25,7 +25,7 @@
   --color-brand-to: #0e5357;
   --color-border-strong: #6e736f;
 
-  /* next/font variables on <html> (src/app/layout.tsx): Noto Sans Thai (Thai and Latin) for body text,
+  /* fonts.ts sets these variables on <html> (src/app/layout.tsx): Noto Sans Thai (Thai and Latin) for body text,
    * Noto Serif Thai for headings (globals.css). Inter stays loaded only for the reader's font choice. */
   --font-sans: var(--font-noto), system-ui, sans-serif;
   --font-serif: var(--font-serif-thai), var(--font-noto), Georgia, serif;

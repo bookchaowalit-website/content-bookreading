@@ -74,7 +74,7 @@ func newAIProxyRoleFixture(t *testing.T) (*AIProxyHandler, *aiUpstream, string, 
 	}
 	h := &Handler{userUsecase: users}
 	client := aiservice.NewAIServiceClient(srv.URL, aiProxyServiceToken)
-	return NewAIProxyHandler(client, h.AuthMiddleware, h.AdminMiddleware), up, token, adminToken, repo
+	return NewAIProxyHandler(client, h.AuthMiddleware, h.AdminMiddleware, nil), up, token, adminToken, repo
 }
 
 func serveAI(p *AIProxyHandler, method, target, body string, mutate func(*http.Request)) *httptest.ResponseRecorder {
@@ -245,7 +245,7 @@ func TestAIProxyUpstreamUnavailable(t *testing.T) {
 	users := usecase.NewUserUsecase(nil, nil, nil, "fixture-jwt-secret")
 	token, _ := users.GenerateToken(&domain.User{ID: "user-1"})
 	h := &Handler{userUsecase: users}
-	p := NewAIProxyHandler(aiservice.NewAIServiceClient("http://127.0.0.1:1", aiProxyServiceToken), h.AuthMiddleware, h.AdminMiddleware)
+	p := NewAIProxyHandler(aiservice.NewAIServiceClient("http://127.0.0.1:1", aiProxyServiceToken), h.AuthMiddleware, h.AdminMiddleware, nil)
 	w := serveAI(p, http.MethodPost, "/api/ai/translate", `{}`, func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+token)
 	})
@@ -309,7 +309,7 @@ func TestAIProxyReviewModerationRequiresAdmin(t *testing.T) {
 func TestAIProxyWithoutAdminMiddlewareDeniesModeration(t *testing.T) {
 	users := usecase.NewUserUsecase(nil, nil, nil, "fixture-jwt-secret")
 	h := &Handler{userUsecase: users}
-	p := NewAIProxyHandler(aiservice.NewAIServiceClient("http://127.0.0.1:1", aiProxyServiceToken), h.AuthMiddleware, nil)
+	p := NewAIProxyHandler(aiservice.NewAIServiceClient("http://127.0.0.1:1", aiProxyServiceToken), h.AuthMiddleware, nil, nil)
 	if w := serveAI(p, http.MethodPost, "/api/ai/review/approve", `{}`, nil); w.Code != http.StatusForbidden {
 		t.Fatalf("status %d, want 403", w.Code)
 	}

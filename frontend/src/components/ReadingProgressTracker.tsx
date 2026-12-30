@@ -1,20 +1,25 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCurrentReadingSession } from '@/hooks/useReadingProgress';
+import { chapterPlace } from '@/lib/readingStats';
 
 interface ReadingProgressTrackerProps {
   novelId: string;
   chapterNumber: number;
+  place: number; // 1 for the first chapter; the number differs when numbers are missing
   totalChapters: number;
   scrollProgress?: number; // 0-100 based on scroll position
+  hasText?: boolean; // false while the chapter has nothing to read: that is not reading
 }
 
 export default function ReadingProgressTracker({
   novelId,
   chapterNumber,
+  place,
   totalChapters,
   scrollProgress = 0,
+  hasText = true,
 }: ReadingProgressTrackerProps) {
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelId);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
@@ -22,28 +27,50 @@ export default function ReadingProgressTracker({
 
   // Calculate overall progress
   const overallProgress = totalChapters > 0
-    ? ((chapterNumber - 1 + scrollProgress / 100) / totalChapters) * 100
+    ? Math.min(100, ((place - 1 + scrollProgress / 100) / totalChapters) * 100)
     : 0;
 
-  // Auto-save progress every 30 seconds
-  const autoSaveProgress = useCallback(async () => {
-    await saveCurrentProgress(chapterNumber, overallProgress);
-    setLastSaved(new Date().toLocaleTimeString('th-TH'));
-    setShowSaveIndicator(true);
-    setTimeout(() => setShowSaveIndicator(false), 2000);
-  }, [chapterNumber, overallProgress, saveCurrentProgress]);
-
+  // Read when it is time to save: the numbers change with every scroll, and an effect that depends on them saved
+  // on each change, and again after each save.
+  const latest = useRef({ save: saveCurrentProgress, chapterNumber, overallProgress });
   useEffect(() => {
-    const interval = setInterval(autoSaveProgress, 30000); // Every 30 seconds
-    return () => clearInterval(interval);
-  }, [autoSaveProgress]);
+    latest.current = { save: saveCurrentProgress, chapterNumber, overallProgress };
+  });
 
-  // Save on unmount
+  // One save at a time: the last words of a chapter must not arrive after the first of the next.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  // Every 30 seconds while the place has changed, and on leaving the chapter
   useEffect(() => {
-    return () => {
-      autoSaveProgress();
+    if (!hasText) return;
+    let saved = -1;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const save = async () => {
+      const now = latest.current;
+      if (now.overallProgress === saved || now.chapterNumber !== chapterNumber) return false;
+      const progress = now.overallProgress;
+      const done = queue.current
+        // A save that never answers must not hold back the next ones
+        .then(() => Promise.race([now.save(chapterNumber, progress), new Promise<boolean>(r => setTimeout(r, 15000, false))]))
+        .catch(() => false);
+      queue.current = done;
+      if (!(await done)) return false; // Not kept: the next tick tries again
+      saved = progress;
+      return true;
     };
-  }, [autoSaveProgress]);
+    const interval = setInterval(async () => {
+      if (!(await save())) return;
+      setLastSaved(new Date().toLocaleTimeString('th-TH'));
+      setShowSaveIndicator(true);
+      hide = setTimeout(() => setShowSaveIndicator(false), 2000);
+    }, 30000);
+    save(); // Opening a chapter is already progress
+    return () => {
+      clearInterval(interval);
+      clearTimeout(hide);
+      save();
+    };
+  }, [novelId, chapterNumber, hasText]);
 
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
@@ -73,7 +100,7 @@ export default function ReadingProgressTracker({
       {/* Progress Info */}
       <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
         <span>
-          บทที่ {chapterNumber}/{totalChapters}
+          บทที่ {chapterPlace(chapterNumber, place, totalChapters)}
         </span>
         <span>
           {overallProgress.toFixed(1)}%

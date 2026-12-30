@@ -11,7 +11,7 @@ Chinese web novels for Thai readers: deep jade and vermilion on a pale green-gre
 headings, and a small red seal beside page titles. It replaces the blue-to-purple look the app shared with
 other sites.
 
-- **Fonts** (next/font on `<html>`): Noto Serif Thai 600/700 for `h1`-`h3` (`--font-serif`), Noto Sans Thai for
+- **Fonts** (`src/app/fonts.ts` on `<html>`, files in `public/fonts`, no runtime font CDN): Noto Serif Thai 600/700 for `h1`-`h3` (`--font-serif`), Noto Sans Thai for
   text (`--font-sans`). Inter and Sarabun stay loaded only for the reader's own font choice.
 - **Palette.** `tailwind.config.js` re-points the hues the pages already use: `blue` to **jade**, `purple` and
   `indigo` to **ink teal**, `gray` to a green-grey **ink**, and adds **vermilion** (`vermilion-*`, seal and hero
@@ -65,7 +65,7 @@ public pages now read like a Chinese web novel; all copy, anchors and routes are
   with its digit. **Plans** are thread-bound volumes (a spine with white threads, a stitch line, a title slip);
   the popular one is bound in jade and stamped with a seal. **FAQ** entries are margin notes between ink rules.
 - **Closing band:** the range at dusk with a red sun; white text 13:1 or more.
-- **Fonts:** Noto Serif SC 700 (next/font, not preloaded; only the slices for the few glyphs are fetched) for the
+- **Fonts:** Noto Serif SC 700 (a 3 KB subset of only the landing's glyphs, not preloaded) for the
   Chinese glyphs via `--font-cjk`.
 - **About, contact, privacy, terms:** `main.novel-sheet` is a book page in a double-ruled frame with a vermilion
   mark on the top rule; links in its text are underlined.

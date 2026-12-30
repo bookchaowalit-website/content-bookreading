@@ -1,5 +1,6 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
@@ -59,7 +60,7 @@ export default function MangaReaderPage() {
   }, []);
 
   // New: Manga reading progress hooks
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
   const mangaId = typeof window !== 'undefined' ? localStorage.getItem('currentMangaId') || '' : '';
   const { currentProgress } = useCurrentReadingSession(mangaId);
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
@@ -106,6 +107,13 @@ export default function MangaReaderPage() {
           if (viewMode === 'horizontal') {
             setCurrentPage((prev) => Math.min(prev + 1, demoPages.length - 1));
           }
+          break;
+        case '+':
+        case '=':
+          if (!e.ctrlKey && !e.metaKey) handleZoomIn();
+          break;
+        case '-':
+          if (!e.ctrlKey && !e.metaKey) handleZoomOut();
           break;
         case 'o':
           setShowOriginal((prev) => !prev);
@@ -176,16 +184,16 @@ export default function MangaReaderPage() {
         <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-8 text-center">
           <div className="mb-4"><BookOpen size={48} className="mx-auto text-gray-400" /></div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-3">
-            Manga Reader
+            อ่านมังงะ
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mb-6">
-            ยังไม่มีมังงะ ไปที่หน้า Manga Translator เพื่ออัพโหลดและแปลรูป
+            ยังไม่มีมังงะ ไปที่หน้าแปลมังงะเพื่อวางลิงก์แล้วแปล
           </p>
           <a
             href="/app/manga"
             className="inline-block px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors"
           >
-            ไปที่ Manga Translator
+            ไปหน้าแปลมังงะ
           </a>
         </div>
 
@@ -193,56 +201,56 @@ export default function MangaReaderPage() {
         <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
             <div className="mb-2"><Smartphone size={32} className="text-blue-600" /></div>
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Webtoon Mode</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">เลื่อนแนวตั้ง</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Vertical scrolling optimized for manhwa/webtoons
+              เลื่อนอ่านต่อเนื่อง เหมาะกับมันฮวาและเว็บตูน
             </p>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
             <div className="mb-2"><BookOpen size={32} className="text-green-600" /></div>
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Page-by-Page Mode</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">ทีละหน้า</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Traditional manga reading with page navigation
+              เปิดอ่านทีละหน้าแบบมังงะเล่ม
             </p>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
             <div className="mb-2"><ZoomIn size={32} className="text-purple-600" /></div>
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Zoom & Compare</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">ซูมและเทียบ</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Zoom in/out and compare original vs translated
+              ขยายภาพ และสลับดูต้นฉบับกับคำแปล
             </p>
           </div>
         </div>
 
         {/* Keyboard shortcuts */}
         <div className="mt-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4">
-          <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-3"><BookOpen size={18} className="inline mr-2" />Keyboard Shortcuts</h3>
+          <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-3"><BookOpen size={18} className="inline mr-2" />ปุ่มลัด</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">←/→</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Previous/Next page</span>
+              <span className="text-blue-700 dark:text-blue-300">หน้าก่อน/หน้าถัดไป</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">Space</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Next page</span>
+              <span className="text-blue-700 dark:text-blue-300">หน้าถัดไป</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">O</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Toggle original</span>
+              <span className="text-blue-700 dark:text-blue-300">สลับต้นฉบับ</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">F</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Fullscreen</span>
+              <span className="text-blue-700 dark:text-blue-300">เต็มจอ</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">+/-</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Zoom in/out</span>
+              <span className="text-blue-700 dark:text-blue-300">ขยาย/ย่อ</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-white dark:bg-gray-800 rounded text-gray-700 dark:text-gray-300">Esc</kbd>
-              <span className="text-blue-700 dark:text-blue-300">Exit fullscreen</span>
+              <span className="text-blue-700 dark:text-blue-300">ออกจากเต็มจอ</span>
             </div>
           </div>
         </div>
@@ -259,11 +267,12 @@ export default function MangaReaderPage() {
           <div className="flex items-center gap-2">
             <select
               value={viewMode}
+              aria-label="แบบการอ่าน"
               onChange={(e) => setViewMode(e.target.value as any)}
               className="px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
-              <option value="webtoon"><Smartphone size={14} className="inline mr-1" /> Webtoon (Vertical)</option>
-              <option value="horizontal"><BookOpen size={14} className="inline mr-1" /> Page-by-Page</option>
+              <option value="webtoon">เลื่อนแนวตั้ง</option>
+              <option value="horizontal">ทีละหน้า</option>
             </select>
 
             <button
@@ -273,7 +282,7 @@ export default function MangaReaderPage() {
                 : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
                 }`}
             >
-              {showOriginal ? <><User size={14} className="inline mr-1" />Original</> : <><Globe size={14} className="inline mr-1" />Translated</>}
+              {showOriginal ? <><User size={14} className="inline mr-1" />ต้นฉบับ</> : <><Globe size={14} className="inline mr-1" />คำแปล</>}
             </button>
           </div>
 
@@ -282,6 +291,7 @@ export default function MangaReaderPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={prevPage}
+                aria-label="หน้าก่อน"
                 disabled={currentPage === 0}
                 className="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50"
               >
@@ -292,6 +302,7 @@ export default function MangaReaderPage() {
               </span>
               <button
                 onClick={nextPage}
+                aria-label="หน้าถัดไป"
                 disabled={currentPage === demoPages.length - 1}
                 className="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50"
               >
@@ -315,6 +326,7 @@ export default function MangaReaderPage() {
             {/* Zoom */}
             <button
               onClick={handleZoomOut}
+              aria-label="ย่อ"
               className="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 flex items-center justify-center"
             >
               <ZoomOut size={18} />
@@ -324,6 +336,7 @@ export default function MangaReaderPage() {
             </span>
             <button
               onClick={handleZoomIn}
+              aria-label="ขยาย"
               className="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 flex items-center justify-center"
             >
               <ZoomIn size={18} />
@@ -332,6 +345,7 @@ export default function MangaReaderPage() {
             {/* Fullscreen */}
             <button
               onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'ออกจากเต็มจอ' : 'เต็มจอ'}
               className={`p-2 rounded-lg ${isFullscreen
                 ? 'bg-blue-600 text-white'
                 : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
@@ -364,6 +378,7 @@ export default function MangaReaderPage() {
           <div className="mt-2 flex items-center gap-2">
             <input
               type="range"
+              aria-label="ไปที่หน้า"
               min={0}
               max={demoPages.length - 1}
               value={currentPage}
@@ -382,7 +397,7 @@ export default function MangaReaderPage() {
               <img
                 key={page.id}
                 src={`data:image/png;base64,${showOriginal ? page.originalBase64 : page.translatedBase64}`}
-                alt={`Page ${idx + 1}`}
+                alt={`หน้า ${idx + 1}`}
                 style={{ width: `${zoomLevel}%` }}
                 className="max-w-full rounded shadow-lg"
               />
@@ -394,7 +409,7 @@ export default function MangaReaderPage() {
           <div className="flex items-center justify-center h-full p-4">
             <img
               src={`data:image/png;base64,${showOriginal ? demoPages[currentPage]?.originalBase64 : demoPages[currentPage]?.translatedBase64}`}
-              alt={`Page ${currentPage + 1}`}
+              alt={`หน้า ${currentPage + 1}`}
               style={{ maxHeight: `${zoomLevel}%`, maxWidth: `${zoomLevel}%` }}
               className="rounded shadow-lg object-contain"
             />
@@ -416,7 +431,7 @@ export default function MangaReaderPage() {
             </div>
           </div>
           <span className="ml-4 text-sm text-gray-600 dark:text-gray-400">
-            {viewMode === 'webtoon' ? `${demoPages.length} pages` : `Page ${currentPage + 1}/${demoPages.length}`}
+            {viewMode === 'webtoon' ? `${demoPages.length} หน้า` : `หน้า ${currentPage + 1}/${demoPages.length}`}
           </span>
         </div>
       </div>

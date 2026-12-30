@@ -56,6 +56,25 @@ CREATE TABLE chapters (
     UNIQUE(novel_id, chapter_number)
 );
 
+-- How the saved translation of a chapter was made and what the checks found.
+-- Its own table, so a backend from before it keeps working. A report counts
+-- only while content_md5 is the md5 of chapters.content: a text that was
+-- replaced another way has no report instead of a wrong one.
+CREATE TABLE chapter_translation_reports (
+    chapter_id UUID PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+    content_md5 CHAR(32) NOT NULL,
+    report JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+-- What a translator must remember after a chapter: who is who, and the story so
+-- far. The next chapter is translated with the notes of the closest one before it.
+CREATE TABLE chapter_stories (
+    chapter_id UUID PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+    story JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
 -- Terminology/Glossary table for consistent translation
 CREATE TABLE terminology (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -89,7 +108,9 @@ CREATE TABLE translation_history (
 CREATE TABLE user_library (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    novel_id VARCHAR(100) NOT NULL REFERENCES novels(id) ON DELETE CASCADE,
+    novel_id VARCHAR(100) NOT NULL, -- no reference: a novel read from its source may not be in novels
+    title VARCHAR(500) NOT NULL DEFAULT '',
+    author VARCHAR(255) NOT NULL DEFAULT '',
     reading_progress FLOAT DEFAULT 0,
     last_chapter_read INTEGER DEFAULT 0,
     is_bookmarked BOOLEAN DEFAULT FALSE,
@@ -227,7 +248,7 @@ CREATE TABLE translation_sessions (
     total_time FLOAT DEFAULT 0,
     needs_review BOOLEAN DEFAULT FALSE,
     review_queue_id VARCHAR(100) REFERENCES review_queue(id) ON DELETE SET NULL,
-    model_used VARCHAR(100) DEFAULT 'gpt-4o',
+    model_used VARCHAR(100),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -300,6 +321,7 @@ CREATE TABLE IF NOT EXISTS novel_update_history (
     novel_id VARCHAR(100) NOT NULL,
     status VARCHAR(50) DEFAULT 'checking',
     chapters_added INTEGER DEFAULT 0,
+    chapters_updated INTEGER DEFAULT 0,
     error_message TEXT,
     checked_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     completed_at TIMESTAMP WITH TIME ZONE
@@ -309,3 +331,71 @@ CREATE INDEX IF NOT EXISTS idx_update_history_checked ON novel_update_history(ch
 CREATE INDEX idx_translation_sessions_novel ON translation_sessions(novel_id);
 CREATE INDEX idx_translation_sessions_chapter ON translation_sessions(chapter_number);
 CREATE INDEX idx_character_profiles_novel ON character_profiles(novel_id);
+
+-- What a reader keeps (same as migrations 005 and 006)
+CREATE TABLE IF NOT EXISTS reading_progress (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    novel_id VARCHAR(100) NOT NULL,
+    chapter_number INTEGER DEFAULT 0,
+    progress_percentage FLOAT DEFAULT 0,
+    last_read_at TIMESTAMP DEFAULT NOW(),
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(user_id, novel_id)
+);
+CREATE INDEX IF NOT EXISTS idx_reading_progress_user_id ON reading_progress(user_id);
+CREATE INDEX IF NOT EXISTS idx_reading_progress_last_read ON reading_progress(user_id, last_read_at DESC);
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    novel_id VARCHAR(100) NOT NULL,
+    chapter_number INTEGER NOT NULL,
+    position INTEGER DEFAULT 0,
+    note TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_user_id ON bookmarks(user_id);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_novel_chapter ON bookmarks(novel_id, chapter_number);
+
+CREATE TABLE IF NOT EXISTS user_api_keys (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider VARCHAR(20) NOT NULL CHECK (provider IN ('openai', 'gemini')),
+    key_prefix VARCHAR(20) NOT NULL,
+    encrypted_key TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(user_id, provider)
+);
+CREATE INDEX IF NOT EXISTS idx_user_api_keys_user_id ON user_api_keys(user_id);
+
+-- Links to choose a new password (same as migration 015)
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);
+
+-- Which chapters a reader read on which day (same as migration 016)
+CREATE TABLE IF NOT EXISTS reading_days (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_on DATE NOT NULL,
+    novel_id VARCHAR(100) NOT NULL,
+    chapter_number INTEGER NOT NULL,
+    PRIMARY KEY (user_id, read_on, novel_id, chapter_number)
+);
+
+-- A reader's own translation of a chapter (same as migration 017)
+CREATE TABLE IF NOT EXISTS user_translations (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chapter_id UUID NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    report JSONB,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, chapter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_translations_chapter_id ON user_translations(chapter_id);

@@ -80,6 +80,34 @@ func (h *Handler) GetReadingProgress(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetReadingStats handles GET /api/reading-stats
+func (h *Handler) GetReadingStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.readingProgressUseCase == nil {
+		InternalServerError(w, nil, "Reading progress feature not available")
+		return
+	}
+
+	userID, ok := sessionUserID(w, r)
+	if !ok {
+		return
+	}
+
+	stats, err := h.readingProgressUseCase.GetStats(r.Context(), userID)
+	if err != nil {
+		InternalServerError(w, err, "Failed to get reading stats")
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, SuccessResponse{
+		Success: true,
+		Data:    stats,
+	})
+}
+
 // GetNovelProgress handles GET /api/reading-progress/novel
 func (h *Handler) GetNovelProgress(w http.ResponseWriter, r *http.Request) {
 	if h.readingProgressUseCase == nil {

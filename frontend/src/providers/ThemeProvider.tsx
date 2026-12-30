@@ -33,6 +33,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Apply dark mode class and data-theme to html element (design-floor tokens read data-theme)
   useEffect(() => {
+    // Until the choice has been read, the page keeps following the device: writing "light" first would flash white.
+    if (!mounted) return;
     if (darkMode) {
       document.documentElement.classList.add('dark');
     } else {
@@ -40,7 +42,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     localStorage.setItem('darkMode', String(darkMode));
-  }, [darkMode]);
+  }, [darkMode, mounted]);
 
   // Listen for system theme changes
   useEffect(() => {

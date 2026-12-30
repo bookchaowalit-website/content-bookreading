@@ -1,5 +1,10 @@
 'use client';
 
+import { authApi, libraryApi } from '@/lib/api';
+import { accountKeysApi, browserKeys, HAS_ACCOUNT_KEYS, setBrowserKey } from '@/lib/aiKeys';
+import { signOut } from '@/lib/session';
+import type { AIProvider } from '@/lib/translationResult';
+import { useTheme } from '@/providers/ThemeProvider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/providers/ToastProvider';
@@ -9,7 +14,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { success, error, warning, info } = useToast();
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const { darkMode, toggleDarkMode } = useTheme();
   const [defaultFontSize, setDefaultFontSize] = useState('medium');
   const [defaultViewMode, setDefaultViewMode] = useState('translated');
   const [autoTranslate, setAutoTranslate] = useState(true);
@@ -23,7 +28,6 @@ export default function SettingsPage() {
 
   // New: Notification settings
   const [autoUpdateNotifications, setAutoUpdateNotifications] = useState(true);
-  const [emailNotifications, setEmailNotifications] = useState(false);
   const [updateCheckInterval, setUpdateCheckInterval] = useState(6);
 
   // API Keys
@@ -32,98 +36,112 @@ export default function SettingsPage() {
   const [showOpenaiKey, setShowOpenaiKey] = useState(false);
   const [showGeminiKey, setShowGeminiKey] = useState(false);
 
-  // Load API keys from backend if authenticated
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  useEffect(() => {
-    if (token) {
-      fetch('/api/settings/api-keys', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      })
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data?.data) {
-            data.data.forEach((key: any) => {
-              if (key.provider === 'openai') {
-                setOpenaiKeyLoaded(true);
-                setOpenaiKeyMasked(`${key.key_prefix}...`);
-              }
-              if (key.provider === 'gemini') {
-                setGeminiKeyLoaded(true);
-                setGeminiKeyMasked(`${key.key_prefix}...`);
-              }
-            });
-          }
-        })
-        .catch(() => {
-          // Fall back to localStorage if API fails
-          const settings = localStorage.getItem('appSettings');
-          if (settings) {
-            const parsed = JSON.parse(settings);
-            setOpenaiApiKey(parsed.openaiApiKey || '');
-            setGeminiApiKey(parsed.geminiApiKey || '');
-          }
-        });
-    } else {
-      // No token, load from localStorage
-      const settings = localStorage.getItem('appSettings');
-      if (settings) {
-        const parsed = JSON.parse(settings);
-        setOpenaiApiKey(parsed.openaiApiKey || '');
-        setGeminiApiKey(parsed.geminiApiKey || '');
-      }
-    }
-  }, [token]);
+  const [accountKeys, setAccountKeys] = useState<Partial<Record<AIProvider, string>>>({});
+  // Kept in this browser before. Moved only when asked: the browser may be shared, and the key someone else's.
+  const [keysHere, setKeysHere] = useState<Partial<Record<AIProvider, string>>>({});
+  const setKeyField = { openai: setOpenaiApiKey, gemini: setGeminiApiKey };
 
-  const [openaiKeyLoaded, setOpenaiKeyLoaded] = useState(false);
-  const [openaiKeyMasked, setOpenaiKeyMasked] = useState('');
-  const [geminiKeyLoaded, setGeminiKeyLoaded] = useState(false);
-  const [geminiKeyMasked, setGeminiKeyMasked] = useState('');
-
-  const handleSaveApiKey = async (provider: 'openai' | 'gemini', key: string) => {
-    if (!token) {
-      // Save to localStorage if not authenticated
-      const settings = JSON.parse(localStorage.getItem('appSettings') || '{}');
-      settings[provider === 'openai' ? 'openaiApiKey' : 'geminiApiKey'] = key;
-      localStorage.setItem('appSettings', JSON.stringify(settings));
-      success(`บันทึก ${provider === 'openai' ? 'OpenAI' : 'Gemini'} API Key แล้ว`);
-      return;
-    }
-
+  const loadKeys = async () => {
     try {
-      const res = await fetch('/api/settings/api-keys', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ provider, api_key: key }),
-      });
-
-      if (res.ok) {
-        if (provider === 'openai') {
-          setOpenaiKeyLoaded(true);
-          setOpenaiKeyMasked(`${key.substring(0, 8)}...`);
-        } else {
-          setGeminiKeyLoaded(true);
-          setGeminiKeyMasked(`${key.substring(0, 8)}...`);
-        }
-        success(`บันทึก ${provider === 'openai' ? 'OpenAI' : 'Gemini'} API Key บนเซิร์ฟเวอร์แล้ว`);
-      } else {
-        error('ไม่สามารถบันทึก API Key ได้');
-      }
-    } catch (err) {
-      error('เกิดข้อผิดพลาดในการบันทึก API Key');
+      const account = await accountKeysApi.list();
+      const { openaiApiKey, geminiApiKey } = browserKeys();
+      setAccountKeys(account);
+      setKeysHere({ openai: account.openai ? undefined : openaiApiKey, gemini: account.gemini ? undefined : geminiApiKey });
+      return account;
+    } catch {
+      error('โหลด API Key ที่บันทึกไว้ไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่');
     }
   };
+
+  useEffect(() => {
+    loadKeys();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSaveApiKey = async (provider: AIProvider, value: string) => {
+    const key = value.trim();
+    try {
+      await accountKeysApi.save(provider, key);
+    } catch (err: any) {
+      const name = provider === 'openai' ? 'OpenAI' : 'Gemini';
+      error(err.response?.status === 400 ? `API Key ของ ${name} ไม่ถูกต้อง กรุณาตรวจแล้วใส่ใหม่` : `บันทึก API Key ของ ${name} ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง`);
+      return false;
+    }
+    setKeyField[provider]('');
+    await loadKeys();
+    return true;
+  };
+
+  const handleMoveApiKey = async (provider: AIProvider) => {
+    const account = await loadKeys(); // another device may have saved a newer key since
+    if (!account) return;
+    if (account[provider]) info('บัญชีนี้มีคีย์อยู่แล้ว จึงไม่ได้ย้ายคีย์เดิมมาทับ');
+    else if (await handleSaveApiKey(provider, keysHere[provider]!)) success('ย้ายคีย์เข้าบัญชีแล้ว ใช้ได้ทุกเครื่อง');
+  };
+
+  const handleForgetApiKeyHere = (provider: AIProvider) => {
+    if (!confirm('ลบคีย์นี้ออกจากเครื่องนี้? คีย์นี้ไม่ได้เก็บอยู่ในบัญชี')) return;
+    setBrowserKey(provider);
+    setKeysHere(here => ({ ...here, [provider]: undefined }));
+  };
+
+  const handleRemoveApiKey = async (provider: AIProvider) => {
+    if (!confirm('ลบ API Key นี้ออกจากบัญชี? ทุกเครื่องจะใช้คีย์นี้แปลไม่ได้อีก')) return;
+    try {
+      await accountKeysApi.remove(provider);
+    } catch {
+      error('ลบ API Key ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
+    await loadKeys();
+    success('ลบ API Key แล้ว');
+  };
+
+  const keyStatus = (provider: AIProvider) => (
+    <>
+      {accountKeys[provider] && (
+        <>
+          <span className="text-green-700 dark:text-green-400">✓ เก็บในบัญชีแล้ว</span>
+          <button
+            type="button"
+            onClick={() => handleRemoveApiKey(provider)}
+            aria-label={`ลบคีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
+          >
+            ลบคีย์
+          </button>
+        </>
+      )}
+      {keysHere[provider] && (
+        <>
+          <span className="text-amber-800 dark:text-amber-300">คีย์อยู่ในเครื่องนี้เท่านั้น</span>
+          {HAS_ACCOUNT_KEYS && (
+            <button
+              type="button"
+              onClick={() => handleMoveApiKey(provider)}
+              aria-label={`ย้ายเข้าบัญชีนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+              className="inline-flex min-h-11 items-center px-2 text-blue-700 hover:underline dark:text-blue-400"
+            >
+              ย้ายเข้าบัญชีนี้
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleForgetApiKeyHere(provider)}
+            aria-label={`ลบจากเครื่องนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
+          >
+            ลบจากเครื่องนี้
+          </button>
+        </>
+      )}
+    </>
+  );
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
     if (userData) {
       setUser(JSON.parse(userData));
-    }
-
-    if (typeof window !== 'undefined') {
-      setDarkMode(window.matchMedia('(prefers-color-scheme: dark)').matches);
     }
 
     // Load settings
@@ -138,17 +156,15 @@ export default function SettingsPage() {
       setPronounStyle(parsed.pronounStyle || 'traditional');
       setDefaultGenre(parsed.defaultGenre || 'fantasy');
       setDefaultTone(parsed.defaultTone || 'dark');
-      setOpenaiApiKey(parsed.openaiApiKey || '');
-      setGeminiApiKey(parsed.geminiApiKey || '');
       setAutoUpdateNotifications(parsed.autoUpdateNotifications !== false);
-      setEmailNotifications(parsed.emailNotifications || false);
       setUpdateCheckInterval(parsed.updateCheckInterval || 6);
     }
   }, []);
 
   const handleSaveSettings = async () => {
-    // Save general settings to localStorage
+    // The reader page and old keys share this entry
     localStorage.setItem('appSettings', JSON.stringify({
+      ...JSON.parse(localStorage.getItem('appSettings') || '{}'),
       defaultFontSize,
       defaultViewMode,
       autoTranslate,
@@ -158,49 +174,54 @@ export default function SettingsPage() {
       defaultGenre,
       defaultTone,
       autoUpdateNotifications,
-      emailNotifications,
       updateCheckInterval,
     }));
 
-    // Save API keys to backend if authenticated
-    if (token) {
-      if (openaiApiKey) {
-        await handleSaveApiKey('openai', openaiApiKey);
-      }
-      if (geminiApiKey) {
-        await handleSaveApiKey('gemini', geminiApiKey);
-      }
-    } else {
-      // Save API keys to localStorage if not authenticated
-      const settings = JSON.parse(localStorage.getItem('appSettings') || '{}');
-      settings.openaiApiKey = openaiApiKey;
-      settings.geminiApiKey = geminiApiKey;
-      localStorage.setItem('appSettings', JSON.stringify(settings));
-    }
+    const saved = [
+      !openaiApiKey.trim() || (await handleSaveApiKey('openai', openaiApiKey)),
+      !geminiApiKey.trim() || (await handleSaveApiKey('gemini', geminiApiKey)),
+    ];
+    if (saved.includes(false)) return;
 
     success('บันทึกการตั้งค่าแล้ว');
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('user');
+  const handleLogout = async () => {
+    try {
+      await signOut();
+    } catch {
+      error('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
     router.push('/');
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (confirm('คุณแน่ใจหรือไม่ที่จะลบบัญชี? การกระทำนี้ไม่สามารถย้อนกลับได้')) {
+      try {
+        await authApi.deleteUser();
+      } catch (err: any) {
+        error(err.response?.status === 409 ? 'ยังมีแผนแบบเสียเงินอยู่ กรุณายกเลิกแผนก่อนลบบัญชี' : 'ลบบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        return;
+      }
+      await signOut().catch(() => {});
       localStorage.clear();
       success('ลบบัญชีเรียบร้อยแล้ว');
       router.push('/');
     }
   };
 
-  const handleClearData = () => {
-    if (confirm('คุณแน่ใจหรือไม่ที่จะล้างข้อมูลทั้งหมด?')) {
-      localStorage.removeItem('novelLibrary');
-      localStorage.removeItem('customTerminology');
-      success('ล้างข้อมูลแล้ว');
+  const handleClearData = async () => {
+    if (!confirm('ล้างไลบรารีของบัญชีนี้ทุกเครื่อง และคำศัพท์ที่ตั้งไว้ในเบราว์เซอร์นี้?')) return;
+    localStorage.removeItem('novelLibrary');
+    try {
+      await libraryApi.clear();
+    } catch {
+      error('ล้างไลบรารีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
     }
+    localStorage.removeItem('customTerminology');
+    success('ล้างข้อมูลแล้ว');
   };
 
   return (
@@ -233,6 +254,7 @@ export default function SettingsPage() {
               ขนาดตัวอักษรเริ่มต้น
             </label>
             <select
+              aria-label="ขนาดตัวอักษรเริ่มต้น"
               value={defaultFontSize}
               onChange={(e) => setDefaultFontSize(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -249,6 +271,7 @@ export default function SettingsPage() {
               มุมมองเริ่มต้น
             </label>
             <select
+              aria-label="มุมมองเริ่มต้น"
               value={defaultViewMode}
               onChange={(e) => setDefaultViewMode(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -266,6 +289,9 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={() => setAutoTranslate(!autoTranslate)}
+              role="switch"
+              aria-checked={autoTranslate}
+              aria-label="แปลอัตโนมัติ"
               className={`w-12 h-6 rounded-full transition-colors ${autoTranslate ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${autoTranslate ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -284,11 +310,12 @@ export default function SettingsPage() {
               ผู้ให้บริการ AI
             </label>
             <select
+              aria-label="ผู้ให้บริการ AI"
               value={translationProvider}
               onChange={(e) => setTranslationProvider(e.target.value as 'openai' | 'gemini' | 'google')}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
             >
-              <option value="openai">OpenAI (GPT-4o/GPT-5) - ดีเรื่องตรรกะและศัพท์เฉพาะ</option>
+              <option value="openai">OpenAI (GPT) - ดีเรื่องตรรกะและศัพท์เฉพาะ</option>
               <option value="gemini">Google Gemini - ดีเรื่อง context ยาวและหลายภาษา</option>
               <option value="google">Google Translate - ฟรี แต่คุณภาพต่ำกว่า</option>
             </select>
@@ -316,26 +343,26 @@ export default function SettingsPage() {
               <input
                 type={showOpenaiKey ? 'text' : 'password'}
                 value={openaiApiKey}
+                autoComplete="off"
                 onChange={(e) => setOpenaiApiKey(e.target.value)}
-                placeholder={openaiKeyLoaded ? openaiKeyMasked : 'sk-...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                placeholder={accountKeys.openai ? `${accountKeys.openai}...` : 'sk-...'}
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {openaiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowOpenaiKey(!showOpenaiKey)}
-                  className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  aria-label={showOpenaiKey ? 'ซ่อนคีย์ OpenAI' : 'แสดงคีย์ OpenAI'}
+                  className="-my-3 inline-flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showOpenaiKey ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              ใช้สำหรับ GPT-4o / GPT-5 models
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-600 dark:text-gray-400">
+              ใช้สำหรับโมเดล OpenAI GPT
+              {keyStatus('openai')}
+            </div>
           </div>
 
           {/* Gemini API Key */}
@@ -357,26 +384,26 @@ export default function SettingsPage() {
               <input
                 type={showGeminiKey ? 'text' : 'password'}
                 value={geminiApiKey}
+                autoComplete="off"
                 onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder={geminiKeyLoaded ? geminiKeyMasked : 'AIza...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                placeholder={accountKeys.gemini ? `${accountKeys.gemini}...` : 'AIza...'}
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {geminiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowGeminiKey(!showGeminiKey)}
-                  className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  aria-label={showGeminiKey ? 'ซ่อนคีย์ Gemini' : 'แสดงคีย์ Gemini'}
+                  className="-my-3 inline-flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showGeminiKey ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              ใช้สำหรับ Gemini 1.5 Pro / Gemini 3.1
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-600 dark:text-gray-400">
+              ใช้สำหรับโมเดล Google Gemini
+              {keyStatus('gemini')}
+            </div>
           </div>
 
           <div className="flex items-center justify-between">
@@ -386,6 +413,9 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={() => setTwoStepTranslation(!twoStepTranslation)}
+              role="switch"
+              aria-checked={twoStepTranslation}
+              aria-label="แปลสองขั้นตอน"
               className={`w-12 h-6 rounded-full transition-colors ${twoStepTranslation ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${twoStepTranslation ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -397,6 +427,7 @@ export default function SettingsPage() {
               รูปแบบสรรพนาม
             </label>
             <select
+              aria-label="รูปแบบสรรพนาม"
               value={pronounStyle}
               onChange={(e) => setPronounStyle(e.target.value as 'traditional' | 'modern')}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -411,6 +442,7 @@ export default function SettingsPage() {
               ประเภทนิยายเริ่มต้น
             </label>
             <select
+              aria-label="ประเภทนิยายเริ่มต้น"
               value={defaultGenre}
               onChange={(e) => setDefaultGenre(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -429,6 +461,7 @@ export default function SettingsPage() {
               โทนเรื่องเริ่มต้น
             </label>
             <select
+              aria-label="โทนเรื่องเริ่มต้น"
               value={defaultTone}
               onChange={(e) => setDefaultTone(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -452,7 +485,10 @@ export default function SettingsPage() {
             <p className="text-sm text-gray-500 dark:text-gray-400">เปลี่ยนธีมเป็นโหมดมืด</p>
           </div>
           <button
-            onClick={() => setDarkMode(!darkMode)}
+            onClick={toggleDarkMode}
+            role="switch"
+            aria-checked={darkMode}
+            aria-label="โหมดมืด"
             className={`w-12 h-6 rounded-full transition-colors ${darkMode ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
           >
             <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${darkMode ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -471,6 +507,9 @@ export default function SettingsPage() {
               <p className="text-sm text-gray-500 dark:text-gray-400">แจ้งเตือนเมื่อนิยายที่ติดตามมีบทใหม่</p>
             </div>
             <button
+              role="switch"
+              aria-checked={autoUpdateNotifications}
+              aria-label="แจ้งเตือนอัพเดทนิยาย"
               onClick={() => {
                 setAutoUpdateNotifications(!autoUpdateNotifications);
                 if (!autoUpdateNotifications) {
@@ -501,6 +540,8 @@ export default function SettingsPage() {
                   requestNotificationPermission().then(perm => {
                     if (perm === 'granted') {
                       success('เปิดการแจ้งเตือนเรียบร้อย!');
+                    } else {
+                      error('เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน เปิดได้ในการตั้งค่าของเบราว์เซอร์');
                     }
                   });
                 });
@@ -511,25 +552,12 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium text-gray-900 dark:text-white">แจ้งเตือนทางอีเมล</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">ส่งการแจ้งเตือนไปยังอีเมล (กำลังมาเร็วๆ นี้)</p>
-            </div>
-            <button
-              onClick={() => setEmailNotifications(!emailNotifications)}
-              disabled
-              className={`w-12 h-6 rounded-full transition-colors ${emailNotifications ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'} opacity-50 cursor-not-allowed`}
-            >
-              <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${emailNotifications ? 'translate-x-6' : 'translate-x-0.5'}`} />
-            </button>
-          </div>
-
           <div>
             <label className="block text-sm text-gray-600 dark:text-gray-300 mb-2">
               ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)
             </label>
             <select
+              aria-label="ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)"
               value={updateCheckInterval}
               onChange={(e) => setUpdateCheckInterval(Number(e.target.value))}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -551,7 +579,7 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <button
             onClick={handleClearData}
-            className="w-full py-2 border border-orange-300 dark:border-orange-700 text-orange-600 dark:text-orange-400 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
+            className="w-full py-2 border border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-400 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
           >
             <Trash2 size={16} className="inline" /> ล้างข้อมูลนิยายและคำศัพท์
           </button>
@@ -587,7 +615,7 @@ export default function SettingsPage() {
       </button>
 
       {/* Version */}
-      <div className="text-center text-sm text-gray-400 dark:text-gray-500">
+      <div className="text-center text-sm text-gray-500 dark:text-gray-400">
         BookReading v1.0.0
       </div>
     </div>

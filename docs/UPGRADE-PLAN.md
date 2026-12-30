@@ -74,7 +74,6 @@ Local check commands:
   `ruff format --check` back to CI; widen the ruff rule set (`B`, `UP`).
 - Replace `<img>` with `next/image` and fix the `react-hooks/exhaustive-deps`
   warnings reported by `npm run lint`.
-- Consolidate the overlapping `ci.yml` and per-service workflows.
 
 ## Done in this pass (pass 11: safe migration rollbacks)
 - `008` down dropped `stripe_event_at` and `009` down dropped `role` and

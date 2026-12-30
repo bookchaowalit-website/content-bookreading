@@ -31,6 +31,8 @@ func init() {
 type PaymentHandler struct {
 	userRepo domain.UserRepository
 	plans    BillingPlans
+	// Replaced in tests
+	cancelNow func(subscriptionID string) error
 }
 
 // NewPaymentHandler builds a handler whose plan catalog comes from the
@@ -50,7 +52,14 @@ func NewPaymentHandlerWithPlans(userRepo domain.UserRepository, plans BillingPla
 	if plans == nil {
 		plans = BillingPlans{}
 	}
-	return &PaymentHandler{userRepo: userRepo, plans: plans}
+	return &PaymentHandler{userRepo: userRepo, plans: plans, cancelNow: func(id string) error {
+		_, err := subscription.Cancel(id, nil)
+		var stripeErr *stripe.Error
+		if errors.As(err, &stripeErr) && stripeErr.Code == stripe.ErrorCodeResourceMissing {
+			return nil // Already canceled: Stripe sends an event again when we did not answer in time
+		}
+		return err
+	}}
 }
 
 type CreateCheckoutSessionRequest struct {
@@ -158,6 +167,7 @@ func (h *PaymentHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.Re
 	}
 	params.AddMetadata("user_id", userID)
 	params.AddMetadata("plan", plan.ID)
+	params.AddMetadata("site", frontendURL()) // see applyCheckoutCompleted
 
 	sess, err := checkout.New(params)
 	if err != nil {
@@ -284,7 +294,15 @@ func (h *PaymentHandler) applyCheckoutCompleted(r *http.Request, at time.Time, s
 	}
 	user, err := h.userRepo.GetByID(r.Context(), userID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && user == nil) {
-		// Unknown user (for example deleted since checkout): acknowledge.
+		// Deleted between paying and this event: nobody could stop the subscription any more, so it ends here. Only for
+		// a checkout this very site started: other apps and test sites may share the Stripe account.
+		if sess.Subscription == nil || sess.Metadata["site"] != frontendURL() {
+			return nil
+		}
+		if err := h.cancelNow(sess.Subscription.ID); err != nil {
+			return fmt.Errorf("cancel subscription %s of a deleted account: %w", sess.Subscription.ID, err)
+		}
+		log.Printf("[WARN] canceled subscription %s: its account was deleted; the first payment may need a refund", sess.Subscription.ID)
 		return nil
 	}
 	if err != nil {
