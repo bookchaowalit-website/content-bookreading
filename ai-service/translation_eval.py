@@ -224,10 +224,13 @@ async def check_proofreader(cases: List[Case], judge: Judge, proofreader: Proofr
         final, count = await proofreader(case, case.with_mistake(mistake) if mistake else case.reference)
         return count, await judge(case, final) if count else None
 
-    found: Dict[str, List[str]] = {"left wrong": [], "touched": [], "broken": []}
+    found: Dict[str, List[str]] = {"left wrong": [], "broken beside a correction": [], "touched": [], "broken": []}
     for (case, mistake), (count, marks) in zip(texts, await _gather([one(*text) for text in texts])):
         if mistake and not (marks and marks[mistake.id]):
             found["left wrong"].append(f"{case.id}/{mistake.id}")
+        elif mistake:
+            others = [point_id for point_id, met in marks.items() if not met]
+            found["broken beside a correction"] += [f"{case.id}/{mistake.id}: {point_id}" for point_id in others]
         if not mistake and count:
             found["touched"].append(case.id)
             found["broken"] += [f"{case.id}/{point_id}" for point_id, met in marks.items() if not met]

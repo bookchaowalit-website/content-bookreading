@@ -50,6 +50,20 @@ def test_a_correction_that_cannot_be_trusted_is_left_out(row):
     assert corrected(row) == (THAI, [])
 
 
+@pytest.mark.parametrize(
+    "text, thai, fix, right",
+    [
+        ("ไป ไป ไป", "ไป ไป", "มา", None),  # Stands there twice, one over the other
+        ("มี 30,000 คน", "30,", "20", None),
+        ("มี 30 คน", "30", "20 people", None),
+        ("เลือด HP เต็ม", "HP เต็ม", "HP หมด", "เลือด HP หมด"),
+        ("เขาไป。", "ไป.", "อย่าไป.", "เขาอย่าไป."),
+    ],
+)
+def test_places_that_only_look_right(text, thai, fix, right):
+    assert corrected(Correction("林远", thai, fix), text=text)[0] == (right or text)
+
+
 def test_a_name_may_not_disappear():
     text = "หลินหย่วนเกือบมาไม่ได้"
     assert corrected(Correction("林远", "หลินหย่วน", "เขา"), text=text) == (text, [])
@@ -86,7 +100,7 @@ def test_a_number_alone_can_be_corrected_but_not_a_part_of_one(text, right):
 def test_an_answer_is_read_whatever_stands_around_it_and_bad_rows_are_skipped():
     assert read_corrections("```json\n" + answer(LATE) + "\n```") == [LATE]
     assert read_corrections(answer(LATE).replace("[", '["x", {"thai": 5}, ', 1)) == [LATE]
-    for bad in ("ไม่มีที่ผิด", "{}", '{"mistakes": "none"}', "[]", '{"mistakes": [null]}', '{"mistakes": [{"thai": 5}]}'):
+    for bad in ("ไม่มีที่ผิด", "{}", '{"mistakes": "none"}', "[]", '{"mistakes": [null]}', '{"mistakes": [{"thai": 5}]}', answer(Correction("", "", ""))):
         with pytest.raises(llm_models.IncompleteAnswer):
             read_corrections(bad)
 
@@ -158,4 +172,5 @@ async def test_planted_mistakes_left_wrong_and_right_texts_broken_are_told():
 
     found = await ev.check_proofreader([case], judge, proofreader)
     assert found["left wrong"] == [f"{case.id}/{point.id}" for point in case.points[1:]]
+    assert found["broken beside a correction"] == []
     assert found["touched"] == [case.id] and f"{case.id}/{second.id}" in found["broken"]

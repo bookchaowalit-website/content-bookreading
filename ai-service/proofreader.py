@@ -14,10 +14,10 @@ from llm_models import IncompleteAnswer
 MAX_CORRECTIONS = 30
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _THAI_OR_NUMBER = re.compile(r"[\u0e00-\u0e7f\d]")
-_NUMBER_BEFORE = re.compile(r"\d[.,:]?$")
-_NUMBER_AFTER = re.compile(r"[.,:]?\d")
+_NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
+_LATIN = re.compile(r"[A-Za-z]+")
 # The model at times copies Thai with the wide marks of the source
-_WIDE = str.maketrans("！？，：；（）", "!?,:;()")
+_WIDE = str.maketrans("！？，：；（）。", "!?,:;().")
 _COMBINING = re.compile(r"[\u0e31\u0e33-\u0e3a\u0e47-\u0e4e]")
 
 _PROMPT = """คุณเป็นบรรณาธิการตรวจคำแปลนิยายจีนเป็นไทย อ่านต้นฉบับทีละย่อหน้าเทียบกับคำแปล หาเฉพาะจุดที่คำแปลบอกความหมายไม่ตรงกับต้นฉบับ
@@ -80,7 +80,11 @@ def read_corrections(answer: str) -> List[Correction]:
         raise IncompleteAnswer("The model did not answer with a list of mistakes")
 
     keys = ("source", "thai", "fix")
-    readable = [row for row in rows if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in keys)]
+    readable = [
+        row
+        for row in rows
+        if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in keys) and row["source"] and row["thai"]
+    ]
     if rows and not readable:
         raise IncompleteAnswer("The model named mistakes in a form that cannot be read")
     return [
@@ -92,18 +96,20 @@ def read_corrections(answer: str) -> List[Correction]:
 def _place(row: Correction, source: str, translation: str) -> Optional[Tuple[int, int]]:
     """Where the wrong words stand, or None when the correction cannot be trusted: nobody reads it before it goes in."""
     text = translation.translate(_WIDE)  # Mark for mark, so a place in it is the same place in the translation
-    if not row.thai or not row.fix or row.thai == row.fix or text.count(row.thai) != 1:
+    if not row.thai or not row.fix or row.thai == row.fix:
         return None
+    start = text.find(row.thai)
+    if start < 0 or text.find(row.thai, start + 1) >= 0:  # Exactly one place
+        return None
+    end = start + len(row.thai)
     if not row.source or row.source not in source or _HAN.search(row.fix) or not _THAI_OR_NUMBER.search(row.fix):
         return None
-    start = text.index(row.thai)
-    end = start + len(row.thai)
+    if any(word not in text for word in _LATIN.findall(row.fix)):  # A game's "HP" may stay, English may not come in
+        return None
     if _COMBINING.match(text, end) or _COMBINING.match(row.fix):  # It would cut a syllable in two
         return None
-    if (row.thai[0].isdigit() and _NUMBER_BEFORE.search(text[:start])) or (
-        row.thai[-1].isdigit() and _NUMBER_AFTER.match(text, end)
-    ):  # It is a part of a longer number
-        return None
+    if any(number.start() < edge < number.end() for number in _NUMBER.finditer(text) for edge in (start, end)):
+        return None  # It would cut a number in two
     return start, end
 
 
