@@ -47,6 +47,7 @@ Sources: `frontend/next.config.ts`, `backend/internal/delivery/http/server.go`, 
 | `/api/subscriptions/history` | any | auth | no | no |
 | `/api/reading-progress`, `/novel` | GET POST | auth | README | no |
 | `/api/reading-stats` | GET | auth | no | no |
+| `/api/my-translations` | GET, POST | auth | no | no |
 | `/api/bookmarks`, `/novel` | GET POST DELETE | auth | README | no |
 | `/api/feedback`, `/chapter`, `/quality-score` | GET POST | auth, 10/min | README | no |
 | `/api/settings/api-keys` | GET POST DELETE | auth | README | no |

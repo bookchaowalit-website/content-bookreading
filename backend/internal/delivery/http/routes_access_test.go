@@ -78,6 +78,7 @@ var routeAccess = map[string]map[string]accessLevel{
 	// Server-side AI translation: signed in. Saving translated_text needs
 	// admin too (TestTranslateSaveIsAdminOnly).
 	"/api/chapters/translate":   {http.MethodPost: levelAuth},
+	"/api/my-translations":      {http.MethodGet: levelAuth, http.MethodPost: levelAuth},
 	"/api/translations/history": {http.MethodGet: levelPublic},
 	"/api/translations/cached":  {http.MethodGet: levelPublic},
 

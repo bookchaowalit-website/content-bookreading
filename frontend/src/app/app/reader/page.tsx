@@ -7,7 +7,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
+import api, { AI_PROXY_PATH, authHeader, aiApi, myTranslationApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
 import { findNovel, FeaturedNovel } from '@/lib/novels';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
@@ -80,6 +80,13 @@ const fromDb = (ch: DbChapter): Chapter => ({
   report: ch.translation_report,
   id: ch.id,
 });
+
+// Reloading the page is the way on after the first, and loses the translation after the second.
+const OTHER_ACCOUNT = 'มีการเข้าสู่ระบบด้วยบัญชีอื่นในเบราว์เซอร์นี้ กรุณาโหลดหน้าใหม่';
+const NOT_IN_CATALOG = 'แปลเสร็จแล้ว แต่บทนี้ยังไม่อยู่ในคลัง จึงบันทึกไม่ได้ คำแปลนี้จะหายเมื่อปิดหรือโหลดหน้าใหม่';
+const isOtherAccount = (err: unknown) => (err as { response?: { status?: number } } | undefined)?.response?.status === 409;
+
+const byGoogle = (report?: AgenticReport) => report?.model_used === 'google-translate';
 
 /** The list with the text of one chapter, wherever that chapter is by now. */
 const withText = (novel: NovelData | null, { url, chapter_number }: Pick<Chapter, 'url' | 'chapter_number'>, content: string) =>
@@ -202,7 +209,29 @@ export default function ReaderPage() {
   const [customNovelUrl, setCustomNovelUrl] = useState('');
   // Adding novels and saving chapter text change the shared catalog: the
   // backend allows it for admins only, so readers skip those calls.
-  const { isAdmin } = useIsAdmin();
+  const { isAdmin, loading: roleLoading } = useIsAdmin();
+  const admin = useRef(false); // For a translation that began before the role was known
+  useEffect(() => {
+    admin.current = isAdmin;
+  }, [isAdmin]);
+  const ownChecked = useRef(new Set<string>()); // Chapters whose own translation was asked for
+  const ownRead = useRef(new Set<string>()); // Those of them that were answered
+  const madeHere = useRef(new Set<string>()); // Chapters translated on this page
+  const pickedView = useRef<string | undefined>(undefined); // The chapter whose view the reader chose
+  const saving = useRef<Promise<unknown>>(Promise.resolve()); // One save at a time, so the newest text is written last
+  const failedSave = useRef<string | undefined>(undefined); // The chapter that the save button is for
+  const newestSave = useRef(new Map<string, number>()); // How many saves each chapter had
+  // Whose page this is: another tab may sign someone else in before a translation is ready.
+  const reader = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    reader.current = currentUserId();
+    // Signed out or in as someone else in another tab: nothing private may stay on this page.
+    const onStorage = () => {
+      if (currentUserId() !== reader.current) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const [isLoadingCustomNovel, setIsLoadingCustomNovel] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openai');
   const [showRefineModal, setShowRefineModal] = useState(false);
@@ -287,6 +316,9 @@ export default function ReaderPage() {
     setError('');
     setUnsaved(null);
     setNovelData(null);
+    ownChecked.current = new Set();
+    ownRead.current = new Set();
+    madeHere.current = new Set();
 
     try {
       // Try to load from database first
@@ -456,15 +488,46 @@ export default function ReaderPage() {
     }
   };
 
-  // Save to the chapter every reader sees (admin only; readers keep their own translation locally).
+  const showError = (err: unknown) => {
+    const { title, message, suggestion } = getErrorDisplay(err);
+    setError(isOtherAccount(err) ? OTHER_ACCOUNT : `${title}: ${message}\n\n💡 ${suggestion}`);
+  };
+
+  const pickView = (mode: ViewMode) => {
+    pickedView.current = openId.current;
+    setViewMode(mode);
+  };
+
+  // An admin saves to the chapter every reader sees, a reader to their own account.
   const saveTranslation = async (chapter: Chapter, translated: string, report: AgenticReport) => {
-    if (!chapter.id || !isAdmin) return;
+    const id = chapter.id;
+    if (!id) {
+      setError(NOT_IN_CATALOG);
+      return;
+    }
+    madeHere.current.add(id); // Newer than anything still on its way from the server
+    if (!admin.current && !AI_PROXY_PATH) return;
+    const number = (newestSave.current.get(id) ?? 0) + 1;
+    newestSave.current.set(id, number);
+    failedSave.current = undefined;
     setUnsaved(null);
     try {
-      await chapterApi.saveTranslation(chapter.id, translated, report);
+      const save = saving.current.then((): Promise<unknown> => (admin.current
+        ? chapterApi.saveTranslation(id, translated, report)
+        : myTranslationApi.save(id, translated, report, reader.current)));
+      saving.current = save.catch(() => undefined);
+      await save;
+      if (failedSave.current && failedSave.current !== id) return; // Another chapter still waits for its button
+      setUnsaved(null);
       setError('');
     } catch (err) {
       console.error('Failed to save translation:', err);
+      if (isOtherAccount(err)) {
+        setError(OTHER_ACCOUNT);
+        return;
+      }
+      if (newestSave.current.get(id) !== number) return; // A newer text of this chapter is on its way: do not offer the old one
+      failedSave.current = id;
       setUnsaved({ chapter, translated, report });
       setError(`แปลบทที่ ${chapter.chapter_number} เสร็จแล้ว แต่บันทึกไม่สำเร็จ คำแปลนี้จะหายเมื่อปิดหน้า`);
     }
@@ -476,6 +539,38 @@ export default function ReaderPage() {
       ...prev,
       chapters: prev.chapters.map(ch => (ch.url === chapter.url && ch.chapter_number === chapter.chapter_number ? { ...ch, translated, report } : ch)),
     });
+
+  // The saved translation to show: the reader's own, unless that one is Google's and everyone's is not.
+  const savedTranslation = async (chapter: Chapter, onError: (err: unknown) => null, onOwnError = onError) => {
+    if (!chapter.id) return null;
+    const [shared, own] = await Promise.all([
+      chapterApi.getChapter(chapter.id).catch(onError),
+      admin.current || !AI_PROXY_PATH ? null : myTranslationApi.get(chapter.id, reader.current).catch(onOwnError),
+    ]);
+    const all = shared?.is_translated && shared.content ? shared : null;
+    return own && !(all && byGoogle(own.translation_report) && !byGoogle(all.translation_report)) ? own : all;
+  };
+
+  // A reader's own translation is not in the chapter list, so it is asked for when the chapter opens.
+  const openChapter = novelData?.chapters[novelData.currentChapterIndex];
+  const openId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    openId.current = openChapter?.id;
+  }, [openChapter?.id]);
+  useEffect(() => {
+    const id = openChapter?.id;
+    const asked = ownChecked.current;
+    if (!id || roleLoading || isAdmin || !AI_PROXY_PATH || asked.has(id)) return;
+    asked.add(id);
+    myTranslationApi.get(id, reader.current).then(own => {
+      if (asked === ownChecked.current) ownRead.current.add(id);
+      // Translated on this page or loaded again meanwhile: that is the newer one
+      if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;
+      if (openChapter.translated && byGoogle(own.translation_report) && !byGoogle(openChapter.report)) return;
+      showTranslation(openChapter, own.content, own.translation_report);
+      if (openId.current === id && pickedView.current !== id) setViewMode('translated');
+    }).catch(() => asked.delete(id)); // Asked again the next time the chapter opens
+  }, [openChapter?.id, roleLoading, isAdmin]);
 
   // The names to translate a chapter with; new ones are found (and stored by an admin) first.
   const glossaryFor = async (chapter: Chapter, ai?: { provider: AIProvider; openaiApiKey?: string; geminiApiKey?: string }) => {
@@ -519,13 +614,12 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
 
       // Someone may have saved a translation since the page was opened.
-      if (currentChapter.id) {
-        const saved = await chapterApi.getChapter(currentChapter.id).catch(() => null);
-        if (saved?.is_translated && saved.content) {
-          showTranslation(currentChapter, saved.content, saved.translation_report);
-          setViewMode('translated');
-          return; // Exit early, no need to translate
-        }
+      // Not knowing about the reader's own one stops here: a new one would replace it.
+      const saved = await savedTranslation(currentChapter, () => null, err => { throw err; });
+      if (saved) {
+        showTranslation(currentChapter, saved.content, saved.translation_report);
+        setViewMode('translated');
+        return; // Exit early, no need to translate
       }
 
       // Use agentic translation if the reader has an AI key
@@ -575,8 +669,7 @@ export default function ReaderPage() {
       // But since they clicked the translate tab/button, switch to Thai
       setViewMode('translated');
     } catch (err) {
-      const errorInfo = getErrorDisplay(err);
-      setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
+      showError(err);
     } finally {
       setIsTranslating(false);
     }
@@ -601,12 +694,26 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
+      // Their own one was not read when the chapter opened, or not yet: a new one may not replace what they never saw.
+      const id = currentChapter.id;
+      if (id && !admin.current && AI_PROXY_PATH && !ownRead.current.has(id) && !madeHere.current.has(id)) {
+        const [checked, read] = [ownChecked.current, ownRead.current]; // The list may be loaded again meanwhile
+        const mine = await myTranslationApi.get(id, reader.current);
+        checked.add(id);
+        read.add(id);
+        // As when the chapter opens: Google's does not come before the AI's
+        if (mine && !(currentChapter.translated && byGoogle(mine.translation_report) && !byGoogle(currentChapter.report))) {
+          showTranslation(currentChapter, mine.content, mine.translation_report);
+          return;
+        }
+      }
+
       const { own, ...has } = await usableKeys();
       // Without a key a Google translation can still be made again, by Google
       if (!has.openai && !has.gemini && translationStats?.model === 'google-translate') {
         // The AI may have translated it since the page was opened; not knowing stops here
-        const saved = currentChapter.id ? await chapterApi.getChapter(currentChapter.id) : null;
-        if (saved?.is_translated && saved.content && saved.translation_report?.model_used !== 'google-translate') {
+        const saved = await savedTranslation(currentChapter, err => { throw err; });
+        if (saved && !byGoogle(saved.translation_report)) {
           showTranslation(currentChapter, saved.content, saved.translation_report);
           return;
         }
@@ -654,8 +761,7 @@ export default function ReaderPage() {
       showTranslation(currentChapter, agenticResult.translated_text, report);
       await saveTranslation(currentChapter, agenticResult.translated_text, report);
     } catch (err) {
-      const errorInfo = getErrorDisplay(err);
-      setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
+      showError(err);
     } finally {
       setIsRefining(false);
     }
@@ -802,6 +908,7 @@ export default function ReaderPage() {
           // Toggle view mode
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
+            pickedView.current = openId.current;
             setViewMode(prev => {
               const modes: ViewMode[] = ['original', 'translated', 'sideBySide'];
               const idx = modes.indexOf(prev);
@@ -993,12 +1100,12 @@ export default function ReaderPage() {
       {error && !isLoading && (
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
-          <button
-            onClick={() => (unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
+          {error !== NOT_IN_CATALOG && <button
+            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
-            {unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
-          </button>
+            {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}
+          </button>}
         </div>
       )}
 
@@ -1137,7 +1244,7 @@ export default function ReaderPage() {
             {/* View Mode */}
             <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
               <button
-                onClick={() => setViewMode('original')}
+                onClick={() => pickView('original')}
                 aria-label="ดูต้นฉบับ"
                 className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'original'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
@@ -1163,7 +1270,7 @@ export default function ReaderPage() {
                 aria-label="ดูเทียบเคียง"
                 onClick={() => {
                   if (!translatedContent && !isTranslating) handleTranslate();
-                  setViewMode('sideBySide');
+                  pickView('sideBySide');
                 }}
                 className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'sideBySide'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'

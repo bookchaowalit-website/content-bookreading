@@ -388,3 +388,14 @@ CREATE TABLE IF NOT EXISTS reading_days (
     chapter_number INTEGER NOT NULL,
     PRIMARY KEY (user_id, read_on, novel_id, chapter_number)
 );
+
+-- A reader's own translation of a chapter (same as migration 017)
+CREATE TABLE IF NOT EXISTS user_translations (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chapter_id UUID NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    report JSONB,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, chapter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_translations_chapter_id ON user_translations(chapter_id);
