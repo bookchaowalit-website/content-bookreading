@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getChapter: vi.fn(),
   saveTranslation: vi.fn(),
   translateAgentic: vi.fn(),
+  translateContent: vi.fn(),
   findNames: vi.fn(),
   listTerms: vi.fn(),
   saveTerms: vi.fn(),
@@ -35,7 +36,7 @@ vi.mock('@/lib/api', async () => {
     authApi: { ...actual.authApi, getMe: mocks.getMe },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'n1', title: 'นิยายทดสอบ' }) },
     chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters, getChapter: mocks.getChapter, saveTranslation: mocks.saveTranslation },
-    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic, findNames: mocks.findNames, updateStory: mocks.updateStory },
+    aiApi: { ...actual.aiApi, translateAgentic: mocks.translateAgentic, translateContent: mocks.translateContent, findNames: mocks.findNames, updateStory: mocks.updateStory },
     storyApi: { before: mocks.storyBefore, save: mocks.saveStory },
     novelTermsApi: { ...actual.novelTermsApi, list: mocks.listTerms, save: mocks.saveTerms },
   };
@@ -160,6 +161,27 @@ describe('reader translation', () => {
     expect(await screen.findByText(/เก็บคำแปลเดิมไว้/)).toBeTruthy();
     expect(screen.getByText('คำแปลเดิม')).toBeTruthy();
     expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
+  it('makes a Google translation again without a key, and says it was not the AI', async () => {
+    mocks.accountKeys.mockResolvedValue({ data: { data: [] } });
+    mocks.translateContent.mockResolvedValue({ translated_text: 'กูเกิลใหม่' });
+    openChapter('กูเกิลเดิม', { model_used: 'google-translate', tokens_used: 0 });
+    await refine();
+
+    expect(await screen.findByText('กูเกิลใหม่')).toBeTruthy();
+    expect(mocks.translateAgentic).not.toHaveBeenCalled();
+    expect(mocks.saveTranslation).toHaveBeenCalledWith('c1', 'กูเกิลใหม่', expect.objectContaining({ model_used: 'google-translate' }));
+    expect(screen.getByRole('link', { name: 'ใส่คีย์ AI ในหน้าตั้งค่า' }).getAttribute('href')).toBe('/app/settings');
+  });
+
+  it('never puts Google in place of a text the AI made', async () => {
+    mocks.accountKeys.mockResolvedValue({ data: { data: [] } });
+    openChapter('คำแปล AI', { model_used: 'model-a', tokens_used: 5 });
+    await refine();
+
+    await waitFor(() => expect(mocks.translateAgentic).toHaveBeenCalled());
+    expect(mocks.translateContent).not.toHaveBeenCalled();
   });
 
   it('says when a first translation came from Google Translate', async () => {

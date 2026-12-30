@@ -611,7 +611,17 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const { own } = await usableKeys();
+      const { own, ...has } = await usableKeys();
+      // Without a key a Google translation can still be made again, by Google
+      if (!has.openai && !has.gemini && translationStats?.model === 'google-translate') {
+        const { terms } = await glossaryFor(currentChapter);
+        const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms);
+        const googleReport = { model_used: 'google-translate', tokens_used: 0 };
+        showTranslation(currentChapter, again.translated_text, googleReport);
+        await saveTranslation(currentChapter, again.translated_text, googleReport);
+        return;
+      }
+
       const providerToUse = options.provider || selectedProvider;
       setSelectedProvider(providerToUse);
 
