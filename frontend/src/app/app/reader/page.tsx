@@ -1306,6 +1306,13 @@ export default function ReaderPage() {
               </div>
             )}
 
+            {/* Refining indicator */}
+            {isRefining && (
+              <div className="p-4 bg-purple-50 dark:bg-purple-900/20 border-t border-gray-200 dark:border-gray-700">
+                <TranslationWait stage={stage} compact />
+              </div>
+            )}
+
             {/* Translation Complete - Show Refine Option */}
             {translatedContent && !isTranslating && viewMode !== 'original' && (
               <div className="p-4 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
@@ -1394,13 +1401,6 @@ export default function ReaderPage() {
                     </div>
                   </details>
                 </div>
-              </div>
-            )}
-
-            {/* Refining indicator */}
-            {isRefining && (
-              <div className="p-4 bg-purple-50 dark:bg-purple-900/20 border-t border-gray-200 dark:border-gray-700">
-                <TranslationWait stage={stage} compact />
               </div>
             )}
 
