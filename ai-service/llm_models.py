@@ -5,6 +5,9 @@ from typing import Any, Dict, Optional
 
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+# Reads the finished translation against the source (proofreader.py). It answers with a few words, so a dearer model than
+# the one that translates costs little here; the cheap one overlooked three times as many planted mistakes.
+OPENAI_CHECK_MODEL = "gpt-6.1-terra"
 # Marks translations in translation_eval.py; the app never calls it. Stronger than the model that translates, and not
 # the same one: a model overlooks its own mistakes.
 EVAL_JUDGE_MODEL = "gpt-6.2-sol"
@@ -36,7 +39,7 @@ def openai_chat_params(model: Optional[str], max_tokens: int, temperature: float
     with OPENAI_MODEL gets neither parameter and runs with its own defaults.
     """
     params: Dict[str, Any] = {"model": resolve_openai_model(model), "max_completion_tokens": max_tokens}
-    if params["model"].startswith(DEFAULT_OPENAI_MODEL):
+    if params["model"].startswith((DEFAULT_OPENAI_MODEL, OPENAI_CHECK_MODEL)):
         params.update(temperature=temperature, reasoning_effort="none")
     return params
 

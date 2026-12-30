@@ -20,10 +20,12 @@ from google import genai
 # Fallback: Google Translate
 from google_translate import translate_passage
 
+import proofreader
 import quality_checks
 from name_protect import replace_name
 from llm_models import (
     GEMINI_THINKING_ROOM,
+    OPENAI_CHECK_MODEL,
     IncompleteAnswer,
     failure_code,
     gemini_text,
@@ -45,6 +47,9 @@ MODEL_TIMEOUT_SECONDS = 50
 TRANSLATE_BY_SECONDS = 70
 POLISH_BY_SECONDS = 105
 GOOGLE_BY_SECONDS = 112
+# After this the rest goes out without the check against the source, and says so.
+CHECK_BY_SECONDS = 112
+NOT_CHECKED = "บางช่วงยังไม่ได้ตรวจเทียบกับต้นฉบับ"
 # An answer cut off at the token limit is asked for again in halves, down to this size.
 MIN_CHUNK_CHARS = 300
 
@@ -62,11 +67,14 @@ class _Chunk:
     """One translated chunk of a chapter."""
     literal: str
     polished: str
+    final: str  # The polished text with the corrections put in
     check: quality_checks.CheckResult
     names: Dict[str, str]
     tokens: int = 0
     fallback_reason: str = ""  # Set when Google Translate stood in for the model
     unpolished: bool = False
+    corrections: List[proofreader.Correction] = field(default_factory=list)
+    unchecked: bool = False
 
 
 class LLMProvider(Enum):
@@ -128,6 +136,7 @@ class TranslationResult:
     total_chunks: int = 0
     fallback_chunks: int = 0  # Chunks Google Translate did because the model failed
     fallback_reason: str = ""  # A code from llm_models.failure_code
+    corrections: List[proofreader.Correction] = field(default_factory=list)  # What the check against the source put right
 
 
 class AgenticTranslator:
@@ -435,6 +444,7 @@ class AgenticTranslator:
         self,
         prompt: str,
         max_tokens: int = MAX_ANSWER_TOKENS,
+        model: Optional[str] = None,
     ) -> Tuple[str, int]:
         """Translate using OpenAI GPT"""
         client = self._get_openai_client()
@@ -444,7 +454,7 @@ class AgenticTranslator:
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพจากจีนเป็นไทย มีประสบการณ์กว่า 20 ปี คุณเข้าใจว่าชื่อตัวละครและสถานที่ต้องแปลให้สอดคล้องและไม่ใช้ภาษาอังกฤษผสม"},
                 {"role": "user", "content": prompt}
             ],
-            **openai_chat_params(self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
+            **openai_chat_params(model or self.openai_model, max_tokens=max_tokens, temperature=0.3),  # Lower temperature for consistency
         )
 
         return openai_text(response), response.usage.total_tokens
@@ -534,10 +544,12 @@ class AgenticTranslator:
         _, all_names = self._preprocess_terminology_for_llm(cleaned_text, terminology, context.main_characters)
         chunks = self._split_into_chunks(cleaned_text, names=all_names)
         slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
+        # Of its own: the check of one chunk may not hold up the polishing of another.
+        check_slots = asyncio.Semaphore(CHUNKS_AT_ONCE)
         started = asyncio.get_running_loop().time()
 
         tasks = [
-            asyncio.ensure_future(self._translate_chunk(chunk, context, terminology, two_step, started, slots))
+            asyncio.ensure_future(self._translate_chunk(chunk, context, terminology, two_step, started, slots, check_slots))
             for chunk in chunks
         ]
         try:
@@ -550,12 +562,14 @@ class AgenticTranslator:
         fallback_chunks = sum(1 for chunk in done if chunk.fallback_reason)
         unpolished = any(chunk.unpolished for chunk in done)
 
-        polished_translation = "\n\n".join(chunk.polished for chunk in done)
+        final_translation = "\n\n".join(chunk.final for chunk in done)
         checked = quality_checks.merge([chunk.check for chunk in done])
         points = quality_checks.score(checked, fallback_chunks)
         issues = quality_checks.issues(checked)
         if unpolished:
             issues.append("บางช่วงยังไม่ได้เกลาสำนวน")
+        if any(chunk.unchecked for chunk in done):
+            issues.append(NOT_CHECKED)
 
         model = self.openai_model if self.provider == LLMProvider.OPENAI else self.gemini_model
         if self.provider == LLMProvider.GOOGLE_TRANSLATE or fallback_chunks == len(chunks):
@@ -566,9 +580,9 @@ class AgenticTranslator:
             model_used = model
 
         return TranslationResult(
-            translated_text=self._format_translated_text(polished_translation),
+            translated_text=self._format_translated_text(final_translation),
             literal_translation="\n\n".join(chunk.literal for chunk in done),
-            polished_translation=polished_translation,
+            polished_translation="\n\n".join(chunk.polished for chunk in done),
             model_used=model_used,
             provider="google_translate" if model_used == "google-translate" else self.provider.value,
             tokens_used=sum(chunk.tokens for chunk in done),
@@ -581,6 +595,7 @@ class AgenticTranslator:
             total_chunks=len(chunks),
             fallback_chunks=fallback_chunks,
             fallback_reason=next((chunk.fallback_reason for chunk in done if chunk.fallback_reason), ""),
+            corrections=[correction for chunk in done for correction in chunk.corrections],
         )
 
     async def _translate_chunk(
@@ -591,6 +606,7 @@ class AgenticTranslator:
         two_step: bool,
         started: float,
         slots: asyncio.Semaphore,
+        check_slots: asyncio.Semaphore,
     ) -> _Chunk:
         # A slot is taken for each step of the model, so every chunk is translated before the first ones are polished.
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
@@ -598,8 +614,19 @@ class AgenticTranslator:
         used = {term.original: term for term in terminology if names.get(term.original) == term.translation}
         terminology = list(used.values())
 
-        def result(literal: str, polished: str, **details) -> _Chunk:
-            return _Chunk(literal, polished, quality_checks.check_passage(chunk, polished, names), names, **details)
+        def result(literal: str, polished: str, final: str = "", **details) -> _Chunk:
+            final = final or polished
+            return _Chunk(literal, polished, final, quality_checks.check_passage(chunk, final, names), names, **details)
+
+        async def checked(polished: str, tokens: int, **details) -> _Chunk:
+            """The last step: mistakes in meaning are put right, one by one. Without it the text is still a whole translation."""
+            try:
+                async with asyncio.timeout_at(started + CHECK_BY_SECONDS), check_slots:
+                    final, corrections, check_tokens = await self._proofread(chunk, polished, names, context.story)
+            except Exception as e:
+                print(f"Checking against the source failed: {e!r}, keeping the translation as it is")
+                return result(literal, polished, tokens=tokens + getattr(e, "tokens", 0), unchecked=True, **details)
+            return result(literal, polished, final, tokens=tokens + check_tokens, corrections=corrections, **details)
 
         async def google() -> str:
             async with asyncio.timeout_at(started + GOOGLE_BY_SECONDS):
@@ -617,7 +644,7 @@ class AgenticTranslator:
             literal = await google()
             return result(literal, literal, tokens=getattr(e, "tokens", 0), fallback_reason=failure_code(e))
         if not two_step:
-            return result(literal, literal, tokens=tokens)
+            return await checked(literal, tokens)
         try:
             async with asyncio.timeout_at(started + POLISH_BY_SECONDS), slots:
                 polished, polish_tokens = await self._polish(literal, chunk, context, terminology)
@@ -627,13 +654,27 @@ class AgenticTranslator:
         except Exception as e:
             # The literal translation is complete: keep it instead of starting over.
             print(f"Polishing failed: {e!r}, keeping the literal translation")
-            return result(literal, literal, tokens=tokens + getattr(e, "tokens", 0), unpolished=True)
-        return result(literal, polished, tokens=tokens)
+            return await checked(literal, tokens + getattr(e, "tokens", 0), unpolished=True)
+        return await checked(polished, tokens)
 
-    async def _ask_model(self, prompt: str) -> Tuple[str, int]:
+    async def _ask_model(self, prompt: str, openai_model: Optional[str] = None) -> Tuple[str, int]:
         if self.provider == LLMProvider.OPENAI:
-            return await self.translate_with_openai(prompt)
+            return await self.translate_with_openai(prompt, model=openai_model)
         return await self.translate_with_gemini(prompt)
+
+    async def _proofread(
+        self, source: str, translation: str, names: Dict[str, str], story: str
+    ) -> Tuple[str, List[proofreader.Correction], int]:
+        """The translation with its mistakes in meaning put right, what was changed, and the tokens it took."""
+        prompt = proofreader.build_prompt(source, translation, names, story)
+        answer, tokens = await self._ask_model(prompt, OPENAI_CHECK_MODEL)
+        try:
+            found = proofreader.read_corrections(answer)
+        except IncompleteAnswer as e:
+            e.tokens = tokens
+            raise
+        final, corrections = proofreader.apply_corrections(translation, source, found, names.values())
+        return final, corrections, tokens
 
     async def _literal_translation(
         self,

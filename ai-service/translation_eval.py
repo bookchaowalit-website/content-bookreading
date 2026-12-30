@@ -5,6 +5,7 @@ short passages written for this test, each with the points a right translation m
 the other way round"). A second model, the judge, says which of them a translation makes.
 
     python translation_eval.py check-judge                    # can the judge be trusted? First, and after a change to it
+    python translation_eval.py check-proofreader              # how many planted mistakes does the last step put right?
     python translation_eval.py run --runs 3 --out after.json  # the score of the translator as it is now
     python translation_eval.py compare before.json after.json # did a change to a prompt or a model help?
 """
@@ -19,9 +20,9 @@ import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-from agentic_translator import AgenticTranslator, NovelContext, TerminologyTerm
+from agentic_translator import NOT_CHECKED, AgenticTranslator, NovelContext, TerminologyTerm
 from llm_models import EVAL_JUDGE_MODEL, openai_chat_params, openai_text, resolve_openai_model
 from name_finder import find_names
 from story_notes import for_translating, update_notes
@@ -202,6 +203,40 @@ async def check_judge(cases: List[Case], judge: Judge) -> Dict[str, List[str]]:
     }
 
 
+# ==================== Does the last step find mistakes? ====================
+
+# (case, translation) -> the translation with corrections, and how many there are
+Proofreader = Callable[[Case, str], Awaitable[Tuple[str, int]]]
+
+
+async def proofread(case: Case, translation: str) -> Tuple[str, int]:
+    translator = AgenticTranslator(openai_api_key=os.environ["OPENAI_API_KEY"])
+    names = {row["original"]: row["translation"] for row in case.glossary}
+    final, corrections, _ = await translator._proofread(case.source, translation, names, case.earlier)
+    return final, len(corrections)
+
+
+async def check_proofreader(cases: List[Case], judge: Judge, proofreader: Proofreader) -> Dict[str, List[str]]:
+    """The last step on the right translations, and on the same with one mistake put in."""
+    texts = [(case, None) for case in cases] + [(case, point) for case in cases for point in case.points]
+
+    async def one(case: Case, mistake: Optional[Point]) -> Tuple[int, Optional[Dict[str, bool]]]:
+        final, count = await proofreader(case, case.with_mistake(mistake) if mistake else case.reference)
+        return count, await judge(case, final) if count else None
+
+    found: Dict[str, List[str]] = {"left wrong": [], "broken beside a correction": [], "touched": [], "broken": []}
+    for (case, mistake), (count, marks) in zip(texts, await _gather([one(*text) for text in texts])):
+        if mistake and not (marks and marks[mistake.id]):
+            found["left wrong"].append(f"{case.id}/{mistake.id}")
+        elif mistake:
+            others = [point_id for point_id, met in marks.items() if not met]
+            found["broken beside a correction"] += [f"{case.id}/{mistake.id}: {point_id}" for point_id in others]
+        if not mistake and count:
+            found["touched"].append(case.id)
+            found["broken"] += [f"{case.id}/{point_id}" for point_id, met in marks.items() if not met]
+    return found
+
+
 # ==================== The translator's score ====================
 
 
@@ -229,12 +264,14 @@ async def translate(case: Case, model: Optional[str], story: bool = True) -> Dic
         terminology=terms,
         two_step=True,
     )
-    if result.fallback_chunks or result.unpolished:
+    if result.fallback_chunks or result.unpolished or NOT_CHECKED in result.issues:
         # Google's or a half-done translation says nothing about the model that is measured.
-        raise RuntimeError(f"the model did not finish ({result.fallback_reason or 'not polished'})")
+        raise RuntimeError(f"the model did not finish ({result.fallback_reason or 'not polished or not checked'})")
     return {
         "literal": result.literal_translation,
+        "polished": result.polished_translation,
         "final": result.translated_text,
+        "corrections": [vars(correction) for correction in result.corrections],
         "tokens": result.tokens_used,
         "notes": notes.text() if notes else "",
         "issues": result.issues,
@@ -245,10 +282,13 @@ async def run_once(case: Case, judge: Judge, translator: Translator) -> Dict[str
     row: Dict[str, Any] = {"case": case.id}
     try:
         row |= await translator(case)
-        marks, literal_marks = await asyncio.gather(judge(case, row["final"]), judge(case, row["literal"]))
+        # The same text gets the same marks: judging it twice would add chance to what the last step is said to change.
+        changed = bool(row.get("corrections"))
+        texts = [row["final"], row["literal"], *([row["polished"]] if changed else [])]
+        marks, literal_marks, *unchecked = await asyncio.gather(*(judge(case, text) for text in texts))
     except Exception as error:  # One passage that fails is reported and does not lose the others
         return row | {"error": f"{type(error).__name__}: {error}"[:300]}
-    return row | {"marks": marks, "literal_marks": literal_marks}
+    return row | {"marks": marks, "literal_marks": literal_marks, "polished_marks": unchecked[0] if changed else marks}
 
 
 async def run_all(cases: List[Case], judge: Judge, translator: Translator, runs: int) -> List[Dict[str, Any]]:
@@ -277,6 +317,15 @@ def report(cases: List[Case], rows: List[Dict[str, Any]]) -> str:
         *(f"  {kind}: {share(by_kind[kind])}" for kind in KINDS if by_kind[kind]),
         f"Told only by the chapter before: {share(by_need[True])}",
         f"Meaning kept before polishing: {share([met for row in measured for met in row['literal_marks'].values()])}",
+        f"Meaning kept before the check against the source: "
+        f"{share([met for row in measured for met in row.get('polished_marks', row['marks']).values()])}",
+        f"Corrections: {sum(len(row.get('corrections', [])) for row in measured)}",
+        *(
+            f"BROKEN by a correction: {row['case']}/{point_id}"
+            for row in measured
+            for point_id, met in row["marks"].items()
+            if not met and row.get("polished_marks", {}).get(point_id)
+        ),
         *(
             f"Missed {count} of {times[key[0]]}: {'/'.join(key)}: {points[key].claim}"
             for key, count in missed.most_common()
@@ -330,7 +379,7 @@ def compare(before: Dict[str, Any], after: Dict[str, Any]) -> str:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Does the translator keep the meaning? Calls real models.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("check-judge", "run"):
+    for name in ("check-judge", "check-proofreader", "run"):
         command = commands.add_parser(name)
         command.add_argument("--case", action="append", help="only this case; may be given more than once")
         command.add_argument("--judge", default=EVAL_JUDGE_MODEL, help=f"the model that marks (default {EVAL_JUDGE_MODEL})")
@@ -365,6 +414,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             for key in keys:
                 print(f"  {name}: {key}")
         return int(not judge_passes(found, beside))
+
+    if args.command == "check-proofreader":
+        found = asyncio.run(check_proofreader(cases, openai_judge(args.judge), proofread))
+        points = sum(len(case.points) for case in cases)
+        print(
+            f"Planted mistakes put right {points - len(found['left wrong'])}/{points}, "
+            f"right translations left alone {len(cases) - len(found['touched'])}/{len(cases)}, "
+            f"points broken in those {len(found['broken'])}"
+        )
+        for name, keys in found.items():
+            for key in keys:
+                print(f"  {name}: {key}")
+        return int(bool(found["broken"]))
 
     if args.runs < 1:
         parser.error("--runs must be 1 or more")
