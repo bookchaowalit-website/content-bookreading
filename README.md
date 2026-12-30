@@ -240,6 +240,8 @@ cd backend && go test ./...
 cd ai-service && pytest -v
 # Live endpoint checks (requires the AI service and supporting infrastructure)
 cd ai-service && pytest -m integration -v
+# Does the translator keep the meaning? Calls real models: ai-service/evals/README.md
+cd ai-service && python translation_eval.py run --runs 3
 
 # Frontend (Vitest — 35 unit tests as of 2026-08-11)
 cd frontend && npm test
