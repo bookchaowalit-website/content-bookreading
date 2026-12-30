@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import { currentUserId, signOut } from '@/lib/session';
+import { useToast } from '@/providers/ToastProvider';
 import {
   BookOpen,
   Library,
@@ -97,6 +98,7 @@ const navGroups: NavGroup[] = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { error: showError } = useToast();
   const { darkMode, toggleDarkMode } = useTheme();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -278,7 +280,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = async () => {
-    await signOut().catch(() => {});
+    try {
+      await signOut();
+    } catch {
+      showError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
     router.push('/login');
   };
 

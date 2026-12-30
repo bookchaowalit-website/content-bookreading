@@ -55,16 +55,16 @@ export default function SubscriptionPage() {
   const [currentPlan, setCurrentPlan] = useState<string>('free');
   const [status, setStatus] = useState<string>('');
   // Unknown until the server has answered
-  const [onSale, setOnSale] = useState<boolean | null>(null);
+  const [onSale, setOnSale] = useState<boolean | 'unknown' | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
 
   useEffect(() => {
     fetchSubscriptionStatus();
     fetch('/api/payments/plans', { headers: authHeader() })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => setOnSale(data?.billing_enabled === true))
-      .catch(() => setOnSale(false));
+      .then(res => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then(data => setOnSale(data.billing_enabled === true))
+      .catch(() => setOnSale('unknown'));
   }, []);
 
   const fetchSubscriptionStatus = async () => {
@@ -128,10 +128,13 @@ export default function SubscriptionPage() {
 
   const isCurrentPlan = (planId: string) => currentPlan === planId;
 
-  if (!onSale && currentPlan === 'free') {
+  if (onSale !== true && currentPlan === 'free') {
     return (
       <div className="max-w-5xl mx-auto space-y-8">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">การสมัครสมาชิก</h1>
+        {onSale === 'unknown' && (
+          <p role="alert" className="text-red-700 dark:text-red-300">โหลดข้อมูลแผนไม่สำเร็จ กรุณาเปิดหน้านี้ใหม่อีกครั้ง</p>
+        )}
         {onSale === false && (
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
             <p className="font-semibold text-gray-900 dark:text-white">ยังไม่เปิดรับสมัครแบบเสียเงิน</p>

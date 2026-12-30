@@ -32,6 +32,9 @@ export default function ReadingProgressTracker({
     latest.current = { save: saveCurrentProgress, chapterNumber, overallProgress };
   });
 
+  // One save at a time: the last words of a chapter must not arrive after the first of the next.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
   // Every 30 seconds while the place has changed, and on leaving the chapter
   useEffect(() => {
     let saved = -1;
@@ -39,8 +42,11 @@ export default function ReadingProgressTracker({
     const save = async () => {
       const now = latest.current;
       if (now.overallProgress === saved || now.chapterNumber !== chapterNumber) return false;
-      saved = now.overallProgress;
-      await now.save(chapterNumber, saved);
+      const progress = now.overallProgress;
+      const done = queue.current.then(() => now.save(chapterNumber, progress)).catch(() => false);
+      queue.current = done;
+      if (!(await done)) return false; // Not kept: the next tick tries again
+      saved = progress;
       return true;
     };
     const interval = setInterval(async () => {

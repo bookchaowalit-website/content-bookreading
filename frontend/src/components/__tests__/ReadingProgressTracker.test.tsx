@@ -16,12 +16,13 @@ const at = (chapter: number, scroll: number) => (
 describe('ReadingProgressTracker', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    save.mockReset();
+    save.mockReset().mockResolvedValue(true);
   });
   afterEach(() => vi.useRealTimers());
 
   it('saves on opening, then every 30 seconds only when the place changed, not on every scroll', async () => {
     const { rerender, unmount } = render(at(1, 0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(save.mock.calls).toEqual([[1, 0]]);
     for (let scroll = 1; scroll <= 50; scroll++) rerender(at(1, scroll));
     expect(save).toHaveBeenCalledTimes(1);
@@ -30,8 +31,35 @@ describe('ReadingProgressTracker', () => {
     await act(() => vi.advanceTimersByTimeAsync(90_000));
     expect(save).toHaveBeenCalledTimes(2);
     rerender(at(2, 0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(save.mock.calls[2]).toEqual([2, 50]);
     unmount();
     expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it('tries again when a save failed, and never says it was saved', async () => {
+    save.mockResolvedValue(false);
+    const { queryByText } = render(at(1, 10));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(queryByText('บันทึกแล้ว')).toBeNull();
+    save.mockResolvedValue(true);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(queryByText('บันทึกแล้ว')).not.toBeNull();
+  });
+
+  it('sends the end of a chapter before the start of the next', async () => {
+    let release = (_: boolean) => {};
+    const { rerender } = render(at(1, 0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    rerender(at(1, 80));
+    save.mockImplementationOnce(() => new Promise(resolve => (release = resolve)));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    rerender(at(2, 0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(2); // chapter 2 waits for chapter 1
+    release(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save.mock.calls.at(-1)).toEqual([2, 50]);
   });
 });

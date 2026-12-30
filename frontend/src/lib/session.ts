@@ -23,11 +23,11 @@ export function forgetUser(): void {
   for (const key of ['isLoggedIn', 'token', 'user', 'userId']) localStorage.removeItem(key);
 }
 
-/** Ends the session on the server (only it can clear the cookie), then in this browser. */
+/**
+ * Ends the session on the server (only it can clear the cookie), then in this browser. Throws when the server did not
+ * answer: the reader is still signed in and must be told.
+ */
 export async function signOut(): Promise<void> {
-  try {
-    await apiClient.post('/api/auth/logout');
-  } finally {
-    forgetUser();
-  }
+  await apiClient.post('/api/auth/logout');
+  forgetUser();
 }

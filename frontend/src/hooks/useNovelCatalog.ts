@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { novelApi } from '@/lib/api';
+import { novelApi, type Novel } from '@/lib/api';
 import { FEATURED_NOVELS, fromStored, type FeaturedNovel } from '@/lib/novels';
+
+async function everyStoredNovel(): Promise<Novel[]> {
+  const all: Novel[] = [];
+  for (;;) {
+    const { novels, total } = await novelApi.listNovels(100, all.length);
+    all.push(...(novels || []));
+    if (!novels?.length || all.length >= total) return all;
+  }
+}
 
 /** Every novel a reader can open: the featured ones and those stored in the database. */
 export function useNovelCatalog(): FeaturedNovel[] {
@@ -8,12 +17,11 @@ export function useNovelCatalog(): FeaturedNovel[] {
 
   useEffect(() => {
     let stale = false;
-    novelApi
-      .listNovels(100)
-      .then(({ novels: stored }) => {
+    everyStoredNovel()
+      .then(stored => {
         if (stale) return;
         const featured = new Set(FEATURED_NOVELS.map(n => n.id));
-        setNovels([...FEATURED_NOVELS, ...(stored || []).filter(n => !featured.has(n.id)).map(fromStored)]);
+        setNovels([...FEATURED_NOVELS, ...stored.filter(n => !featured.has(n.id)).map(fromStored)]);
       })
       .catch(() => {}); // The featured novels are still there
     return () => {

@@ -67,7 +67,12 @@ export default function ProfilePage() {
   };
 
   const handleLogout = async () => {
-    await signOut().catch(() => {});
+    try {
+      await signOut();
+    } catch {
+      showError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
     router.push('/');
   };
 

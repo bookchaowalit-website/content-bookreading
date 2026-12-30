@@ -178,7 +178,12 @@ export default function SettingsPage() {
   };
 
   const handleLogout = async () => {
-    await signOut().catch(() => {});
+    try {
+      await signOut();
+    } catch {
+      error('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
     router.push('/');
   };
 
@@ -186,8 +191,8 @@ export default function SettingsPage() {
     if (confirm('คุณแน่ใจหรือไม่ที่จะลบบัญชี? การกระทำนี้ไม่สามารถย้อนกลับได้')) {
       try {
         await authApi.deleteUser();
-      } catch {
-        error('ลบบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      } catch (err: any) {
+        error(err.response?.status === 409 ? 'ยังมีแผนแบบเสียเงินอยู่ กรุณายกเลิกแผนก่อนลบบัญชี' : 'ลบบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
         return;
       }
       await signOut().catch(() => {});

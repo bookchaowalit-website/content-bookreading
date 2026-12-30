@@ -42,10 +42,10 @@ describe('session', () => {
     expect(localStorage.getItem('appSettings')).toBe('{}');
   });
 
-  it('forgets the reader even when the server does not answer', async () => {
+  it('does not pretend to have signed out when the server does not answer', async () => {
     localStorage.setItem('user', '{"id":"u1"}');
     post.mockRejectedValue(new Error('offline'));
     await expect(signOut()).rejects.toThrow('offline');
-    expect(localStorage.getItem('user')).toBeNull();
+    expect(currentUserId()).toBe('u1');
   });
 });
