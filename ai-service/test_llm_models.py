@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import agentic_translator
 import llm_models
 from agentic_translator import AgenticTranslator, LLMProvider
 from multi_agent_translator import QualityAgent
@@ -87,6 +88,10 @@ async def test_agentic_translator_sends_accepted_parameters():
     translator._openai_client, calls = fake_client("แปลแล้ว")
     assert await translator.translate_with_openai("prompt") == ("แปลแล้ว", 7)
     assert_gpt6_parameters(calls[0])
+    # A stalled answer is given up in time to be asked for again; one that thinks has the longer limit of the client.
+    assert 2 * calls[0]["timeout"] <= agentic_translator.TRANSLATE_BY_SECONDS
+    await translator.translate_with_openai("prompt", effort="high")
+    assert "timeout" not in calls[1]
 
 
 async def test_pipeline_agent_replaces_a_retired_model_from_an_old_client():

@@ -50,3 +50,25 @@ def test_the_document_type_and_comments_are_not_story_text():
     text = main.parse_piaotia_chapter_content(main.BeautifulSoup(page, "lxml"))
     assert "广告" not in text and "DTD" not in text
     assert "师父" in text and "弑父仇人" in text
+
+
+def test_the_title_around_a_chapter_is_not_part_of_the_story():
+    from site_text import drop_repeated_title
+
+    assert drop_repeated_title("霜河旧灯\n\n第1章 灯\n\n她笑了。\n\n霜河旧灯") == "第1章 灯\n\n她笑了。"
+    assert drop_repeated_title("第1章 灯\n\n她笑了。") == "第1章 灯\n\n她笑了。"
+    assert drop_repeated_title("“是。”\n“是。”") == "“是。”\n“是。”"
+
+
+@pytest.mark.parametrize(
+    "written, names, wanted",
+    [
+        ("ฮั่วพั่วหยุนยิ้ม ฮั่วพัวหยุน", ["ฮั่วพัวหยุน"], "ฮั่วพัวหยุนยิ้ม ฮั่วพัวหยุน"),
+        ("หลินหยวน", ["หลินหย่วน", "หลินหยวน"], "หลินหยวน"),  # Two people
+        ("มาไม่ไหม", ["ไม"], "มาไม่ไหม"),  # Too short to be sure
+    ],
+)
+def test_a_name_with_other_tone_marks_gets_the_spelling_of_the_glossary(written, names, wanted):
+    from name_protect import mend_names
+
+    assert mend_names(written, {str(i): name for i, name in enumerate(names)}) == wanted

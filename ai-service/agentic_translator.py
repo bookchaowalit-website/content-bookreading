@@ -22,7 +22,7 @@ from google_translate import translate_passage
 
 import proofreader
 import quality_checks
-from name_protect import replace_name
+from name_protect import mend_names, replace_name, short_names
 from site_text import drop_site_lines
 from llm_models import (
     GEMINI_THINKING_ROOM,
@@ -44,6 +44,10 @@ MAX_ANSWER_TOKENS = 8000
 MAX_CHUNK_CHARS = 1500
 CHUNKS_AT_ONCE = 8
 MODEL_TIMEOUT_SECONDS = 50
+# OpenAI usually answers within 5 to 15 seconds when it does not think: a stalled call is given up in time to ask again.
+ANSWER_SECONDS = 34
+# The check takes 10 to 35 seconds. One that stalls is not asked again, as the text is whole without it.
+ONE_CHECK_SECONDS = 45
 # Counted from the start of the chapter. After the first, Google Translate steps in; after the second, a chunk stays
 # unpolished. Both are reported. Google Translate itself has until the third.
 TRANSLATE_BY_SECONDS = 70
@@ -271,11 +275,17 @@ class AgenticTranslator:
         context: NovelContext,
         terminology: List[TerminologyTerm],
         placeholders: Dict[str, str],
+        short: Optional[Dict[str, Tuple[str, str]]] = None,
     ) -> str:
         """Build prompt for first pass: literal translation"""
 
         # Build terminology glossary (for reference)
         glossary = self._build_glossary_section(terminology)
+
+        if short:
+            glossary += "\nชื่อสั้น (เมื่อใช้เรียกคนนั้น ให้สะกดตามส่วนท้ายของชื่อเต็ม):\n" + "\n".join(
+                f"- {name} คือ {full} ({thai})" for name, (full, thai) in short.items()
+            )
 
         # Build character list
         characters = self._build_character_section(context)
@@ -452,7 +462,6 @@ class AgenticTranslator:
     ) -> Tuple[str, int]:
         """Translate using OpenAI GPT. With `as_json` the answer is one JSON object, never a broken one."""
         client = self._get_openai_client()
-
         response = await client.chat.completions.create(
             messages=[
                 {"role": "system", "content": "คุณเป็นนักแปลนิยายมืออาชีพจากจีนเป็นไทย มีประสบการณ์กว่า 20 ปี คุณเข้าใจว่าชื่อตัวละครและสถานที่ต้องแปลให้สอดคล้องและไม่ใช้ภาษาอังกฤษผสม"},
@@ -461,6 +470,7 @@ class AgenticTranslator:
             # Lower temperature for consistency
             **openai_chat_params(model or self.openai_model, max_tokens=max_tokens, temperature=0.3, effort=effort),
             **({"response_format": {"type": "json_object"}} if as_json else {}),
+            **({"timeout": ANSWER_SECONDS} if effort == "none" else {}),
         )
 
         return openai_text(response), response.usage.total_tokens
@@ -618,10 +628,12 @@ class AgenticTranslator:
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
         # A novel may have hundreds of terms: the prompt gets those of this chunk, each with the one spelling in use.
         used = {term.original: term for term in terminology if names.get(term.original) == term.translation}
+        # Of all names: a chunk may call someone by the given name only
+        short = short_names(chunk, {term.original: term.translation for term in terminology})
         terminology = list(used.values())
 
         def result(literal: str, polished: str, final: str = "", **details) -> _Chunk:
-            final = final or polished
+            final = mend_names(final or polished, names)
             return _Chunk(literal, polished, final, quality_checks.check_passage(chunk, final, names), names, **details)
 
         async def checked(polished: str, tokens: int, **details) -> _Chunk:
@@ -643,7 +655,7 @@ class AgenticTranslator:
             return result(literal, literal)
         try:
             async with asyncio.timeout_at(started + TRANSLATE_BY_SECONDS), slots:
-                literal, tokens = await self._literal_translation(chunk, context, terminology)
+                literal, tokens = await self._literal_translation(chunk, context, terminology, short)
         except Exception as e:
             print(f"LLM translation failed: {type(e).__name__} {failure_code(e)}, falling back to Google Translate")
             # An error here ends the chapter: untranslated text must not pass for a translation.
@@ -676,7 +688,8 @@ class AgenticTranslator:
     ) -> Tuple[str, List[proofreader.Correction], int]:
         """The translation with its mistakes in meaning put right, what was changed, and the tokens it took."""
         prompt = proofreader.build_prompt(source, translation, names, story)
-        answer, tokens = await self._ask_model(prompt, OPENAI_CHECK_MODEL, OPENAI_CHECK_EFFORT)
+        async with asyncio.timeout(ONE_CHECK_SECONDS):
+            answer, tokens = await self._ask_model(prompt, OPENAI_CHECK_MODEL, OPENAI_CHECK_EFFORT)
         try:
             found = proofreader.read_corrections(answer)
         except IncompleteAnswer as e:
@@ -690,11 +703,12 @@ class AgenticTranslator:
         chunk: str,
         context: NovelContext,
         terminology: List[TerminologyTerm],
+        short: Optional[Dict[str, Tuple[str, str]]] = None,
     ) -> Tuple[str, int]:
         """First pass. An answer cut off at the token limit is asked for again in halves."""
         # Known names become [[หยุนเช่อ]] before the model sees them
         text, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
-        prompt = self._build_literal_translation_prompt(text, context, terminology, names)
+        prompt = self._build_literal_translation_prompt(text, context, terminology, names, short)
         try:
             answer, tokens = await self._ask_model(prompt)
         except IncompleteAnswer as e:
@@ -706,7 +720,7 @@ class AgenticTranslator:
             tokens = e.tokens
             for part in parts:
                 try:
-                    part_answer, part_tokens = await self._literal_translation(part, context, terminology)
+                    part_answer, part_tokens = await self._literal_translation(part, context, terminology, short)
                 except Exception as part_error:
                     part_error.tokens = getattr(part_error, "tokens", 0) + tokens
                     raise

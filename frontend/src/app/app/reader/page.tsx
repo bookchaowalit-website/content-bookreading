@@ -1,5 +1,6 @@
 'use client';
 
+import TranslationWait, { type TranslationStage } from '@/components/TranslationWait';
 import { currentUserId } from '@/lib/session';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -179,7 +180,7 @@ export default function ReaderPage() {
   const [unsaved, setUnsaved] = useState<{ chapter: Chapter; translated: string; report: AgenticReport } | null>(null);
   const [novelData, setNovelData] = useState<NovelData | null>(null);
   const [isTranslating, setIsTranslating] = useState(false);
-  const [translateProgress, setTranslateProgress] = useState(0);
+  const [stage, setStage] = useState<TranslationStage>('names');
   // Names found on this page, by novel: readers cannot store them.
   const foundNames = useRef<Record<string, GlossaryTerm[]>>({});
   // Stories made on this page, by novel: a reader cannot store them.
@@ -286,7 +287,6 @@ export default function ReaderPage() {
     setError('');
     setUnsaved(null);
     setNovelData(null);
-    setTranslateProgress(0);
 
     try {
       // Try to load from database first
@@ -507,10 +507,9 @@ export default function ReaderPage() {
     if (!novelData || novelData.chapters.length === 0) return;
 
     setIsTranslating(true);
-    setTranslateProgress(0);
+    setStage('names');
     setError('');
     setUnsaved(null);
-    let progressInterval: ReturnType<typeof setInterval> | undefined;
 
     try {
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
@@ -529,10 +528,6 @@ export default function ReaderPage() {
         }
       }
 
-      progressInterval = setInterval(() => {
-        setTranslateProgress(prev => Math.min(prev + 10, 90));
-      }, 500);
-
       // Use agentic translation if the reader has an AI key
       const keys = await usableKeys();
       const provider = providerWithKey(selectedProvider, keys);
@@ -545,6 +540,7 @@ export default function ReaderPage() {
           provider,
           ...keys.own,
         });
+        setStage('ai');
         const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
           novelId: novelData.novelId,
           novelTitle: novelData.original_title,
@@ -565,13 +561,12 @@ export default function ReaderPage() {
         report = toReport(agenticResult, glossary);
       } else {
         // Fallback to Google Translate
+        setStage('google');
         const glossary = await glossaryFor(currentChapter);
         const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th', glossary.terms);
         translatedText = googleResult.translated_text;
         report = { model_used: 'google-translate', tokens_used: 0 };
       }
-
-      setTranslateProgress(100);
 
       showTranslation(currentChapter, translatedText, report);
       await saveTranslation(currentChapter, translatedText, report);
@@ -583,7 +578,6 @@ export default function ReaderPage() {
       const errorInfo = getErrorDisplay(err);
       setError(`${errorInfo.title}: ${errorInfo.message}\n\n💡 ${errorInfo.suggestion}`);
     } finally {
-      clearInterval(progressInterval);
       setIsTranslating(false);
     }
   };
@@ -597,6 +591,7 @@ export default function ReaderPage() {
     if (!novelData || !currentChapter || isRefining) return;
 
     setIsRefining(true);
+    setStage('names');
     setShowRefineModal(false);
     setError('');
     setUnsaved(null);
@@ -615,6 +610,7 @@ export default function ReaderPage() {
           showTranslation(currentChapter, saved.content, saved.translation_report);
           return;
         }
+        setStage('google');
         const { terms } = await glossaryFor(currentChapter);
         const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms);
         const googleReport = { model_used: 'google-translate', tokens_used: 0 };
@@ -630,6 +626,7 @@ export default function ReaderPage() {
         provider: providerToUse,
         ...own,
       });
+      setStage('ai');
       const agenticResult = await aiApi.translateAgentic(currentChapter.content, {
         novelId: novelData.novelId,
         novelTitle: novelData.original_title,
@@ -880,27 +877,6 @@ export default function ReaderPage() {
   }) => {
     return submitFeedback(data);
   };
-
-  const LoadingSpinner = ({ message }: { message: string }) => (
-    <div className="flex flex-col items-center justify-center py-12">
-      <div className="relative">
-        <div className="w-16 h-16 border-4 border-blue-200 dark:border-blue-900 rounded-full"></div>
-        <div className="absolute top-0 left-0 w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-      <p className="mt-4 text-gray-600 dark:text-gray-300 font-medium">{message}</p>
-      {isTranslating && (
-        <div className="w-48 mt-4">
-          <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-300"
-              style={{ width: `${translateProgress}%` }}
-            />
-          </div>
-          <p className="text-xs text-gray-500 mt-1 text-center">{translateProgress}%</p>
-        </div>
-      )}
-    </div>
-  );
 
   const ReadingSkeleton = () => (
     <div className="space-y-6 py-8">
@@ -1269,7 +1245,7 @@ export default function ReaderPage() {
             {isLoadingChapter && <ReadingSkeleton />}
 
             {/* Translating State */}
-            {isTranslating && <LoadingSpinner message="กำลังแปล..." />}
+            {isTranslating && <TranslationWait stage={stage} />}
 
             {/* Content Display */}
             {!isTranslating && !isLoadingChapter && (
@@ -1424,10 +1400,7 @@ export default function ReaderPage() {
             {/* Refining indicator */}
             {isRefining && (
               <div className="p-4 bg-purple-50 dark:bg-purple-900/20 border-t border-gray-200 dark:border-gray-700">
-                <div className="flex items-center justify-center gap-3">
-                  <div className="w-5 h-5 border-2 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-purple-600 dark:text-purple-300 font-medium">กำลังปรับปรุงการแปล...</span>
-                </div>
+                <TranslationWait stage={stage} compact />
               </div>
             )}
 
