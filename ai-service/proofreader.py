@@ -127,13 +127,20 @@ def apply_corrections(
     Every place is looked up in the translation the model read, not in one that an earlier correction changed.
     """
     present = [name for name in names if name in translation]
+
+    def keeps_names(items: List[Tuple[int, int, Correction]]) -> bool:
+        # "Who did it" is often the mistake, so one name may take the place of another, but none may disappear.
+        corrected = _put_in(translation, items)
+        return all(name in corrected for name in present)
+
     done: List[Tuple[int, int, Correction]] = []
     for row in rows:
         place = _place(row, source, translation)
-        if place is None or any(place[0] < end and start < place[1] for start, end, _ in done):
-            continue
-        corrected = _put_in(translation, [*done, (*place, row)])
-        # "Who did it" is often the mistake, so one name may take the place of another, but none may disappear.
-        if all(name in corrected for name in present):
+        if place and not any(place[0] < end and start < place[1] for start, end, _ in done):
             done.append((*place, row))
+    if not keeps_names(done):  # Together they may swap two names; if one gets lost, only those that lose none go in
+        candidates, done = done, []
+        for item in candidates:
+            if keeps_names([*done, item]):
+                done.append(item)
     return _put_in(translation, done), [row for _, _, row in done]

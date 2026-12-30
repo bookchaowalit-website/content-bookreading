@@ -69,6 +69,12 @@ def test_a_name_may_not_disappear():
     assert corrected(Correction("林远", "หลินหย่วน", "เขา"), text=text) == (text, [])
 
 
+def test_two_corrections_may_swap_two_names():
+    rows = [Correction("林远", "หลินหย่วนแพ้", "เผยจี้แพ้"), Correction("裴寂", "เผยจี้ชนะ", "หลินหย่วนชนะ")]
+    assert corrected(*rows, text="หลินหย่วนแพ้ เผยจี้ชนะ") == ("เผยจี้แพ้ หลินหย่วนชนะ", rows)
+    assert corrected(rows[0], LATE, text="หลินหย่วนแพ้ เกือบมาไม่ทันแล้ว")[1] == [LATE]
+
+
 def test_wide_marks_copied_from_the_source_are_read_as_the_ones_in_the_text():
     rows = read_corrections(answer(Correction("林远", "ไป！", "อย่าไป！")))
     assert (rows[0].thai, rows[0].fix) == ("ไป!", "อย่าไป!")
