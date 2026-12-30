@@ -92,6 +92,7 @@ class TextRegion:
     font_size: int = 12              # Estimated font size
     is_vertical: bool = False        # Vertical text (Japanese/Chinese)
     color: str = "#000000"           # Text color
+    lines: List[Tuple[int, int, int, int]] = field(default_factory=list)  # Boxes of the joined lines, when several
 
 
 @dataclass
@@ -156,7 +157,9 @@ def _border_between(pixels, a: TextRegion, b: TextRegion) -> bool:
         gap, along = pixels[max(top, 0):bottom, max(right, 0):left], 1
     if gap.size == 0:
         return False
-    marked = abs(gap.astype(int) - int(np.median(gap))) > 60
+    # Against the ground the letters stand on: a thick divider can fill the whole gap
+    ground = int(np.median(pixels[max(ay1, 0):ay2, max(ax1, 0):ax2]))
+    marked = abs(gap.astype(int) - ground) > 60
     return bool(marked.any(axis=along).mean() > 0.6)
 
 
@@ -205,18 +208,24 @@ def join_bubbles(
         if len(bubble) == 1:
             joined.append(bubble[0])
             continue
-        upright = sum(line.is_vertical or len(line.text) == 1 for line in bubble) * 2 > len(bubble)
+        boxes = [line.bbox for line in bubble]
+        x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        # Single letters may stand in a column or in a row: the shape of them together tells
+        tall = y2 - y1 > x2 - x1
+        upright = sum(line.is_vertical or (tall and len(line.text) == 1) for line in bubble) * 2 > len(bubble)
         ordered = _reading_order(bubble, columns=upright)
         text = ordered[0].text
         for line in ordered[1:]:
             words = text[-1].isascii() and line.text[0].isascii()
             text += (" " if spaced or words else "") + line.text
-        boxes = [line.bbox for line in ordered]
+        titled = all(line.region_type == TextRegionType.TITLE for line in ordered)
         joined.append(TextRegion(
-            bbox=(min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)),
+            bbox=(x1, y1, x2, y2),
+            lines=boxes,
             text=text,
             confidence=min(line.confidence for line in ordered),
-            region_type=TextRegionType.SPEECH_BUBBLE,
+            region_type=TextRegionType.TITLE if titled else TextRegionType.SPEECH_BUBBLE,
             font_size=sorted(line.font_size for line in ordered)[len(ordered) // 2],
             is_vertical=sum(line.is_vertical for line in ordered) * 2 > len(ordered),
         ))
@@ -681,7 +690,8 @@ class MangaImageRenderer:
             
             if style == "inpaint":
                 # First, remove original text (white fill)
-                draw.rectangle([x1-2, y1-2, x2+2, y2+2], fill="white")
+                for lx1, ly1, lx2, ly2 in region.lines or [region.bbox]:
+                    draw.rectangle([lx1-2, ly1-2, lx2+2, ly2+2], fill="white")
             
             # Calculate text position (center in bbox)
             text_bbox = draw.multiline_textbbox((0, 0), wrapped_text, font=font, align="center")
@@ -696,10 +706,9 @@ class MangaImageRenderer:
                 # Nearly solid: the old letters behind the new ones made both hard to read
                 overlay = Image.new('RGBA', result.size, (255, 255, 255, 0))
                 overlay_draw = ImageDraw.Draw(overlay)
-                overlay_draw.rectangle(
-                    [x1-4, y1-4, x2+4, y2+4],
-                    fill=(255, 255, 255, 240)
-                )
+                # Line by line: one box around them all could wipe out the round edge of the bubble
+                for lx1, ly1, lx2, ly2 in region.lines or [region.bbox]:
+                    overlay_draw.rectangle([lx1-4, ly1-4, lx2+4, ly2+4], fill=(255, 255, 255, 240))
                 result = result.convert('RGBA')
                 result = Image.alpha_composite(result, overlay)
                 draw = ImageDraw.Draw(result)

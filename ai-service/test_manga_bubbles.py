@@ -66,3 +66,34 @@ def test_bubbles_of_a_row_follow_the_way_the_page_is_read():
     assert texts(lines) == ["one", "two", "three"]
     order = [bubble.text for bubble in mt.join_bubbles(lines, page(), False, from_right=True)]
     assert order == ["two", "one", "three"]
+
+
+def test_a_thick_divider_keeps_two_texts_apart():
+    image = page()
+    ImageDraw.Draw(image).rectangle((0, 50, 400, 55), fill="black")
+    lines = [line("WHO?", 60, 30, 120, 50), line("ME!", 60, 56, 120, 76)]
+    assert texts(lines, image) == ["WHO?", "ME!"]
+
+
+def test_single_letters_in_a_row_are_read_from_the_left_and_in_a_column_from_the_top():
+    row = [line("れ", 84, 20, 104, 40), line("止", 40, 20, 60, 40), line("ま", 62, 20, 82, 40)]
+    assert texts(row, spaced=False) == ["止まれ"]
+    column = [line("れ", 40, 64, 60, 84), line("止", 40, 20, 60, 40), line("ま", 40, 42, 60, 62)]
+    assert texts(column, spaced=False) == ["止まれ"]
+
+
+def test_the_round_edge_of_a_bubble_stays():
+    image = Image.new("RGB", (200, 140), "white")
+    image.putpixel((48, 32), (0, 0, 0))
+    (bubble,) = mt.join_bubbles([line("GO", 75, 32, 125, 52), line("AWAY FROM ME", 30, 56, 170, 76)], image, True)
+    bubble.translated_text = "ไป"
+    for style in ("overlay", "inpaint"):
+        assert mt.MangaImageRenderer().render_translation(image, [bubble], style=style).getpixel((48, 32)) == (0, 0, 0)
+
+
+def test_a_title_of_two_lines_stays_a_title():
+    lines = [line("THE LAST NIGHT IN TOWN", 40, 20, 260, 40), line("CHAPTER ONE BEGINS", 52, 45, 240, 65)]
+    for one in lines:
+        one.region_type = mt.TextRegionType.TITLE
+    (title,) = mt.join_bubbles(lines, page(), True)
+    assert title.region_type == mt.TextRegionType.TITLE
