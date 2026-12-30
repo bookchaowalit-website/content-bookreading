@@ -170,6 +170,11 @@ def test_a_short_name_must_be_spelled_like_the_full_one():
     assert [name.original for name in name_finder.read_names(json.dumps(both), SHORT, [])] == ["苏晚晴"]
 
 
+def test_a_place_called_like_the_end_of_a_person_is_kept():
+    names = name_finder.read_names(json.dumps([row("长安", "นครฉางอาน", type="location")]), "他走进长安城。", FULL)
+    assert [name.original for name in names] == ["长安"]
+
+
 def test_a_full_name_alone_gives_no_short_one():
     names = {term.original: term.translation for term in FULL}
     assert short_names("苏晚晴笑了。", names) == {}

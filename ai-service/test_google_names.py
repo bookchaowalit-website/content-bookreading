@@ -66,6 +66,7 @@ def test_the_title_around_a_chapter_is_not_part_of_the_story():
         ("ฮั่วพั่วหยุนยิ้ม ฮั่วพัวหยุน", ["ฮั่วพัวหยุน"], "ฮั่วพัวหยุนยิ้ม ฮั่วพัวหยุน"),
         ("หลินหยวน", ["หลินหย่วน", "หลินหยวน"], "หลินหยวน"),  # Two people
         ("มาไม่ไหม", ["ไม"], "มาไม่ไหม"),  # Too short to be sure
+        ("ซูหลินหยวนพบหลินหยวน", ["หลินหย่วน", "ซูหลินหยวน"], "ซูหลินหยวนพบหลินหย่วน"),  # One inside the other
     ],
 )
 def test_a_name_with_other_tone_marks_gets_the_spelling_of_the_glossary(written, names, wanted):

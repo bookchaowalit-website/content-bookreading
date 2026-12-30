@@ -78,7 +78,11 @@ def read_names(answer: str, text: str, known: List[TerminologyTerm]) -> List[Ter
             TerminologyTerm(original, translation, kind if kind in TERM_TYPES else "other", description[:200], 0.5)
         )
     everyone = known + names
-    return [name for name in names if _fits_full_name(name.original, name.translation, everyone)][:MAX_NAMES]
+    # A place may be called like the end of a person: 长安 and 李长安
+    return [
+        name for name in names
+        if name.term_type != "character" or _fits_full_name(name.original, name.translation, everyone)
+    ][:MAX_NAMES]
 
 
 async def find_names(

@@ -44,14 +44,18 @@ _MIN_LETTERS_TO_MEND = 6
 
 def mend_names(text: str, names: Dict[str, str]) -> str:
     """A name the model wrote with other tone marks (ฮั่วพั่วหยุน for ฮั่วพัวหยุน) gets the spelling of the glossary."""
-    plain = {thai: re.sub(f"[{_TONES}]", "", thai) for thai in set(names.values())}
-    for thai, letters in sorted(plain.items(), key=lambda item: len(item[1]), reverse=True):
+    plain = {thai: re.sub(f"[{_TONES}]", "", thai) for thai in set(names.values()) if thai}
+    ordered = sorted(plain, key=lambda thai: len(plain[thai]), reverse=True)
+    patterns = []
+    for thai in ordered:
         # Two names that differ only in their tone marks are two people.
-        if len(letters) < _MIN_LETTERS_TO_MEND or list(plain.values()).count(letters) > 1:
-            continue
-        loose = "".join(f"{re.escape(letter)}[{_TONES}]*" for letter in letters)
-        text = re.sub(loose, lambda _, thai=thai: thai, text)
-    return text
+        unsure = len(plain[thai]) < _MIN_LETTERS_TO_MEND or list(plain.values()).count(plain[thai]) > 1
+        loose = "".join(f"{re.escape(letter)}[{_TONES}]*" for letter in plain[thai])
+        patterns.append(f"({re.escape(thai) if unsure else loose})")
+    if not patterns:
+        return text
+    # All at once, the longest first: a name inside a longer one is not touched.
+    return re.sub("|".join(patterns), lambda found: ordered[found.lastindex - 1], text)
 
 
 def protect_text(text: str, glossary: Dict[str, Dict]) -> Tuple[str, Dict[str, str]]:
