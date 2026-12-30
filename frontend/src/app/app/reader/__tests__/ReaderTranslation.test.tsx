@@ -175,6 +175,17 @@ describe('reader translation', () => {
     expect(screen.getByRole('link', { name: 'ใส่คีย์ AI ในหน้าตั้งค่า' }).getAttribute('href')).toBe('/app/settings');
   });
 
+  it('shows the AI text saved meanwhile instead of putting Google over it', async () => {
+    mocks.accountKeys.mockResolvedValue({ data: { data: [] } });
+    mocks.getChapter.mockResolvedValue({ is_translated: true, content: 'คำแปล AI', translation_report: { model_used: 'model-a', tokens_used: 5 } });
+    openChapter('กูเกิลเดิม', { model_used: 'google-translate', tokens_used: 0 });
+    await refine();
+
+    expect(await screen.findByText('คำแปล AI')).toBeTruthy();
+    expect(mocks.translateContent).not.toHaveBeenCalled();
+    expect(mocks.saveTranslation).not.toHaveBeenCalled();
+  });
+
   it('never puts Google in place of a text the AI made', async () => {
     mocks.accountKeys.mockResolvedValue({ data: { data: [] } });
     openChapter('คำแปล AI', { model_used: 'model-a', tokens_used: 5 });
