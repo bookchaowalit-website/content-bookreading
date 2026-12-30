@@ -5,6 +5,9 @@ from typing import Any, Dict, Optional
 
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+# Marks translations in translation_eval.py; the app never calls it. Stronger than the model that translates, and not
+# the same one: a model overlooks its own mistakes.
+EVAL_JUDGE_MODEL = "gpt-6.2-sol"
 
 # OpenAI ends every model of these families on 2027-01-14 or earlier
 # (https://developers.openai.com/api/docs/deprecations). An old browser tab, a saved request or an old
