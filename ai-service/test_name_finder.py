@@ -9,6 +9,7 @@ import main
 import name_finder
 from agentic_translator import AgenticTranslator, TerminologyTerm
 from llm_models import IncompleteAnswer
+from name_protect import short_names
 
 TEXT = "林远走进青云门，望着石阶。“林远，快来！”苏晚晴喊道。上一章"
 KNOWN = [TerminologyTerm("林远", "หลินหย่วน", "character")]
@@ -148,3 +149,39 @@ def test_google_translate_uses_the_glossary_too(client, monkeypatch):
     data = client.post("/translate", json={"text": "云澈来了。", "source_lang": "zh", "terminology": glossary}).json()
     assert "云澈" not in sent[0]
     assert data["translated_text"] == "หยุนเฉอผู้รายงานมาแล้ว"
+
+
+SHORT = "苏晚晴笑了。“晚晴，快来！”青云门外，云门紧闭。"
+FULL = [TerminologyTerm("苏晚晴", "ซูหว่านฉิง", "character"), TerminologyTerm("李长安", "หลี่ฉางอัน", "character")]
+
+
+def test_a_known_person_called_by_the_given_name_is_pointed_out(client, monkeypatch):
+    prompts = answering(monkeypatch, json.dumps([row("晚晴", "หว่านฉิง")]))
+    glossary = [{"original": term.original, "translation": term.translation} for term in FULL]
+    data = client.post("/names/find", json={**BODY, "text": SHORT, "terminology": glossary}).json()
+    assert [(name["original"], name["translation"]) for name in data["names"]] == [("晚晴", "หว่านฉิง")]
+    assert "- 晚晴 จาก 苏晚晴 → ซูหว่านฉิง" in prompts[0]
+    assert "长安 จาก" not in prompts[0]
+
+
+def test_a_short_name_must_be_spelled_like_the_full_one():
+    assert name_finder.read_names(json.dumps([row("晚晴", "หวั่นชิง")]), SHORT, FULL) == []
+    both = [row("苏晚晴", "ซูหว่านฉิง"), row("晚晴", "หวั่นชิง")]
+    assert [name.original for name in name_finder.read_names(json.dumps(both), SHORT, [])] == ["苏晚晴"]
+
+
+def test_a_place_called_like_the_end_of_a_person_is_kept():
+    names = name_finder.read_names(json.dumps([row("长安", "นครฉางอาน", type="location")]), "他走进长安城。", FULL)
+    assert [name.original for name in names] == ["长安"]
+
+
+def test_a_full_name_alone_gives_no_short_one():
+    names = {term.original: term.translation for term in FULL}
+    assert short_names("苏晚晴笑了。", names) == {}
+    assert short_names("晚晴笑了。", names) == {"晚晴": ("苏晚晴", "ซูหว่านฉิง")}
+
+
+async def test_the_translator_is_told_how_a_short_name_is_spelled(monkeypatch):
+    prompts = answering(monkeypatch, "หว่านฉิงหัวเราะ")
+    await AgenticTranslator(openai_api_key="test-value").translate_text("晚晴笑了。", terminology=FULL)
+    assert "- 晚晴 คือ 苏晚晴 (ซูหว่านฉิง)" in prompts[0]

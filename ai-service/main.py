@@ -80,7 +80,7 @@ app.add_middleware(
 )
 
 from name_protect import protect_text, restore_text
-from site_text import drop_site_lines
+from site_text import drop_repeated_title, drop_site_lines
 from llm_models import failure_code
 from name_finder import find_names
 from story_notes import StoryNotes, clean_notes, update_notes
@@ -639,7 +639,7 @@ def parse_piaotia_chapter_content(soup: BeautifulSoup) -> str:
         text_parts.append(text)
 
     # Join and clean up
-    content = drop_site_lines('\n\n'.join(text_parts))
+    content = drop_repeated_title(drop_site_lines('\n\n'.join(text_parts)))
 
     # Clean up excessive whitespace
     content = re.sub(r'\n{3,}', '\n\n', content)
