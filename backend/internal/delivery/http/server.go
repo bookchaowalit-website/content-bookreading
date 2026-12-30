@@ -11,6 +11,7 @@ import (
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/bookreading/backend/internal/infrastructure/aiservice"
+	"github.com/bookreading/backend/internal/infrastructure/mailer"
 	"github.com/bookreading/backend/internal/middleware"
 	"github.com/bookreading/backend/internal/repository/postgres"
 	"github.com/bookreading/backend/internal/usecase"
@@ -94,6 +95,12 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		log.Println("[INFO] billing disabled: STRIPE_SECRET_KEY and STRIPE_PRICE_* are not set")
 	}
 	userUsecase := usecase.NewUserUsecase(userRepo, libraryRepo, termRepo, jwtSecret)
+	if db != nil {
+		userUsecase.SetPasswordResets(postgres.NewPasswordResetRepository(db), mailer.FromEnv(os.Getenv), os.Getenv("FRONTEND_URL"))
+	}
+	if !userUsecase.CanSendResetLinks() {
+		log.Println("[INFO] password reset by mail is off: RESEND_API_KEY, MAIL_FROM or FRONTEND_URL is not set")
+	}
 	novelUsecase := usecase.NewNovelUseCase(novelRepo, chapterRepo, terminologyRepo, aiClient)
 	chapterUsecase := usecase.NewChapterUseCase(chapterRepo, terminologyRepo, translationHistRepo, aiClient)
 
@@ -203,6 +210,8 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 	// Auth routes (public) - with stricter auth rate limiting (5 req/min)
 	mux.Handle("/api/auth/register", middleware.AuthRateLimitMiddleware(postOnly(h.Register)))
 	mux.Handle("/api/auth/login", middleware.AuthRateLimitMiddleware(postOnly(h.Login)))
+	mux.Handle("/api/auth/forgot-password", middleware.AuthRateLimitMiddleware(postOnly(h.ForgotPassword)))
+	mux.Handle("/api/auth/reset-password", middleware.AuthRateLimitMiddleware(postOnly(h.ResetPassword)))
 	mux.HandleFunc("/api/auth/logout", postOnly(h.Logout)) // clears the caller's own cookie only
 	mux.HandleFunc("/api/auth/refresh", h.AuthMiddleware(h.Refresh))
 

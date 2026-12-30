@@ -3,7 +3,6 @@
 interface ShareReadingProgressProps {
   novelTitle: string;
   chapterNumber: number;
-  totalChapters: number;
   readingStreak?: number;
   totalChaptersRead?: number;
 }
@@ -11,15 +10,12 @@ interface ShareReadingProgressProps {
 export function shareReadingProgress({
   novelTitle,
   chapterNumber,
-  totalChapters,
   readingStreak,
   totalChaptersRead,
 }: ShareReadingProgressProps) {
-  const progress = Math.round((chapterNumber / totalChapters) * 100);
-
   const text = [
     `📚 ฉันกำลังอ่าน "${novelTitle}"`,
-    `📖 บทที่ ${chapterNumber}/${totalChapters} (${progress}%)`,
+    `📖 บทที่ ${chapterNumber}`,
     readingStreak ? `🔥 อ่านต่อเนื่อง ${readingStreak} วัน!` : '',
     totalChaptersRead ? `📚 อ่านไปแล้ว ${totalChaptersRead} บท` : '',
     '',
@@ -33,9 +29,10 @@ export function shareReadingProgress({
       url: window.location.origin,
     }).catch(() => {});
   } else {
-    navigator.clipboard.writeText(text).then(() => {
-      alert('คัดลอกข้อความแล้ว! วางในโซเชียลมีเดียได้เลย');
-    });
+    navigator.clipboard.writeText(text).then(
+      () => alert('คัดลอกข้อความแล้ว! วางในโซเชียลมีเดียได้เลย'),
+      () => alert('คัดลอกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'),
+    );
   }
 }
 
@@ -49,9 +46,10 @@ export function shareAchievement(achievement: string, details: string) {
       url: window.location.origin,
     }).catch(() => {});
   } else {
-    navigator.clipboard.writeText(text).then(() => {
-      alert('คัดลอกข้อความแล้ว!');
-    });
+    navigator.clipboard.writeText(text).then(
+      () => alert('คัดลอกข้อความแล้ว!'),
+      () => alert('คัดลอกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'),
+    );
   }
 }
 
@@ -65,8 +63,9 @@ export function shareNovel(url: string, title: string) {
       url,
     }).catch(() => {});
   } else {
-    navigator.clipboard.writeText(`${text}\n${url}`).then(() => {
-      alert('คัดลอกลิงก์แล้ว!');
-    });
+    navigator.clipboard.writeText(`${text}\n${url}`).then(
+      () => alert('คัดลอกลิงก์แล้ว!'),
+      () => alert('คัดลอกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'),
+    );
   }
 }

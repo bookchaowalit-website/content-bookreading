@@ -6,7 +6,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel } from '@/lib/api';
+import api, { authHeader, aiApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
 import { findNovel, FeaturedNovel } from '@/lib/novels';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ReadingProgressBar from '@/components/ReadingProgressBar';
@@ -443,31 +443,9 @@ export default function ReaderPage() {
         throw new Error('เพิ่มนิยายไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
       }
 
-      const { novel_id, title, total_chapters } = data.data;
-
-      // Add to localStorage library
-      const savedLibrary = JSON.parse(localStorage.getItem('novelLibrary') || '[]');
-      const existingIndex = savedLibrary.findIndex((n: any) => n.novelId === novel_id || n.url === customNovelUrl);
-      if (existingIndex >= 0) {
-        savedLibrary[existingIndex] = {
-          ...savedLibrary[existingIndex],
-          title: title || savedLibrary[existingIndex].title,
-        };
-      } else {
-        savedLibrary.push({
-          id: novel_id,
-          novelId: novel_id,
-          url: customNovelUrl,
-          title: title || 'Unknown Novel',
-          author: 'Unknown Author',
-          chapterNumber: 1,
-          totalChapters: total_chapters || 0,
-          savedAt: Date.now(),
-          lastReadAt: Date.now(),
-          readingProgress: 0,
-        });
-      }
-      localStorage.setItem('novelLibrary', JSON.stringify(savedLibrary));
+      const { novel_id, title } = data.data;
+      await libraryApi.add({ novel_id, title: title || '' })
+        .catch(err => console.error('Failed to add to the library:', err)); // Opening it adds it as well
 
       // Clear input and navigate to chapters
       setCustomNovelUrl('');
@@ -805,31 +783,6 @@ export default function ReaderPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [novelData, handleChapterChange]);
 
-  const saveToLibrary = () => {
-    if (!novelData || !selectedNovel || novelData.chapters.length === 0) return;
-
-    const currentChapter = novelData.chapters[novelData.currentChapterIndex];
-    const savedNovel = {
-      id: selectedNovel.id,
-      novelId: selectedNovel.id,
-      url: selectedNovel.chapterListUrl,
-      title: novelData.title,
-      originalTitle: novelData.original_title,
-      author: novelData.author,
-      chapterNumber: currentChapter.chapter_number,
-      content: currentChapter.content,
-      translatedContent: currentChapter.translated || '',
-      savedAt: Date.now(),
-      lastReadAt: Date.now(),
-      readingProgress: readingProgress,
-    };
-
-    const savedLibrary = localStorage.getItem('novelLibrary');
-    const library = savedLibrary ? JSON.parse(savedLibrary) : [];
-    const newLibrary = [savedNovel, ...library.filter((n: any) => n.id !== selectedNovel.id)];
-    localStorage.setItem('novelLibrary', JSON.stringify(newLibrary));
-  };
-
   const currentChapter = novelData?.chapters[novelData.currentChapterIndex];
   const translationStats = currentChapter?.report && toTranslationStats(currentChapter.report);
   const translatedContent = currentChapter?.translated || '';
@@ -844,6 +797,21 @@ export default function ReaderPage() {
   );
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelData?.novelId || '');
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
+
+  // A novel that is opened goes to the reader's library, on the server.
+  const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;
+  useEffect(() => {
+    if (!openedNovel || !novelData || !currentUserId()) return;
+    libraryApi.add({
+      novel_id: openedNovel,
+      title: selectedNovel?.titleTh || novelData.title,
+      author: selectedNovel?.authorTh || novelData.author,
+      chapter_number: novelData.chapters[novelData.currentChapterIndex]?.chapter_number,
+    }).catch(err => console.error('Failed to add to the library:', err));
+    // Once for each novel: the chapter reached is kept by the reading progress.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedNovel]);
+
   const novelBookmarks = novelData?.novelId ? getBookmarksForNovel(novelData.novelId) : [];
 
   const handleAddBookmark = async (

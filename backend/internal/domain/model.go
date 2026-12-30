@@ -37,7 +37,17 @@ const (
 // IsAdmin reports whether the user has the admin role.
 func (u *User) IsAdmin() bool { return u != nil && u.Role == RoleAdmin }
 
+// LibraryNovel is what a reader puts in the library. The title comes along because the novel may not be in novels.
+type LibraryNovel struct {
+	NovelID       string `json:"novel_id"`
+	Title         string `json:"title"`
+	Author        string `json:"author"`
+	ChapterNumber int    `json:"chapter_number"`
+}
+
 type UserLibrary struct {
+	Title           string    `json:"title" db:"title"`
+	Author          string    `json:"author" db:"author"`
 	ID              string    `json:"id" db:"id"`
 	UserID          string    `json:"user_id" db:"user_id"`
 	NovelID         string    `json:"novel_id" db:"novel_id"`

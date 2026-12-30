@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/bookreading/backend/internal/domain"
 	"github.com/google/uuid"
@@ -46,6 +49,67 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 
 			if keys, err := NewAPIKeyRepository(db).GetByUserID(ctx, user.ID); err != nil || len(keys) != 0 {
 				t.Fatalf("keys: %d %v", len(keys), err)
+			}
+
+			library := NewUserLibraryRepository(db)
+			must(library.AddToLibrary(ctx, user.ID, domain.LibraryNovel{NovelID: novelID, Title: "stored"}))
+			must(library.AddToLibrary(ctx, user.ID, domain.LibraryNovel{NovelID: "only-at-its-source", Title: "x", Author: "y", ChapterNumber: 7}))
+			must(library.AddToLibrary(ctx, user.ID, domain.LibraryNovel{NovelID: "only-at-its-source", Title: "z", Author: "y"}))
+			saved, err := library.GetUserLibrary(ctx, user.ID)
+			if err != nil || len(saved) != 2 {
+				t.Fatalf("library: %+v %v", saved, err)
+			}
+			for _, n := range saved {
+				if n.NovelID == novelID && (n.LastChapterRead != 2 || n.ReadingProgress != 30) {
+					t.Fatalf("progress is not in the library: %+v", n)
+				}
+				if n.NovelID != novelID && (n.LastChapterRead != 7 || n.Title != "z") {
+					t.Fatalf("unstored novel: %+v", n)
+				}
+			}
+			must(library.RemoveFromLibrary(ctx, user.ID, "only-at-its-source"))
+
+			resets := NewPasswordResetRepository(db)
+			hash, other := strings.Repeat("a", 32)+strings.ReplaceAll(uuid.NewString(), "-", ""), strings.Repeat("b", 32)+strings.ReplaceAll(uuid.NewString(), "-", "")
+			now := time.Now()
+			if made, err := resets.Create(ctx, user.ID, hash, now.Add(time.Hour)); err != nil || !made {
+				t.Fatalf("reset link: %v %v", made, err)
+			}
+			if made, err := resets.Create(ctx, user.ID, other, now.Add(time.Hour)); err != nil || made {
+				t.Fatalf("a second link at once: %v %v", made, err)
+			}
+			if err := resets.Use(ctx, hash, "p", now.Add(2*time.Hour)); !errors.Is(err, domain.ErrNotFound) {
+				t.Fatalf("expired link: %v", err)
+			}
+			must(resets.Drop(ctx, hash)) // not sent: asking again is allowed at once
+			if made, err := resets.Create(ctx, user.ID, hash, now.Add(time.Hour)); err != nil || !made {
+				t.Fatalf("after a failed mail: %v %v", made, err)
+			}
+			if _, reset, err := resets.PasswordState(ctx, user.ID); err != nil || reset {
+				t.Fatalf("never used: %v %v", reset, err)
+			}
+			must(resets.Use(ctx, hash, "new-hash", now))
+			if err := resets.Use(ctx, hash, "p", now); !errors.Is(err, domain.ErrNotFound) {
+				t.Fatalf("used link: %v", err)
+			}
+			if h, reset, err := resets.PasswordState(ctx, user.ID); err != nil || !reset || h != "new-hash" {
+				t.Fatalf("password not set: %v %v", reset, err)
+			}
+
+			paying := &domain.User{ID: uuid.NewString(), Email: uuid.NewString() + "@example.test", Name: "p", SubscriptionPlan: "pro", SubscriptionStatus: "active"}
+			users, sub := NewUserRepository(db), "sub_"+uuid.NewString()
+			must(users.Create(ctx, paying))
+			paying.StripeSubscriptionID = &sub
+			must(users.Update(ctx, paying))
+			if err := users.Delete(ctx, paying.ID); !errors.Is(err, domain.ErrNotFound) {
+				t.Fatalf("deleted while paying: %v", err)
+			}
+			paying.SubscriptionStatus = "canceled"
+			must(users.Update(ctx, paying))
+			must(users.Delete(ctx, paying.ID))
+			must(library.ClearLibrary(ctx, user.ID))
+			if left, err := library.GetUserLibrary(ctx, user.ID); err != nil || len(left) != 0 {
+				t.Fatalf("library not cleared: %v %v", left, err)
 			}
 
 			history := NewNovelUpdateHistoryRepository(db)

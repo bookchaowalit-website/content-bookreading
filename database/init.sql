@@ -108,7 +108,9 @@ CREATE TABLE translation_history (
 CREATE TABLE user_library (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    novel_id VARCHAR(100) NOT NULL REFERENCES novels(id) ON DELETE CASCADE,
+    novel_id VARCHAR(100) NOT NULL, -- no reference: a novel read from its source may not be in novels
+    title VARCHAR(500) NOT NULL DEFAULT '',
+    author VARCHAR(255) NOT NULL DEFAULT '',
     reading_progress FLOAT DEFAULT 0,
     last_chapter_read INTEGER DEFAULT 0,
     is_bookmarked BOOLEAN DEFAULT FALSE,
@@ -367,3 +369,13 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
     UNIQUE(user_id, provider)
 );
 CREATE INDEX IF NOT EXISTS idx_user_api_keys_user_id ON user_api_keys(user_id);
+
+-- Links to choose a new password (same as migration 015)
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);

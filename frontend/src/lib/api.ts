@@ -132,13 +132,13 @@ export interface ExtractedTerm {
   confidence: number;
 }
 
-export interface UserLibrary {
+export interface LibraryNovel {
   id: string;
-  user_id: string;
   novel_id: string;
+  title: string;
+  author: string;
   reading_progress: number;
   last_chapter_read: number;
-  is_bookmarked: boolean;
   saved_at: string;
   last_read_at: string;
 }
@@ -166,6 +166,15 @@ export const authApi = {
     return response.data.data;
   },
 
+  /** The answer is the same whether or not the address has an account. */
+  async forgotPassword(email: string): Promise<void> {
+    await apiClient.post('/api/auth/forgot-password', { email });
+  },
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await apiClient.post('/api/auth/reset-password', { token, password });
+  },
+
   async getMe(): Promise<User> {
     const response = await apiClient.get('/api/users/me');
     return response.data.data;
@@ -181,19 +190,24 @@ export const authApi = {
   },
 };
 
-// Library API
+// Library API: the novels the signed-in reader has opened, kept on the server
 export const libraryApi = {
-  async getLibrary(): Promise<UserLibrary[]> {
+  async list(): Promise<LibraryNovel[]> {
     const response = await apiClient.get('/api/library');
-    return response.data.data;
+    return response.data.data || [];
   },
 
-  async addToLibrary(novelId: string): Promise<void> {
-    await apiClient.post('/api/library', { novel_id: novelId });
+  /** Adding one that is there already only renews its title. */
+  async add(novel: { novel_id: string; title: string; author?: string; chapter_number?: number }): Promise<void> {
+    await apiClient.post('/api/library', novel);
   },
 
-  async removeFromLibrary(novelId: string): Promise<void> {
-    await apiClient.delete(`/api/library?novel_id=${novelId}`);
+  async clear(): Promise<void> {
+    await apiClient.delete('/api/library', { params: { all: true } });
+  },
+
+  async remove(novelId: string): Promise<void> {
+    await apiClient.delete('/api/library', { params: { novel_id: novelId } });
   },
 };
 

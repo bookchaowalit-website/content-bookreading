@@ -18,6 +18,11 @@ type UserUsecase struct {
 	termRepo    domain.UserTerminologyRepository
 	jwtSecret   string
 	jwtExpiry   time.Duration
+
+	// See SetPasswordResets
+	resets domain.PasswordResetRepository
+	mailer domain.Mailer
+	site   string
 }
 
 func NewUserUsecase(
@@ -55,6 +60,8 @@ type Claims struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
 	Plan   string `json:"plan"`
+	// PasswordMark ends the session when the password changes. Empty in sessions from before it existed.
+	PasswordMark string `json:"pwd,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -102,7 +109,6 @@ func (u *UserUsecase) Login(ctx context.Context, input LoginInput) (*AuthRespons
 		log.Printf("[LOGIN] GetByEmail error: %v", err)
 		return nil, errors.New("invalid credentials")
 	}
-	log.Printf("[LOGIN] Found user: id=%s email=%s hash_len=%d", user.ID, user.Email, len(user.PasswordHash))
 
 	// Verify password
 	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password))
@@ -110,7 +116,6 @@ func (u *UserUsecase) Login(ctx context.Context, input LoginInput) (*AuthRespons
 		log.Printf("[LOGIN] Bcrypt compare error: %v", err)
 		return nil, errors.New("invalid credentials")
 	}
-	log.Printf("[LOGIN] Password verified successfully")
 
 	// Generate token
 	token, err := u.generateToken(user)
@@ -150,9 +155,10 @@ func (u *UserUsecase) ValidateToken(tokenString string) (*Claims, error) {
 
 func (u *UserUsecase) generateToken(user *domain.User) (string, error) {
 	claims := &Claims{
-		UserID: user.ID,
-		Email:  user.Email,
-		Plan:   user.SubscriptionPlan,
+		UserID:       user.ID,
+		Email:        user.Email,
+		Plan:         user.SubscriptionPlan,
+		PasswordMark: passwordMark(user.PasswordHash),
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(u.jwtExpiry)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -170,8 +176,12 @@ func (u *UserUsecase) GenerateToken(user *domain.User) (string, error) {
 
 // Library methods
 
-func (u *UserUsecase) AddToLibrary(ctx context.Context, userID, novelID string) error {
-	return u.libraryRepo.AddToLibrary(ctx, userID, novelID)
+func (u *UserUsecase) AddToLibrary(ctx context.Context, userID string, novel domain.LibraryNovel) error {
+	return u.libraryRepo.AddToLibrary(ctx, userID, novel)
+}
+
+func (u *UserUsecase) ClearLibrary(ctx context.Context, userID string) error {
+	return u.libraryRepo.ClearLibrary(ctx, userID)
 }
 
 func (u *UserUsecase) RemoveFromLibrary(ctx context.Context, userID, novelID string) error {

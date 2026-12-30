@@ -30,6 +30,7 @@ export default function MangaTranslatorPage() {
   const { success, error: showError, warning, info: showInfo } = useToast();
 
   // Input mode
+  const [readerReady, setReaderReady] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>('url');
 
   // URL mode state
@@ -124,7 +125,7 @@ export default function MangaTranslatorPage() {
   // URL Mode: Fetch manga info
   const handleFetchManga = async () => {
     if (!mangaUrl.trim()) {
-      warning('Please enter a manga URL');
+      warning('กรุณาวางลิงก์มังงะ');
       return;
     }
     setIsFetching(true);
@@ -139,9 +140,10 @@ export default function MangaTranslatorPage() {
         total_pages: response.total_pages,
         site_name: response.site_name,
       });
-      success(`Found ${response.total_pages} pages from ${response.site_name}`);
+      success(`พบ ${response.total_pages} หน้า จาก ${response.site_name}`);
     } catch (error: any) {
-      showError(`Failed to fetch manga: ${error.response?.data?.detail || error.message}`);
+      console.error('Failed to fetch manga:', error);
+      showError('ดึงมังงะจากลิงก์นี้ไม่สำเร็จ กรุณาตรวจลิงก์แล้วลองใหม่');
     } finally {
       setIsFetching(false);
     }
@@ -150,15 +152,16 @@ export default function MangaTranslatorPage() {
   // URL Mode: Translate with progress
   const handleTranslateUrl = async () => {
     if (!mangaUrl.trim()) {
-      warning('Please enter a URL');
+      warning('กรุณาวางลิงก์มังงะ');
       return;
     }
     if (!openaiKey && !geminiKey) {
-      warning('Please configure API keys in Settings');
+      warning('กรุณาตั้งค่า API Key ในหน้าการตั้งค่าก่อน');
       return;
     }
 
     setIsTranslatingUrl(true);
+    setReaderReady(false);
     setTranslatedPages([]);
     setTranslationProgress({ current: 0, total: fetchedInfo?.total_pages || 0 });
 
@@ -186,16 +189,25 @@ export default function MangaTranslatorPage() {
 
       // Save to sessionStorage for manga reader
       const mangaReaderData = {
-        pages: translatedPages,
-        title: fetchedInfo?.title || 'Translated Manga',
+        pages: response.pages.filter(page => !page.error),
+        title: fetchedInfo?.title || 'มังงะที่แปลแล้ว',
         totalPages: response.pages.length,
         translatedAt: Date.now(),
       };
-      sessionStorage.setItem('mangaReaderData', JSON.stringify(mangaReaderData));
+      try {
+        sessionStorage.setItem('mangaReaderData', JSON.stringify(mangaReaderData));
+        setReaderReady(true);
+      } catch {
+        sessionStorage.removeItem('mangaReaderData'); // Not the last manga in place of this one
+        warning('รูปใหญ่เกินกว่าจะเปิดในหน้าอ่านมังงะ อ่านในหน้านี้ได้เลย');
+      }
 
-      success(`Translation complete! ${response.pages.length} pages translated`);
+      const failed = response.pages.length - mangaReaderData.pages.length;
+      if (failed) warning(`แปลได้ ${mangaReaderData.pages.length} หน้า ไม่สำเร็จ ${failed} หน้า`);
+      else success(`แปลเสร็จแล้ว ${response.pages.length} หน้า`);
     } catch (error: any) {
-      showError(`Translation failed: ${error.response?.data?.detail || error.message}`);
+      console.error('Translation failed:', error);
+      showError('แปลไม่สำเร็จ กรุณาตรวจ API Key แล้วลองใหม่อีกครั้ง');
     } finally {
       setIsTranslatingUrl(false);
     }
@@ -221,9 +233,9 @@ export default function MangaTranslatorPage() {
           preview,
         });
 
-        if (newImages.length === files.length) {
+        if (newImages.length === Array.from(files).filter(f => f.type.startsWith('image/')).length) {
           setImages((prev) => [...prev, ...newImages]);
-          success(`${newImages.length} images added`);
+          success(`เพิ่มแล้ว ${newImages.length} รูป`);
         }
       };
       reader.readAsDataURL(file);
@@ -241,11 +253,11 @@ export default function MangaTranslatorPage() {
 
   const translateAllImages = async () => {
     if (images.length === 0) {
-      warning('Please upload images first');
+      warning('กรุณาเพิ่มรูปก่อน');
       return;
     }
     if (!openaiKey && !geminiKey) {
-      warning('Please configure API keys in Settings');
+      warning('กรุณาตั้งค่า API Key ในหน้าการตั้งค่าก่อน');
       return;
     }
 
@@ -275,9 +287,10 @@ export default function MangaTranslatorPage() {
 
         setResults([...newResults]);
       }
-      success(`All ${images.length} images translated!`);
+      success(`แปลครบ ${images.length} รูปแล้ว`);
     } catch (error: any) {
-      showError(`Translation failed: ${error.response?.data?.detail || error.message}`);
+      console.error('Translation failed:', error);
+      showError('แปลไม่สำเร็จ กรุณาตรวจ API Key แล้วลองใหม่อีกครั้ง');
     } finally {
       setIsTranslating(false);
       setTranslationProgress(null);
@@ -301,11 +314,11 @@ export default function MangaTranslatorPage() {
   };
 
   const languageLabels = {
-    en: 'English → Thai',
-    ko: 'Korean (Manhwa)',
-    ja: 'Japanese (Manga)',
-    zh: 'Chinese (Manhua)',
-    'zh-TW': 'Traditional Chinese',
+    en: 'อังกฤษ',
+    ko: 'เกาหลี (มันฮวา)',
+    ja: 'ญี่ปุ่น (มังงะ)',
+    zh: 'จีน (ม่านฮวา)',
+    'zh-TW': 'จีนตัวเต็ม',
   };
 
   const hasApiKeys = openaiKey || geminiKey;
@@ -315,24 +328,24 @@ export default function MangaTranslatorPage() {
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-          <Palette size={24} className="inline mr-2" />Manga/Manhwa Translator
+          <Palette size={24} className="inline mr-2" />แปลมังงะ
         </h1>
         <p className="text-gray-600 dark:text-gray-400">
-          Paste a manga URL to read translated, or upload images manually.
+          วางลิงก์มังงะเพื่ออ่านฉบับแปล หรือเพิ่มรูปเอง
         </p>
 
         {/* Health status */}
         {healthStatus && (
           <div className="mt-3 flex flex-wrap gap-3 text-sm">
             <span className={`px-2 py-1 rounded ${healthStatus.ocr_available ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-              OCR: {healthStatus.ocr_available ? '✓' : '✗'}
+              อ่านตัวหนังสือในรูป: {healthStatus.ocr_available ? 'พร้อม' : 'ยังใช้ไม่ได้'}
             </span>
             <span className={`px-2 py-1 rounded ${hasApiKeys ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-              API Keys: {hasApiKeys ? '✓' : 'Setup Required'}
+              API Key: {hasApiKeys ? 'พร้อม' : 'ยังไม่ได้ตั้งค่า'}
             </span>
             {!hasApiKeys && (
               <a href="/app/settings" className="px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">
-                Go to Settings →
+                ไปที่การตั้งค่า →
               </a>
             )}
           </div>
@@ -348,7 +361,7 @@ export default function MangaTranslatorPage() {
             : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
             }`}
         >
-          <Link2 size={18} className="inline mr-2" />Paste URL (Easy)
+          <Link2 size={18} className="inline mr-2" />วางลิงก์
         </button>
         <button
           onClick={() => setInputMode('upload')}
@@ -357,7 +370,7 @@ export default function MangaTranslatorPage() {
             : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
             }`}
         >
-          <Upload size={18} className="inline mr-2" />Upload Images
+          <Upload size={18} className="inline mr-2" />เพิ่มรูปเอง
         </button>
       </div>
 
@@ -365,9 +378,10 @@ export default function MangaTranslatorPage() {
       <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 mb-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Source Language</label>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">ภาษาต้นฉบับ</label>
             <select
               value={sourceLang}
+              aria-label="ภาษาต้นฉบับ"
               onChange={(e) => setSourceLang(e.target.value as SourceLanguage)}
               className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
@@ -378,9 +392,10 @@ export default function MangaTranslatorPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">AI Provider</label>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">ผู้ให้บริการ AI</label>
             <select
               value={provider}
+              aria-label="ผู้ให้บริการ AI"
               onChange={(e) => setProvider(e.target.value as Provider)}
               className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
@@ -390,29 +405,31 @@ export default function MangaTranslatorPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Render Style</label>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">วิธีวางคำแปล</label>
             <select
               value={renderStyle}
+              aria-label="วิธีวางคำแปล"
               onChange={(e) => setRenderStyle(e.target.value as RenderStyle)}
               className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
-              <option value="overlay">Overlay</option>
-              <option value="inpaint">Replace Text</option>
-              <option value="side_by_side">Side by Side</option>
+              <option value="overlay">วางทับ</option>
+              <option value="inpaint">แทนที่ข้อความเดิม</option>
+              <option value="side_by_side">เทียบข้างกัน</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tone</label>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">น้ำเสียง</label>
             <select
               value={tone}
+              aria-label="น้ำเสียง"
               onChange={(e) => setTone(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
             >
-              <option value="casual">Casual</option>
-              <option value="serious">Serious</option>
-              <option value="comedy">Comedy</option>
-              <option value="action">Action</option>
+              <option value="casual">เป็นกันเอง</option>
+              <option value="serious">จริงจัง</option>
+              <option value="comedy">ตลก</option>
+              <option value="action">แอ็กชัน</option>
             </select>
           </div>
         </div>
@@ -422,7 +439,7 @@ export default function MangaTranslatorPage() {
       {inputMode === 'url' && (
         <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            <Link2 size={20} className="inline mr-2" />Paste Manga URL
+            <Link2 size={20} className="inline mr-2" />วางลิงก์มังงะ
           </h2>
 
           <div className="flex gap-3">
@@ -430,11 +447,13 @@ export default function MangaTranslatorPage() {
               type="url"
               value={mangaUrl}
               onChange={(e) => setMangaUrl(e.target.value)}
-              placeholder="https://mangadex.org/chapter/... or https://bato.to/title/..."
-              className="flex-1 px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
+              placeholder="https://mangadex.org/chapter/..."
+              aria-label="ลิงก์มังงะ"
+              className="min-w-0 flex-1 px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
             />
             <button
               onClick={handleFetchManga}
+              aria-label="ค้นหามังงะจากลิงก์"
               disabled={isFetching || !mangaUrl.trim()}
               className="px-6 py-3 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-xl font-medium disabled:opacity-50"
             >
@@ -443,7 +462,7 @@ export default function MangaTranslatorPage() {
           </div>
 
           <div className="mt-3 text-sm text-gray-500 dark:text-gray-400">
-            <span className="font-medium">Supported:</span> MangaDex, Bato.to, MangaKakalot, Toonily, Asura Scans, Webtoons, and more
+            <span className="font-medium">รองรับ:</span> MangaDex, Bato.to, MangaKakalot, Toonily, Asura Scans, Webtoons และอื่นๆ
           </div>
 
           {fetchedInfo && (
@@ -452,7 +471,7 @@ export default function MangaTranslatorPage() {
                 <div>
                   <h3 className="font-semibold text-green-900 dark:text-green-100">{fetchedInfo.title}</h3>
                   <p className="text-sm text-green-700 dark:text-green-300">
-                    {fetchedInfo.site_name} • {fetchedInfo.total_pages} pages
+                    {fetchedInfo.site_name} • {fetchedInfo.total_pages} หน้า
                   </p>
                 </div>
                 <button
@@ -463,7 +482,7 @@ export default function MangaTranslatorPage() {
                     : 'bg-blue-600 hover:bg-blue-700 text-white'
                     }`}
                 >
-                  {isTranslatingUrl ? <Loader2 size={20} className="inline mr-2 animate-spin" /> : <Globe size={20} className="inline mr-2" />} {isTranslatingUrl ? 'Translating...' : 'Translate to Thai'}
+                  {isTranslatingUrl ? <Loader2 size={20} className="inline mr-2 animate-spin" /> : <Globe size={20} className="inline mr-2" />} {isTranslatingUrl ? 'กำลังแปล...' : 'แปลเป็นไทย'}
                 </button>
               </div>
             </div>
@@ -475,7 +494,7 @@ export default function MangaTranslatorPage() {
                 <div className="flex-1">
                   <div className="flex justify-between mb-2">
                     <span className="font-medium text-blue-900 dark:text-blue-100">
-                      Translating... {translationProgress.current}/{translationProgress.total} pages
+                      กำลังแปล {translationProgress.current}/{translationProgress.total} หน้า
                     </span>
                     <span className="text-sm text-blue-700 dark:text-blue-300">
                       {Math.round((translationProgress.current / translationProgress.total) * 100)}%
@@ -490,7 +509,7 @@ export default function MangaTranslatorPage() {
                 </div>
               </div>
               <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
-                <Lightbulb size={14} className="inline mr-1" /> Translated pages appear below as they complete!
+                <Lightbulb size={14} className="inline mr-1" /> หน้าที่แปลเสร็จจะขึ้นด้านล่าง
               </p>
             </div>
           )}
@@ -510,10 +529,10 @@ export default function MangaTranslatorPage() {
           >
             <div className="mb-3"><Upload size={48} className="mx-auto text-gray-400" /></div>
             <p className="text-gray-600 dark:text-gray-400 mb-2">
-              Drag and drop manga images here, or click to select
+              ลากรูปมาวางที่นี่ หรือกดเพื่อเลือกรูป
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-500">
-              Supports PNG, JPG, WEBP • Multiple files allowed
+              รองรับ PNG, JPG, WEBP • เลือกได้หลายรูป
             </p>
             <input
               ref={fileInputRef}
@@ -529,13 +548,13 @@ export default function MangaTranslatorPage() {
             <div className="mt-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm text-gray-600 dark:text-gray-400">
-                  {images.length} images uploaded
+                  เพิ่มแล้ว {images.length} รูป
                 </span>
                 <button
                   onClick={clearAll}
                   className="text-sm text-red-600 dark:text-red-400 hover:underline"
                 >
-                  Clear All
+                  ล้างทั้งหมด
                 </button>
               </div>
 
@@ -544,11 +563,12 @@ export default function MangaTranslatorPage() {
                   <div key={image.id} className="relative group">
                     <img
                       src={image.preview}
-                      alt="Uploaded manga"
+                      alt="รูปที่เพิ่ม"
                       className="w-full h-24 object-cover rounded-lg border border-gray-200 dark:border-gray-700"
                     />
                     <button
                       onClick={() => setImages(prev => prev.filter(img => img.id !== image.id))}
+                      aria-label="เอารูปนี้ออก"
                       className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs"
                     >
                       ✕
@@ -565,7 +585,7 @@ export default function MangaTranslatorPage() {
                   : 'bg-blue-600 hover:bg-blue-700 text-white'
                   }`}
               >
-                {isTranslating ? <><Loader2 size={20} className="inline mr-2 animate-spin" />Translating {translationProgress?.current || 0}/{images.length}...</> : <><Globe size={20} className="inline mr-2" />Translate to Thai</>}
+                {isTranslating ? <><Loader2 size={20} className="inline mr-2 animate-spin" />กำลังแปล {translationProgress?.current || 0}/{images.length}</> : <><Globe size={20} className="inline mr-2" />แปลเป็นไทย</>}
               </button>
             </div>
           )}
@@ -580,38 +600,38 @@ export default function MangaTranslatorPage() {
               <div>
                 <h2 className="font-semibold text-gray-900 dark:text-white">{fetchedInfo?.title}</h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                  {translatedPages.length} / {fetchedInfo?.total_pages || translatedPages.length} pages
-                  {isTranslatingUrl && <span className="ml-2 text-blue-600 dark:text-blue-400 animate-pulse">• translating...</span>}
+                  {translatedPages.length} / {fetchedInfo?.total_pages || translatedPages.length} หน้า
+                  {isTranslatingUrl && <span className="ml-2 text-blue-600 dark:text-blue-400 animate-pulse">• กำลังแปล</span>}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <a
+                {readerReady && <a
                   href="/app/manga-reader"
                   className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg text-sm font-medium hover:opacity-90 transition-opacity flex items-center gap-2"
                 >
-                  <BookOpen size={16} /> เปิดใน Reader
-                </a>
+                  <BookOpen size={16} /> เปิดหน้าอ่าน
+                </a>}
                 <button
                   onClick={() => setCurrentView('original')}
                   className={`px-3 py-1 rounded-lg text-sm ${currentView === 'original' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}
                 >
-                  Original
+                  ต้นฉบับ
                 </button>
                 <button
                   onClick={() => setCurrentView('translated')}
                   className={`px-3 py-1 rounded-lg text-sm ${currentView === 'translated' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'}`}
                 >
-                  Translated
+                  คำแปล
                 </button>
                 {!isTranslatingUrl && translatedPages.length > 0 && (
                   <button
                     onClick={() => {
                       translatedPages.forEach(p => downloadImage(currentView === 'original' ? p.original_base64 : p.translated_base64, `page-${p.page_number}.png`));
-                      showInfo(`Downloading ${translatedPages.length} images...`);
+                      showInfo(`กำลังดาวน์โหลด ${translatedPages.length} รูป`);
                     }}
                     className="px-3 py-1 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 flex items-center gap-1"
                   >
-                    <Download size={14} /> Download All
+                    <Download size={14} /> ดาวน์โหลดทั้งหมด
                   </button>
                 )}
               </div>
@@ -647,7 +667,7 @@ export default function MangaTranslatorPage() {
               <div key={page.page_number || index} className="w-full max-w-3xl mb-1 relative">
                 <img
                   src={`data:image/png;base64,${currentView === 'original' ? page.original_base64 : page.translated_base64}`}
-                  alt={`Page ${page.page_number}`}
+                  alt={`หน้า ${page.page_number}`}
                   className="w-full"
                 />
                 <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
@@ -660,7 +680,7 @@ export default function MangaTranslatorPage() {
               <div className="w-full max-w-3xl py-20 flex items-center justify-center bg-gray-200 dark:bg-gray-700">
                 <div className="text-center">
                   <div className="mb-3"><Loader2 size={48} className="mx-auto animate-spin text-gray-500 dark:text-gray-400" /></div>
-                  <p className="text-gray-600 dark:text-gray-400">Translating next page...</p>
+                  <p className="text-gray-600 dark:text-gray-400">กำลังแปลหน้าถัดไป</p>
                 </div>
               </div>
             )}
@@ -672,15 +692,15 @@ export default function MangaTranslatorPage() {
       {results.length > 0 && inputMode === 'upload' && (
         <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Translation Results</h2>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">ผลการแปล</h2>
             <button
               onClick={() => {
                 results.forEach((r, i) => downloadImage(r.translatedBase64, `translated-${i}.png`));
-                showInfo(`Downloading ${results.length} images...`);
+                showInfo(`กำลังดาวน์โหลด ${results.length} รูป`);
               }}
               className="px-3 py-1 rounded-lg bg-green-600 text-white text-sm flex items-center gap-1"
             >
-              <Download size={14} /> Download All
+              <Download size={14} /> ดาวน์โหลดทั้งหมด
             </button>
           </div>
 
@@ -689,16 +709,16 @@ export default function MangaTranslatorPage() {
               <div key={result.imageId} className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
                 <img
                   src={`data:image/png;base64,${result.translatedBase64}`}
-                  alt={`Translated ${idx + 1}`}
+                  alt={`คำแปลหน้า ${idx + 1}`}
                   className="w-full"
                 />
                 <div className="p-2 bg-gray-50 dark:bg-gray-800 flex justify-between">
-                  <span className="text-sm text-gray-600 dark:text-gray-400">Page {idx + 1}</span>
+                  <span className="text-sm text-gray-600 dark:text-gray-400">หน้า {idx + 1}</span>
                   <button
                     onClick={() => downloadImage(result.translatedBase64, `page-${idx + 1}.png`)}
                     className="text-sm text-blue-600 dark:text-blue-400"
                   >
-                    Download
+                    ดาวน์โหลด
                   </button>
                 </div>
               </div>
@@ -709,11 +729,11 @@ export default function MangaTranslatorPage() {
 
       {/* Instructions */}
       <div className="mt-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4">
-        <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2"><Lightbulb size={18} className="inline mr-2" />How to use</h3>
+        <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2"><Lightbulb size={18} className="inline mr-2" />วิธีใช้</h3>
         <div className="text-sm text-blue-700 dark:text-blue-300 space-y-1">
-          <p><strong>Easy Mode:</strong> Paste a manga URL → Click Translate → Read in webtoon-style reader</p>
-          <p><strong>Manual Mode:</strong> Upload images → Translate → Download results</p>
-          <p className="mt-2"><AlertTriangle size={14} className="inline mr-1" /> Requires API keys configured in <a href="/app/settings" className="underline">Settings</a></p>
+          <p><strong>วางลิงก์:</strong> วางลิงก์มังงะ → กดแปลเป็นไทย → เปิดหน้าอ่าน</p>
+          <p><strong>เพิ่มรูปเอง:</strong> เพิ่มรูป → แปล → ดาวน์โหลดผล</p>
+          <p className="mt-2"><AlertTriangle size={14} className="inline mr-1" /> ต้องตั้งค่า API Key ใน<a href="/app/settings" className="underline">การตั้งค่า</a>ก่อน</p>
         </div>
       </div>
     </div>

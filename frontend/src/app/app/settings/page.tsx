@@ -1,6 +1,6 @@
 'use client';
 
-import { authApi } from '@/lib/api';
+import { authApi, libraryApi } from '@/lib/api';
 import { signOut } from '@/lib/session';
 import { useTheme } from '@/providers/ThemeProvider';
 import { useState, useEffect } from 'react';
@@ -202,12 +202,17 @@ export default function SettingsPage() {
     }
   };
 
-  const handleClearData = () => {
-    if (confirm('คุณแน่ใจหรือไม่ที่จะล้างข้อมูลทั้งหมด?')) {
-      localStorage.removeItem('novelLibrary');
-      localStorage.removeItem('customTerminology');
-      success('ล้างข้อมูลแล้ว');
+  const handleClearData = async () => {
+    if (!confirm('ล้างไลบรารีของบัญชีนี้ทุกเครื่อง และคำศัพท์ที่ตั้งไว้ในเบราว์เซอร์นี้?')) return;
+    localStorage.removeItem('novelLibrary');
+    try {
+      await libraryApi.clear();
+    } catch {
+      error('ล้างไลบรารีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
     }
+    localStorage.removeItem('customTerminology');
+    success('ล้างข้อมูลแล้ว');
   };
 
   return (

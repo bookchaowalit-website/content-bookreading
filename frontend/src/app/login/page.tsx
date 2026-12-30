@@ -148,7 +148,7 @@ export default function LoginPage() {
                 <input type="checkbox" className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                 <span className="text-sm text-gray-600 dark:text-gray-400">จดจำฉัน</span>
               </label>
-              <Link href="/contact" className="inline-flex min-h-[28px] items-center text-sm text-blue-600 dark:text-blue-400 hover:underline">
+              <Link href="/forgot-password" className="inline-flex min-h-[28px] items-center text-sm text-blue-600 dark:text-blue-400 hover:underline">
                 ลืมรหัสผ่าน?
               </Link>
             </div>
