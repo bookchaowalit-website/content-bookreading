@@ -22,16 +22,20 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 
 const settings = () => JSON.parse(store.get('appSettings') ?? '{}');
-const account = (...providers: string[]) =>
-  mocks.get.mockResolvedValue({ data: { data: providers.map(provider => ({ provider, key_prefix: 'example' })) } });
+// An account that remembers which keys it has
+const account = (...providers: string[]) => {
+  const has = new Set(providers);
+  mocks.get.mockImplementation(async () => ({ data: { data: [...has].map(provider => ({ provider, key_prefix: 'example' })) } }));
+  mocks.post.mockImplementation(async (_url, body) => void has.add(body.provider));
+  mocks.delete.mockImplementation(async (_url, { params }) => void has.delete(params.provider));
+  return has;
+};
 const save = () => fireEvent.click(screen.getByRole('button', { name: /บันทึกการตั้งค่า/ }));
 
 describe('AI keys in settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     store.clear();
-    mocks.post.mockResolvedValue({});
-    mocks.delete.mockResolvedValue({});
   });
   afterEach(cleanup);
 
@@ -39,7 +43,7 @@ describe('AI keys in settings', () => {
     account();
     store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before', fontSize: 'large' }));
     render(<SettingsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายคีย์ OpenAI เข้าบัญชีนี้' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายเข้าบัญชีนี้ คีย์ OpenAI' }));
     await screen.findByText('✓ เก็บในบัญชีแล้ว');
     expect(mocks.post).toHaveBeenCalledExactlyOnceWith('/api/settings/api-keys', { provider: 'openai', api_key: 'kept-here-before' });
     expect(settings()).toMatchObject({ fontSize: 'large' });
@@ -52,7 +56,7 @@ describe('AI keys in settings', () => {
     mocks.post.mockRejectedValue({ response: { status: 500 } });
     store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before' }));
     render(<SettingsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายคีย์ OpenAI เข้าบัญชีนี้' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายเข้าบัญชีนี้ คีย์ OpenAI' }));
     await waitFor(() => expect(mocks.error).toHaveBeenCalled());
     expect(settings().openaiApiKey).toBe('kept-here-before');
     expect(mocks.success).not.toHaveBeenCalled();
@@ -62,7 +66,7 @@ describe('AI keys in settings', () => {
     account();
     store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before' }));
     render(<SettingsPage />);
-    await screen.findByText(/อยู่ในเครื่องนี้เท่านั้น/);
+    await screen.findByText(/คีย์อยู่ในเครื่องนี้เท่านั้น/);
     save();
     await waitFor(() => expect(mocks.success).toHaveBeenCalled());
     expect(mocks.post).not.toHaveBeenCalled();
@@ -79,12 +83,26 @@ describe('AI keys in settings', () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it('removes a key from the account', async () => {
+  it('does not move an old key over one another device saved meanwhile', async () => {
+    const has = account();
+    store.set('appSettings', JSON.stringify({ openaiApiKey: 'older' }));
+    render(<SettingsPage />);
+    const move = await screen.findByRole('button', { name: 'ย้ายเข้าบัญชีนี้ คีย์ OpenAI' });
+    has.add('openai');
+    fireEvent.click(move);
+    await screen.findByText('✓ เก็บในบัญชีแล้ว');
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(settings().openaiApiKey).toBe('older');
+  });
+
+  it('removes a key from the account, and not another one in this browser', async () => {
     account('openai');
+    store.set('appSettings', JSON.stringify({ openaiApiKey: 'someone else' }));
     vi.stubGlobal('confirm', () => true);
     render(<SettingsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'ลบคีย์ OpenAI' }));
     await waitFor(() => expect(screen.queryByText('✓ เก็บในบัญชีแล้ว')).toBeNull());
+    expect(settings().openaiApiKey).toBe('someone else');
     expect(mocks.delete).toHaveBeenCalledWith('/api/settings/api-keys', { params: { provider: 'openai' } });
   });
 });

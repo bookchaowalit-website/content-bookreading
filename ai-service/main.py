@@ -2934,10 +2934,11 @@ async def translate_manga_from_url(request: MangaTranslateURLRequest):
                     })
                     continue
                 except Exception as e:
-                    print(f"Failed to translate page {page_info.page_number}: {e}")
+                    # A provider's message can quote the reader's key: only the kind of error is told
+                    print(f"Failed to translate page {page_info.page_number}: {type(e).__name__}")
                     results.append({
                         "page_number": page_info.page_number,
-                        "error": str(e),
+                        "error": type(e).__name__,
                     })
 
         return {

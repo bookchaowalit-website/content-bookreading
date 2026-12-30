@@ -1,7 +1,7 @@
 'use client';
 
 import { authApi, libraryApi } from '@/lib/api';
-import { accountKeysApi, browserKeys } from '@/lib/aiKeys';
+import { accountKeysApi, browserKeys, HAS_ACCOUNT_KEYS, setBrowserKey } from '@/lib/aiKeys';
 import { signOut } from '@/lib/session';
 import type { AIProvider } from '@/lib/translationResult';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -41,12 +41,20 @@ export default function SettingsPage() {
   const [keysHere, setKeysHere] = useState<Partial<Record<AIProvider, string>>>({});
   const setKeyField = { openai: setOpenaiApiKey, gemini: setGeminiApiKey };
 
-  useEffect(() => {
-    accountKeysApi.list().then(account => {
-      setAccountKeys(account);
+  const loadKeys = async () => {
+    try {
+      const account = await accountKeysApi.list();
       const { openaiApiKey, geminiApiKey } = browserKeys();
+      setAccountKeys(account);
       setKeysHere({ openai: account.openai ? undefined : openaiApiKey, gemini: account.gemini ? undefined : geminiApiKey });
-    }).catch(() => error('โหลด API Key ที่บันทึกไว้ไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่'));
+      return account;
+    } catch {
+      error('โหลด API Key ที่บันทึกไว้ไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่');
+    }
+  };
+
+  useEffect(() => {
+    loadKeys();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -60,9 +68,21 @@ export default function SettingsPage() {
       return false;
     }
     setKeyField[provider]('');
-    setKeysHere(here => ({ ...here, [provider]: undefined }));
-    setAccountKeys(keys => ({ ...keys, [provider]: key.slice(0, 8) }));
+    await loadKeys();
     return true;
+  };
+
+  const handleMoveApiKey = async (provider: AIProvider) => {
+    const account = await loadKeys(); // another device may have saved a newer key since
+    if (!account) return;
+    if (account[provider]) info('บัญชีนี้มีคีย์อยู่แล้ว จึงไม่ได้ย้ายคีย์เดิมมาทับ');
+    else if (await handleSaveApiKey(provider, keysHere[provider]!)) success('ย้ายคีย์เข้าบัญชีแล้ว ใช้ได้ทุกเครื่อง');
+  };
+
+  const handleForgetApiKeyHere = (provider: AIProvider) => {
+    if (!confirm('ลบคีย์นี้ออกจากเครื่องนี้? คีย์นี้ไม่ได้เก็บอยู่ในบัญชี')) return;
+    setBrowserKey(provider);
+    setKeysHere(here => ({ ...here, [provider]: undefined }));
   };
 
   const handleRemoveApiKey = async (provider: AIProvider) => {
@@ -73,7 +93,7 @@ export default function SettingsPage() {
       error('ลบ API Key ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       return;
     }
-    setAccountKeys(keys => ({ ...keys, [provider]: undefined }));
+    await loadKeys();
     success('ลบ API Key แล้ว');
   };
 
@@ -94,16 +114,24 @@ export default function SettingsPage() {
       )}
       {keysHere[provider] && (
         <>
-          <span className="text-amber-800 dark:text-amber-300">มีคีย์เดิมอยู่ในเครื่องนี้เท่านั้น</span>
+          <span className="text-amber-800 dark:text-amber-300">คีย์อยู่ในเครื่องนี้เท่านั้น</span>
+          {HAS_ACCOUNT_KEYS && (
+            <button
+              type="button"
+              onClick={() => handleMoveApiKey(provider)}
+              aria-label={`ย้ายเข้าบัญชีนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+              className="inline-flex min-h-11 items-center px-2 text-blue-700 hover:underline dark:text-blue-400"
+            >
+              ย้ายเข้าบัญชีนี้
+            </button>
+          )}
           <button
             type="button"
-            onClick={async () => {
-              if (await handleSaveApiKey(provider, keysHere[provider]!)) success('ย้ายคีย์เข้าบัญชีแล้ว ใช้ได้ทุกเครื่อง');
-            }}
-            aria-label={`ย้ายคีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'} เข้าบัญชีนี้`}
-            className="inline-flex min-h-11 items-center px-2 text-blue-700 hover:underline dark:text-blue-400"
+            onClick={() => handleForgetApiKeyHere(provider)}
+            aria-label={`ลบจากเครื่องนี้ คีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
           >
-            ย้ายเข้าบัญชีนี้
+            ลบจากเครื่องนี้
           </button>
         </>
       )}
