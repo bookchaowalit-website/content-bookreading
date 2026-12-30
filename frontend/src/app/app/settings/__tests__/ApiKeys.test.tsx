@@ -35,12 +35,11 @@ describe('AI keys in settings', () => {
   });
   afterEach(cleanup);
 
-  it('moves a key from this browser to the account on save', async () => {
+  it('moves a key from this browser to the account when asked', async () => {
     account();
     store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before', fontSize: 'large' }));
     render(<SettingsPage />);
-    await screen.findByText(/อยู่ในเครื่องนี้เท่านั้น/);
-    save();
+    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายคีย์ OpenAI เข้าบัญชีนี้' }));
     await screen.findByText('✓ เก็บในบัญชีแล้ว');
     expect(mocks.post).toHaveBeenCalledExactlyOnceWith('/api/settings/api-keys', { provider: 'openai', api_key: 'kept-here-before' });
     expect(settings()).toMatchObject({ fontSize: 'large' });
@@ -53,11 +52,21 @@ describe('AI keys in settings', () => {
     mocks.post.mockRejectedValue({ response: { status: 500 } });
     store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before' }));
     render(<SettingsPage />);
-    await screen.findByText(/อยู่ในเครื่องนี้เท่านั้น/);
-    save();
+    fireEvent.click(await screen.findByRole('button', { name: 'ย้ายคีย์ OpenAI เข้าบัญชีนี้' }));
     await waitFor(() => expect(mocks.error).toHaveBeenCalled());
     expect(settings().openaiApiKey).toBe('kept-here-before');
     expect(mocks.success).not.toHaveBeenCalled();
+  });
+
+  it('leaves it alone when other settings are saved: it may be another reader\'s', async () => {
+    account();
+    store.set('appSettings', JSON.stringify({ openaiApiKey: 'kept-here-before' }));
+    render(<SettingsPage />);
+    await screen.findByText(/อยู่ในเครื่องนี้เท่านั้น/);
+    save();
+    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(settings().openaiApiKey).toBe('kept-here-before');
   });
 
   it('never puts an old key over the one in the account', async () => {

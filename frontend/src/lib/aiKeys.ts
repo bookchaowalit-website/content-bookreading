@@ -18,9 +18,9 @@ export function browserKeys(): BrowserKeys {
   }
 }
 
-export function forgetBrowserKey(provider: AIProvider): void {
+function setBrowserKey(provider: AIProvider, key?: string): void {
   const settings = JSON.parse(localStorage.getItem('appSettings') || '{}');
-  delete settings[FIELD[provider]];
+  settings[FIELD[provider]] = key; // undefined takes it out
   localStorage.setItem('appSettings', JSON.stringify(settings));
 }
 
@@ -31,11 +31,15 @@ export const accountKeysApi = {
     const { data } = await apiClient.get('/api/settings/api-keys');
     return Object.fromEntries((data.data ?? []).map((k: { provider: string; key_prefix: string }) => [k.provider, k.key_prefix]));
   },
+  /** Keeps a key in the account and takes the old one out of this browser. */
   async save(provider: AIProvider, key: string): Promise<void> {
+    if (!AI_PROXY_PATH) return setBrowserKey(provider, key);
     await apiClient.post('/api/settings/api-keys', { provider, api_key: key });
+    setBrowserKey(provider);
   },
   async remove(provider: AIProvider): Promise<void> {
-    await apiClient.delete('/api/settings/api-keys', { params: { provider } });
+    if (AI_PROXY_PATH) await apiClient.delete('/api/settings/api-keys', { params: { provider } });
+    setBrowserKey(provider);
   },
 };
 

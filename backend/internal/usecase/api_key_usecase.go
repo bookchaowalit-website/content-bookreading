@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"slices"
 
@@ -13,6 +14,10 @@ import (
 
 // ErrAPIKeyStorage means keys cannot be kept safely (no usable API_KEY_ENCRYPTION_KEY).
 var ErrAPIKeyStorage = errors.New("API key storage is not available")
+
+// errAPIKeyUnreadable means the stored value cannot be used: made with another
+// encryption key, or not a key. The user has to enter theirs again.
+var errAPIKeyUnreadable = errors.New("stored API key is unreadable")
 
 // Providers whose keys a user can store
 var apiKeyProviders = []string{"openai", "gemini"}
@@ -68,13 +73,21 @@ func (uc *APIKeyUseCase) SaveAPIKey(ctx context.Context, userID, provider, apiKe
 	return uc.repo.Upsert(ctx, key)
 }
 
-// GetAPIKeyPrefixes returns the key prefixes (not actual keys) for display
+// GetAPIKeyPrefixes returns the prefixes (not actual keys) of the keys that can be used, for display
 func (uc *APIKeyUseCase) GetAPIKeyPrefixes(ctx context.Context, userID string) ([]domain.UserAPIKey, error) {
 	if userID == "" {
 		return nil, errors.New("user_id is required")
 	}
 
-	return uc.repo.GetByUserID(ctx, userID)
+	rows, err := uc.repo.GetByUserID(ctx, userID)
+	if err != nil || len(rows) == 0 {
+		return rows, err
+	}
+	usable, err := uc.GetAPIKeys(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(row domain.UserAPIKey) bool { return usable[row.Provider] == "" }), nil
 }
 
 // GetAPIKey retrieves the actual API key (for server-side use only)
@@ -93,17 +106,24 @@ func (uc *APIKeyUseCase) GetAPIKey(ctx context.Context, userID, provider string)
 
 	decryptedKey, err := crypto.Decrypt(key.EncryptedKey)
 	if err != nil {
-		return "", fmt.Errorf("stored %s key: %w", provider, err)
+		return "", fmt.Errorf("%w (%s): %v", errAPIKeyUnreadable, provider, err)
+	}
+	if !allowedShape.MatchString(decryptedKey) {
+		return "", fmt.Errorf("%w (%s)", errAPIKeyUnreadable, provider)
 	}
 
 	return decryptedKey, nil
 }
 
-// GetAPIKeys retrieves every key the user stored, by provider (for server-side use only)
+// GetAPIKeys retrieves every usable key of the user, by provider (for server-side use only)
 func (uc *APIKeyUseCase) GetAPIKeys(ctx context.Context, userID string) (map[string]string, error) {
 	keys := map[string]string{}
 	for _, provider := range apiKeyProviders {
 		key, err := uc.GetAPIKey(ctx, userID, provider)
+		if errors.Is(err, errAPIKeyUnreadable) {
+			log.Printf("[WARN] %v", err)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

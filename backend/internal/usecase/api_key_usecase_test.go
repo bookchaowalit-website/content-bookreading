@@ -21,8 +21,13 @@ func (m memoryAPIKeys) Upsert(_ context.Context, k *domain.UserAPIKey) error {
 	m[k.UserID+"/"+k.Provider] = *k
 	return nil
 }
-func (m memoryAPIKeys) GetByUserID(context.Context, string) ([]domain.UserAPIKey, error) {
-	return nil, nil
+func (m memoryAPIKeys) GetByUserID(_ context.Context, user string) (rows []domain.UserAPIKey, _ error) {
+	for _, k := range m {
+		if k.UserID == user {
+			rows = append(rows, k)
+		}
+	}
+	return rows, nil
 }
 func (m memoryAPIKeys) GetByKeyPrefix(_ context.Context, user, provider string) (*domain.UserAPIKey, error) {
 	if k, ok := m[user+"/"+provider]; ok {
@@ -52,10 +57,17 @@ func TestAPIKeysAreStoredEncryptedPerUser(t *testing.T) {
 	if keys, err := uc.GetAPIKeys(ctx, "bob"); err != nil || len(keys) != 0 {
 		t.Fatalf("bob: %d keys, %v", len(keys), err)
 	}
-	row.EncryptedKey = made // as stored before encryption: refused, not used
+	// One that is not encrypted is not used or listed, and the other provider still works
+	if err := uc.SaveAPIKey(ctx, "alice", "gemini", made); err != nil {
+		t.Fatal(err)
+	}
+	row.EncryptedKey = made
 	repo["alice/openai"] = row
-	if _, err := uc.GetAPIKeys(ctx, "alice"); err == nil {
-		t.Fatal("a value that is not encrypted was used")
+	if keys, err := uc.GetAPIKeys(ctx, "alice"); err != nil || len(keys) != 1 || keys["gemini"] != made {
+		t.Fatalf("with one unreadable: %d keys, %v", len(keys), err)
+	}
+	if rows, err := uc.GetAPIKeyPrefixes(ctx, "alice"); err != nil || len(rows) != 1 || rows[0].Provider != "gemini" {
+		t.Fatalf("listed %v, %v", rows, err)
 	}
 }
 

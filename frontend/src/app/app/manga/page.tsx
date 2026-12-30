@@ -162,10 +162,10 @@ export default function MangaTranslatorPage() {
       warning('กรุณาวางลิงก์มังงะ');
       return;
     }
+    setIsTranslatingUrl(true); // before asking for the keys, so a second click starts nothing
     const keys = await keysToTranslate();
-    if (!keys) return;
+    if (!keys) return setIsTranslatingUrl(false);
 
-    setIsTranslatingUrl(true);
     setReaderReady(false);
     setTranslatedPages([]);
     setTranslationProgress({ current: 0, total: fetchedInfo?.total_pages || 0 });
@@ -260,10 +260,10 @@ export default function MangaTranslatorPage() {
       warning('กรุณาเพิ่มรูปก่อน');
       return;
     }
+    setIsTranslating(true); // before asking for the keys, so a second click starts nothing
     const keys = await keysToTranslate();
-    if (!keys) return;
+    if (!keys) return setIsTranslating(false);
 
-    setIsTranslating(true);
     const newResults: { imageId: string; originalBase64: string; translatedBase64: string; regions: MangaTextRegion[] }[] = [];
 
     try {

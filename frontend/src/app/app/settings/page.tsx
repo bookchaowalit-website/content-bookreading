@@ -1,7 +1,7 @@
 'use client';
 
 import { authApi, libraryApi } from '@/lib/api';
-import { accountKeysApi, browserKeys, forgetBrowserKey } from '@/lib/aiKeys';
+import { accountKeysApi, browserKeys } from '@/lib/aiKeys';
 import { signOut } from '@/lib/session';
 import type { AIProvider } from '@/lib/translationResult';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -37,18 +37,15 @@ export default function SettingsPage() {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
 
   const [accountKeys, setAccountKeys] = useState<Partial<Record<AIProvider, string>>>({});
-  // Prefilled from this browser and not in the account yet
-  const [onlyHere, setOnlyHere] = useState<Partial<Record<AIProvider, boolean>>>({});
+  // Kept in this browser before. Moved only when asked: the browser may be shared, and the key someone else's.
+  const [keysHere, setKeysHere] = useState<Partial<Record<AIProvider, string>>>({});
   const setKeyField = { openai: setOpenaiApiKey, gemini: setGeminiApiKey };
 
   useEffect(() => {
     accountKeysApi.list().then(account => {
       setAccountKeys(account);
       const { openaiApiKey, geminiApiKey } = browserKeys();
-      const here = { openai: !account.openai && openaiApiKey, gemini: !account.gemini && geminiApiKey };
-      if (here.openai) setOpenaiApiKey(here.openai);
-      if (here.gemini) setGeminiApiKey(here.gemini);
-      setOnlyHere({ openai: Boolean(here.openai), gemini: Boolean(here.gemini) });
+      setKeysHere({ openai: account.openai ? undefined : openaiApiKey, gemini: account.gemini ? undefined : geminiApiKey });
     }).catch(() => error('โหลด API Key ที่บันทึกไว้ไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -62,9 +59,8 @@ export default function SettingsPage() {
       error(err.response?.status === 400 ? `API Key ของ ${name} ไม่ถูกต้อง กรุณาตรวจแล้วใส่ใหม่` : `บันทึก API Key ของ ${name} ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง`);
       return false;
     }
-    forgetBrowserKey(provider);
     setKeyField[provider]('');
-    setOnlyHere(here => ({ ...here, [provider]: false }));
+    setKeysHere(here => ({ ...here, [provider]: undefined }));
     setAccountKeys(keys => ({ ...keys, [provider]: key.slice(0, 8) }));
     return true;
   };
@@ -77,7 +73,6 @@ export default function SettingsPage() {
       error('ลบ API Key ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       return;
     }
-    forgetBrowserKey(provider);
     setAccountKeys(keys => ({ ...keys, [provider]: undefined }));
     success('ลบ API Key แล้ว');
   };
@@ -91,13 +86,27 @@ export default function SettingsPage() {
             type="button"
             onClick={() => handleRemoveApiKey(provider)}
             aria-label={`ลบคีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'}`}
-            className="inline-flex min-h-11 items-center px-2 text-red-600 hover:underline dark:text-red-400"
+            className="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline dark:text-red-400"
           >
             ลบคีย์
           </button>
         </>
       )}
-      {onlyHere[provider] && <span className="text-amber-800 dark:text-amber-300">อยู่ในเครื่องนี้เท่านั้น กดบันทึกเพื่อใช้ได้ทุกเครื่อง</span>}
+      {keysHere[provider] && (
+        <>
+          <span className="text-amber-800 dark:text-amber-300">มีคีย์เดิมอยู่ในเครื่องนี้เท่านั้น</span>
+          <button
+            type="button"
+            onClick={async () => {
+              if (await handleSaveApiKey(provider, keysHere[provider]!)) success('ย้ายคีย์เข้าบัญชีแล้ว ใช้ได้ทุกเครื่อง');
+            }}
+            aria-label={`ย้ายคีย์ ${provider === 'openai' ? 'OpenAI' : 'Gemini'} เข้าบัญชีนี้`}
+            className="inline-flex min-h-11 items-center px-2 text-blue-700 hover:underline dark:text-blue-400"
+          >
+            ย้ายเข้าบัญชีนี้
+          </button>
+        </>
+      )}
     </>
   );
 

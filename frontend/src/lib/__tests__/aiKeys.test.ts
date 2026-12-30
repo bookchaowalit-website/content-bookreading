@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 vi.mock('../api', () => ({ AI_PROXY_PATH: '/api/ai', apiClient: client }));
 
-import { browserKeys, forgetBrowserKey, usableKeys } from '../aiKeys';
+import { accountKeysApi, browserKeys, usableKeys } from '../aiKeys';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -43,9 +43,10 @@ describe('AI keys', () => {
     await expect(usableKeys()).rejects.toThrow('offline');
   });
 
-  it('forgets one key and leaves the other settings', () => {
+  it('forgets a saved key here and leaves the other settings', async () => {
     inBrowser({ fontSize: 'large', openaiApiKey: 'a', geminiApiKey: 'b' });
-    forgetBrowserKey('openai');
+    client.post.mockResolvedValue({});
+    await accountKeysApi.save('openai', 'a');
     expect(JSON.parse(localStorage.getItem('appSettings')!)).toEqual({ fontSize: 'large', geminiApiKey: 'b' });
     localStorage.setItem('appSettings', 'broken');
     expect(browserKeys()).toEqual({});
