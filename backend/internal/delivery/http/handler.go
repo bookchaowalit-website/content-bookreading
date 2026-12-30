@@ -560,8 +560,16 @@ func (h *Handler) ListChapters(w http.ResponseWriter, r *http.Request) {
 		limit = 50
 	}
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	offset = max(offset, 0)
 
-	chapters, total, err := h.chapterUsecase.ListChapters(r.Context(), novelID, limit, offset)
+	var chapters []*domain.Chapter
+	var total int
+	var err error
+	if around, convErr := strconv.Atoi(r.URL.Query().Get("around")); convErr == nil {
+		chapters, total, offset, err = h.chapterUsecase.ListChaptersAround(r.Context(), novelID, limit, around)
+	} else {
+		chapters, total, err = h.chapterUsecase.ListChapters(r.Context(), novelID, limit, offset)
+	}
 	if err != nil {
 		h.respond(w, http.StatusInternalServerError, Response{Error: "Failed to list chapters"})
 		return
@@ -570,6 +578,7 @@ func (h *Handler) ListChapters(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, http.StatusOK, Response{Success: true, Data: map[string]interface{}{
 		"chapters": chapters,
 		"total":    total,
+		"offset":   offset,
 	}})
 }
 

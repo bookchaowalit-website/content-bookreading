@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useCurrentReadingSession } from '@/hooks/useReadingProgress';
+import { chapterPlace } from '@/lib/readingStats';
 
 interface ReadingProgressTrackerProps {
   novelId: string;
   chapterNumber: number;
+  place: number; // 1 for the first chapter; the number differs when numbers are missing
   totalChapters: number;
   scrollProgress?: number; // 0-100 based on scroll position
   hasText?: boolean; // false while the chapter has nothing to read: that is not reading
@@ -14,6 +16,7 @@ interface ReadingProgressTrackerProps {
 export default function ReadingProgressTracker({
   novelId,
   chapterNumber,
+  place,
   totalChapters,
   scrollProgress = 0,
   hasText = true,
@@ -24,7 +27,7 @@ export default function ReadingProgressTracker({
 
   // Calculate overall progress
   const overallProgress = totalChapters > 0
-    ? Math.min(100, ((chapterNumber - 1 + scrollProgress / 100) / totalChapters) * 100)
+    ? Math.min(100, ((place - 1 + scrollProgress / 100) / totalChapters) * 100)
     : 0;
 
   // Read when it is time to save: the numbers change with every scroll, and an effect that depends on them saved
@@ -97,7 +100,7 @@ export default function ReadingProgressTracker({
       {/* Progress Info */}
       <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
         <span>
-          บทที่ {chapterNumber}/{totalChapters}
+          บทที่ {chapterPlace(chapterNumber, place, totalChapters)}
         </span>
         <span>
           {overallProgress.toFixed(1)}%

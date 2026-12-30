@@ -60,3 +60,16 @@ func TestListPaginationIsClampedBeforeSQL(t *testing.T) {
 		t.Errorf("ListChapters(-1, -1) queried limit=%d offset=%d, want 50/0", chapters.limit, chapters.offset)
 	}
 }
+
+func (r *pageRecordingChapterRepo) CountBefore(_ context.Context, _ string, chapterNumber int) (int, error) {
+	return chapterNumber - 900, nil // 900 numbers are missing
+}
+
+func TestThePageOfAChapterFollowsItsPlaceNotItsNumber(t *testing.T) {
+	repo := &pageRecordingChapterRepo{}
+	uc := NewChapterUseCase(repo, nil, nil, nil)
+	_, _, offset, err := uc.ListChaptersAround(context.Background(), "n1", 100, 1130)
+	if err != nil || offset != 200 || repo.offset != 200 || repo.limit != 100 {
+		t.Fatalf("offset %d, queried %d/%d, err %v; want 200, 100/200", offset, repo.limit, repo.offset, err)
+	}
+}

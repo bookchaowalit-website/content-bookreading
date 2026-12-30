@@ -64,6 +64,16 @@ func (r *chapterRepository) ListByNovelID(ctx context.Context, novelID string, l
 	return chapters, total, nil
 }
 
+func (r *chapterRepository) CountBefore(ctx context.Context, novelID string, chapterNumber int) (int, error) {
+	query := `
+		SELECT COUNT(*) FROM chapters WHERE novel_id = $1
+		AND chapter_number < LEAST($2::bigint, (SELECT MAX(chapter_number) FROM chapters WHERE novel_id = $1))
+	`
+	var before int
+	err := r.db.GetContext(ctx, &before, query, novelID, chapterNumber)
+	return before, err
+}
+
 func (r *chapterRepository) Update(ctx context.Context, chapter *domain.Chapter) error {
 	query := `
 		UPDATE chapters 

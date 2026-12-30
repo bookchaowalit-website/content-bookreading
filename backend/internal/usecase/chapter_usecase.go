@@ -44,6 +44,17 @@ func (uc *chapterUseCase) ListChapters(ctx context.Context, novelID string, limi
 	return uc.chapterRepo.ListByNovelID(ctx, novelID, limit, offset)
 }
 
+func (uc *chapterUseCase) ListChaptersAround(ctx context.Context, novelID string, limit, chapterNumber int) ([]*domain.Chapter, int, int, error) {
+	before, err := uc.chapterRepo.CountBefore(ctx, novelID, chapterNumber)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	limit, _ = domain.NormalizePage(limit, 0, 50)
+	offset := before / limit * limit
+	chapters, total, err := uc.chapterRepo.ListByNovelID(ctx, novelID, limit, offset)
+	return chapters, total, offset, err
+}
+
 func (uc *chapterUseCase) SaveTranslatedContent(ctx context.Context, chapterID, translatedText, targetLang string, report *domain.TranslationReport) error {
 	chapter, err := uc.chapterRepo.GetByID(ctx, chapterID)
 	if err != nil {

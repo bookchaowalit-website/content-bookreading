@@ -45,6 +45,8 @@ type ChapterRepository interface {
 	Create(ctx context.Context, chapter *Chapter) error
 	GetByID(ctx context.Context, id string) (*Chapter, error)
 	ListByNovelID(ctx context.Context, novelID string, limit, offset int) ([]*Chapter, int, error)
+	// CountBefore is how many chapters come before this number; past the end, before the last chapter.
+	CountBefore(ctx context.Context, novelID string, chapterNumber int) (int, error)
 	Update(ctx context.Context, chapter *Chapter) error
 	// SaveTranslation replaces the translated text and its report (nil: none is known).
 	SaveTranslation(ctx context.Context, chapterID, text string, report *TranslationReport) error

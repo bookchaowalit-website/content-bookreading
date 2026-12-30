@@ -10,7 +10,7 @@ vi.mock('@/hooks/useReadingProgress', () => ({
 import ReadingProgressTracker from '../ReadingProgressTracker';
 
 const at = (chapter: number, scroll: number) => (
-  <ReadingProgressTracker novelId="n" chapterNumber={chapter} totalChapters={2} scrollProgress={scroll} />
+  <ReadingProgressTracker novelId="n" chapterNumber={chapter} place={chapter} totalChapters={2} scrollProgress={scroll} />
 );
 
 describe('ReadingProgressTracker', () => {
@@ -38,13 +38,20 @@ describe('ReadingProgressTracker', () => {
   });
 
   it('waits until the chapter has text, and never sends more than 100%', async () => {
-    const chapter = (hasText: boolean) => <ReadingProgressTracker novelId="n" chapterNumber={102} totalChapters={100} hasText={hasText} />;
+    const chapter = (hasText: boolean) => <ReadingProgressTracker novelId="n" chapterNumber={102} place={102} totalChapters={100} hasText={hasText} />;
     const { rerender } = render(chapter(false));
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(save).not.toHaveBeenCalled();
     rerender(chapter(true));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(save.mock.calls).toEqual([[102, 100]]);
+  });
+
+  it('counts the place of the chapter, not its number, when numbers are missing', async () => {
+    const { getByText } = render(<ReadingProgressTracker novelId="n" chapterNumber={120} place={71} totalChapters={100} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save.mock.calls).toEqual([[120, 70]]);
+    expect(getByText('บทที่ 120 (ลำดับ 71 / 100)')).toBeTruthy();
   });
 
   it('tries again when a save failed, and never says it was saved', async () => {
