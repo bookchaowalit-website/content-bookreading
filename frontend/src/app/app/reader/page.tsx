@@ -790,6 +790,7 @@ export default function ReaderPage() {
   const translationStats = currentChapter?.report && toTranslationStats(currentChapter.report);
   const translatedContent = currentChapter?.translated || '';
   const originalContent = currentChapter?.content || '';
+  const hasText = !!(originalContent || translatedContent);
 
   // New feature hooks (must be after currentChapter is defined)
   const userId = currentUserId();
@@ -809,11 +810,11 @@ export default function ReaderPage() {
       novel_id: openedNovel,
       title: selectedNovel?.titleTh || novelData.title,
       author: selectedNovel?.authorTh || novelData.author,
-      chapter_number: originalContent || translatedContent ? currentChapter?.chapter_number : undefined,
+      chapter_number: hasText ? currentChapter?.chapter_number : undefined,
     }).catch(err => console.error('Failed to add to the library:', err));
-    // Once for each novel: the chapter reached is kept by the reading progress.
+    // On opening a novel, and again when the text of a chapter arrives later: only then is it the chapter reached.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openedNovel]);
+  }, [openedNovel, hasText]);
 
   const novelBookmarks = novelData?.novelId ? getBookmarksForNovel(novelData.novelId) : [];
 
@@ -1083,7 +1084,7 @@ export default function ReaderPage() {
               novelId={novelData.novelId || ''}
               chapterNumber={currentChapter.chapter_number}
               totalChapters={chapterCount}
-              hasText={!!(originalContent || translatedContent)}
+              hasText={hasText}
               scrollProgress={readingProgress}
             />
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">

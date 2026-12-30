@@ -336,12 +336,9 @@ export default function SettingsPage() {
                 value={openaiApiKey}
                 onChange={(e) => setOpenaiApiKey(e.target.value)}
                 placeholder={openaiKeyLoaded ? openaiKeyMasked : 'sk-...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {openaiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowOpenaiKey(!showOpenaiKey)}
@@ -354,6 +351,7 @@ export default function SettingsPage() {
             </div>
             <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
               ใช้สำหรับโมเดล OpenAI GPT
+              {openaiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
             </p>
           </div>
 
@@ -378,12 +376,9 @@ export default function SettingsPage() {
                 value={geminiApiKey}
                 onChange={(e) => setGeminiApiKey(e.target.value)}
                 placeholder={geminiKeyLoaded ? geminiKeyMasked : 'AIza...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {geminiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowGeminiKey(!showGeminiKey)}
@@ -396,6 +391,7 @@ export default function SettingsPage() {
             </div>
             <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
               ใช้สำหรับโมเดล Google Gemini
+              {geminiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
             </p>
           </div>
 
