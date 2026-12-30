@@ -274,9 +274,9 @@ export default function ChaptersPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                       {novel.authorTh}
                     </p>
-                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
+                    <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                       {novel.category && (
-                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
                           {novel.category}
                         </span>
                       )}
@@ -400,7 +400,7 @@ export default function ChaptersPage() {
                   key={chapter.id}
                   onClick={() => handleChapterClick(chapter)}
                   className={`relative p-3 text-left rounded-lg border transition-all ${chapter.is_loaded
-                    ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50'
+                    ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50'
                     : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
                     }`}
                 >
@@ -411,7 +411,7 @@ export default function ChaptersPage() {
                     )}
                   </div>
                   {chapter.title && (
-                    <p className="text-xs mt-1 line-clamp-2 opacity-80">
+                    <p className="text-xs mt-1 line-clamp-2">
                       {chapter.title}
                     </p>
                   )}
@@ -469,7 +469,7 @@ export default function ChaptersPage() {
                         ? 'bg-blue-600 text-white'
                         : typeof page === 'number'
                           ? 'border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 dark:text-white'
-                          : 'text-gray-400 dark:text-gray-500 cursor-default'
+                          : 'text-gray-500 dark:text-gray-400 cursor-default'
                         }`}
                     >
                       {page}

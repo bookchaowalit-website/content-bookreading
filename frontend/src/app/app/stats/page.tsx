@@ -120,10 +120,10 @@ export default function StatsPage() {
               key={i}
               className={`p-3 rounded-lg border text-center transition-all ${milestone.unlocked
                 ? 'bg-gradient-to-br from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 border-blue-200 dark:border-blue-800'
-                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 opacity-50'
+                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
                 }`}
             >
-              <div className="text-2xl mb-1 flex justify-center">{milestone.icon}</div>
+              <div className={`text-2xl mb-1 flex justify-center ${milestone.unlocked ? '' : 'opacity-40'}`}>{milestone.icon}</div>
               <p className="text-xs text-gray-600 dark:text-gray-400">{milestone.label}</p>
               {milestone.unlocked && (
                 <p className="text-xs text-green-600 dark:text-green-400 mt-1">✓ ปลดล็อกแล้ว</p>

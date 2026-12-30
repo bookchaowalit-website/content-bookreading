@@ -343,7 +343,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   placeholder="ค้นหานิยาย หรือหน้า..."
                   className="flex-1 bg-transparent text-gray-900 dark:text-white placeholder-gray-400 outline-none"
                 />
-                <kbd className="hidden sm:inline-flex items-center px-2 py-1 text-xs text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">
+                <kbd className="hidden sm:inline-flex items-center px-2 py-1 text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded">
                   ESC
                 </kbd>
               </div>
@@ -351,7 +351,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {/* Search Results */}
               <div className="max-h-80 overflow-y-auto py-2">
                 {!searchQuery && (
-                  <div className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">
+                  <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
                     <Search size={32} className="mx-auto mb-2 opacity-50" />
                     <p className="text-sm">พิมพ์เพื่อค้นหานิยายหรือหน้า</p>
                     <p className="text-xs mt-1">หรือใช้ <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded text-xs">Ctrl+K</kbd> เพื่อเปิด/ปิด</p>
@@ -359,7 +359,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 )}
 
                 {searchQuery && searchResults.length === 0 && (
-                  <div className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">
+                  <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
                     <p className="text-sm">ไม่พบผลลัพธ์สำหรับ &quot;{searchQuery}&quot;</p>
                   </div>
                 )}
@@ -443,7 +443,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800
               ${sidebarCollapsed ? 'justify-center px-0' : ''}
             `}
-            aria-label="ค้นหา (Ctrl+K)"
+            aria-label={sidebarCollapsed ? 'ค้นหา' : undefined}
           >
             <Search size={20} className="flex-shrink-0" />
             <AnimatePresence>
@@ -756,7 +756,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   flex flex-col items-center gap-1 py-2 px-3 min-w-0
                   ${isActive(item.href)
                     ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-gray-400 dark:text-gray-500'
+                    : 'text-gray-500 dark:text-gray-400'
                   }
                 `}
                 aria-label={item.label}

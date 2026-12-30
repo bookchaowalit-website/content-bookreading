@@ -336,24 +336,22 @@ export default function SettingsPage() {
                 value={openaiApiKey}
                 onChange={(e) => setOpenaiApiKey(e.target.value)}
                 placeholder={openaiKeyLoaded ? openaiKeyMasked : 'sk-...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {openaiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowOpenaiKey(!showOpenaiKey)}
                   aria-label={showOpenaiKey ? 'ซ่อนคีย์ OpenAI' : 'แสดงคีย์ OpenAI'}
-                  className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  className="-my-3 inline-flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showOpenaiKey ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
               ใช้สำหรับโมเดล OpenAI GPT
+              {openaiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
             </p>
           </div>
 
@@ -378,24 +376,22 @@ export default function SettingsPage() {
                 value={geminiApiKey}
                 onChange={(e) => setGeminiApiKey(e.target.value)}
                 placeholder={geminiKeyLoaded ? geminiKeyMasked : 'AIza...'}
-                className="w-full px-3 py-2 pr-24 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
+                className="w-full px-3 py-2 pr-14 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white font-mono text-sm"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                {geminiKeyLoaded && (
-                  <span className="text-xs text-green-600 dark:text-green-400 mr-2">✓ บันทึกแล้ว</span>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowGeminiKey(!showGeminiKey)}
                   aria-label={showGeminiKey ? 'ซ่อนคีย์ Gemini' : 'แสดงคีย์ Gemini'}
-                  className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  className="-my-3 inline-flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showGeminiKey ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
               ใช้สำหรับโมเดล Google Gemini
+              {geminiKeyLoaded && <span className="ml-2 text-green-700 dark:text-green-400">✓ บันทึกแล้ว</span>}
             </p>
           </div>
 
@@ -572,7 +568,7 @@ export default function SettingsPage() {
         <div className="space-y-3">
           <button
             onClick={handleClearData}
-            className="w-full py-2 border border-orange-300 dark:border-orange-700 text-orange-600 dark:text-orange-400 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
+            className="w-full py-2 border border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-400 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
           >
             <Trash2 size={16} className="inline" /> ล้างข้อมูลนิยายและคำศัพท์
           </button>
@@ -608,7 +604,7 @@ export default function SettingsPage() {
       </button>
 
       {/* Version */}
-      <div className="text-center text-sm text-gray-400 dark:text-gray-500">
+      <div className="text-center text-sm text-gray-500 dark:text-gray-400">
         BookReading v1.0.0
       </div>
     </div>
