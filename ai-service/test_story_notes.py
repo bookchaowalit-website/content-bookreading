@@ -23,7 +23,7 @@ def client(monkeypatch):
 def answering(monkeypatch, answer):
     prompts = []
 
-    async def model(self, prompt, max_tokens=0, model=None, effort="none"):
+    async def model(self, prompt, max_tokens=0, model=None, effort="none", as_json=False):
         prompts.append(prompt)
         return answer, 7
 
@@ -139,3 +139,64 @@ def test_finding_names_knows_the_story(client, monkeypatch):
     client.post("/names/find", json={**BODY, "story": STORY})
     client.post("/names/find", json=BODY)
     assert "- 天火: มือสังหาร ชาย" in prompts[0] and "บันทึกเรื่อง" not in prompts[1]
+
+
+def family(text, people, siblings=(), children=(), before=None):
+    """{name: who} of the notes read from an answer about the chapter `text`."""
+    answer = {
+        "siblings": [dict(zip(("quote", "elder", "elder_sex", "younger", "younger_sex"), row)) for row in siblings],
+        "children": [dict(zip(("parent", "is", "child"), row)) for row in children],
+        "people": [{"name": name, "who": who, "kin": kin, "kin_of": "沈砚" if kin else ""} for name, who, kin in people],
+        "so_far": "เรื่อง",
+    }
+    return dict(story_notes.read_notes(json.dumps(answer, ensure_ascii=False), {}, text, before).people)
+
+
+GUESSED = ("沈秋娘", "หญิง น้องสาวของพ่อเสิ่นเยี่ยน", "น้องสาวของพ่อ")
+AUNT = ' [沈砚 เรียกคนนี้ว่า "ป้า" เท่านั้น]'
+
+
+def test_who_is_the_elder_follows_from_a_sentence_of_the_chapter():
+    said = ("你弟弟留下的", "沈秋娘", "หญิง", "怀舟", "ชาย")
+    people = [GUESSED, ("怀舟", "ชาย พ่อของเสิ่นเยี่ยน", "")]
+    notes = family("他说：“你弟弟留下的。”", people, [said], [("沈怀舟", "พ่อ", "沈砚")])
+    assert notes == {"沈秋娘": "หญิง พี่สาวของพ่อเสิ่นเยี่ยน" + AUNT, "怀舟": "ชาย พ่อของเสิ่นเยี่ยน"}
+
+
+@pytest.mark.parametrize("quote", ["你弟弟死了", "姑姑回来了", ""])
+def test_a_sentence_that_is_not_there_or_does_not_say_it_proves_nothing(quote):
+    said = (quote, "沈秋娘", "หญิง", "怀舟", "ชาย")
+    notes = family("姑姑回来了。", [GUESSED], [said], [("怀舟", "พ่อ", "沈砚")])
+    # 姑姑 is an elder or a younger sister, so the guess goes too
+    assert notes == {"沈秋娘": "หญิง พี่หรือน้องสาวของพ่อเสิ่นเยี่ยน"}
+
+
+def test_a_later_guess_does_not_change_what_is_known():
+    before = story_notes.StoryNotes([("沈秋娘", "หญิง พี่สาวของพ่อเสิ่นเยี่ยน" + AUNT)], "")
+    for text in ("姑姑回来了。", "师姐的弟弟来了。"):
+        assert family(text, [GUESSED], before=before) == dict(before.people)
+
+
+def test_a_sister_is_not_taken_for_the_brother_she_is_named_after():
+    said = ("我妹妹的儿子", "何大山", "ชาย", "何大山的妹妹", "หญิง")
+    people = [("何大山", "ชาย นายเรือ", ""), ("何大山的妹妹", "หญิง แม่ของเสิ่นเยี่ยน", "พี่สาวของแม่")]
+    notes = family("“我妹妹的儿子。”", people, [said], [("何大山的妹妹", "แม่", "沈砚")])
+    assert notes == {"何大山": 'ชาย นายเรือ [沈砚 เรียกคนนี้ว่า "ลุง" เท่านั้น]', "何大山的妹妹": "หญิง แม่ของเสิ่นเยี่ยน"}
+
+
+def test_rows_of_the_wrong_shape_do_not_lose_the_notes():
+    answer = {"siblings": ["弟弟", {"quote": 5, "elder": None}], "children": {"parent": "怀舟"}, "people": [{"name": "天火", "who": "มือสังหาร"}]}
+    assert story_notes.read_notes(json.dumps(answer), {}, "弟弟").people == [("天火", "มือสังหาร")]
+
+
+def test_the_mother_of_a_child_does_not_keep_an_old_word_for_an_aunt():
+    before = story_notes.StoryNotes([("苏婉", "หญิง" + AUNT)], "")
+    notes = family("苏婉来了。", [("苏婉", "หญิง แม่ของเสิ่นเยี่ยน", "")], (), [("苏婉", "แม่", "沈砚")], before)
+    assert notes == {"苏婉": "หญิง แม่ของเสิ่นเยี่ยน"}
+
+
+def test_an_aunt_of_two_children_can_be_the_elder_of_one_parent_and_the_younger_of_the_other():
+    pairs = [("甲父的姐姐", "苏婉", "หญิง", "甲父", "ชาย"), ("乙父的妹妹", "乙父", "ชาย", "苏婉", "หญิง")]
+    who = "หญิง พี่สาวของพ่ออาเจี่ย และน้องสาวของพ่ออาอี่"
+    notes = family("甲父的姐姐，乙父的妹妹。", [("苏婉", who, "")], pairs, [("甲父", "พ่อ", "阿甲"), ("乙父", "พ่อ", "阿乙")])
+    assert notes == {"苏婉": who + ' [阿甲 เรียกคนนี้ว่า "ป้า" เท่านั้น] [阿乙 เรียกคนนี้ว่า "อา" เท่านั้น]'}
