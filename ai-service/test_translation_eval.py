@@ -93,7 +93,16 @@ async def test_a_judge_that_agrees_with_everything_or_nothing_is_found_out():
     yes, no = await ev.check_judge(CASES, everything(True)), await ev.check_judge(CASES, everything(False))
     assert (len(yes["false alarm"]), len(yes["overlooked"])) == (0, points)
     assert (len(no["false alarm"]), len(no["overlooked"])) == (points, 0)
-    assert await ev.check_judge(CASES, exact_judge) == {"false alarm": [], "overlooked": []}
+    assert await ev.check_judge(CASES, exact_judge) == {"false alarm": [], "overlooked": [], "blamed too": []}
+
+
+async def test_a_judge_that_fails_the_whole_passage_for_one_mistake_is_found_out():
+    async def all_or_nothing(case, translation):
+        return {point.id: translation == case.reference for point in case.points}
+
+    found = await ev.check_judge(CASES, all_or_nothing)
+    assert found["false alarm"] == found["overlooked"] == []
+    assert len(found["blamed too"]) > len(CASES)
 
 
 async def test_the_score_counts_the_final_text_and_names_what_was_missed():
@@ -132,6 +141,14 @@ def test_compare_tells_a_real_change_from_a_chance_one():
     assert "Before: 62%" in text and "After: 75%" in text
     assert "NOW WRONG: c/a" in text and "Now right: c/b" in text
     assert text.endswith("may be chance: c/c")
+
+
+def test_one_good_run_among_failed_ones_is_not_told_as_a_change():
+    after = result({"a": True})
+    after["rows"] += [{"case": "c", "error": "timeout"}] * 2
+    text = ev.compare(result({"a": False}, {"a": False}, {"a": False}), after)
+    assert "Not measured in every run: c" in text and "Now right" not in text
+    assert text.endswith("may be chance: c/a")
 
 
 def test_compare_warns_about_what_does_not_compare():

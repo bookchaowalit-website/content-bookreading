@@ -16,8 +16,8 @@ python translation_eval.py compare evals/baseline.json after.json
 ```
 
 `check-judge` gives the judge a right translation of every passage, and the same with one mistake put in for each
-point. Trust a score only when it finds (nearly) all of them; look there first after a change to a case, the judge's
-model or its prompt.
+point. It must pass every point of the first, find the mistake in the second, and still pass the points beside it.
+Trust a score only when it does; look there first after a change to a case, the judge's model or its prompt.
 
 ## Results of 2026-12-30
 
@@ -25,14 +25,18 @@ model or its prompt.
 
 | | Whole | Told by the chapter itself | Told only by the chapter before |
 |---|---|---|---|
-| As the app does it | 241/249 (97%) | 229/231 (99%) | 12/18 (67%) |
-| With the chapter before sent along (`--earlier`) | 237/249 (95%) | 224/231 (97%) | 13/18 (72%) |
+| As the app does it | 244/249 (97%) | 230/231 (99%) | 14/18 (77%) |
+| With the chapter before sent along (`--earlier`) | 244/249 (97%) | 231/231 (100%) | 13/18 (72%) |
 
-- The judge marked 83 of 83 right translations right and found 83 of 83 mistakes, twice.
-- Sending the text of the chapter before made no difference beyond chance. 姑姑 stayed อา in every run although that
-  text says she is the elder sister. Family relations have to be told to the model in so many words.
-- Two results of the same translator differ by about 2 points in 100. Look at the points `compare` lists as changed in
-  every run, not at the total alone.
+- The judge, twice: 83 of 83 points passed in the right translations, 83 of 83 mistakes found, and 318 of 321 points
+  beside a mistake still passed. The other three are wrong because of that mistake (when the one who punches changes, so does
+  the one whose wrist is held).
+- Short passages are close to the top of what this can measure. It shows what gets worse; to show that something got
+  better it needs harder cases.
+- Sending the text of the chapter before did not help in these runs. 姑姑 was อา in all six, also when that text said that
+  she is the elder sister (ป้า).
+- The same translator does not score the same twice: earlier runs of the same day differed by 2 to 3 points in 100. Look
+  at the points `compare` lists as changed in every run, not at the total alone.
 
 ## What it does not tell
 

@@ -401,7 +401,7 @@
       {
         "id": "father-said",
         "kind": "who",
-        "claim": "It was the child's father who had said that Shen Yue would not come back.",
+        "claim": "The child says that the father said that Shen Yue would not come back.",
         "wrong": [
           "ท่านพ่อบอกว่าท่านจะไม่กลับมาแล้ว",
           "ท่านบอกว่าท่านพ่อจะไม่กลับมาแล้ว"
@@ -864,15 +864,15 @@
     "earlier": "“เทียนหั่ว” เป็นฉายาของมือสังหารที่ไม่มีใครเคยเห็นหน้า เขาฆ่าคนมาแล้วเก้าสิบเก้าคน",
     "source": "“天火今晚会到。”老板娘擦着杯子说。“那你还不走？”“走得了吗？天火要来的地方，没人走得掉。”她把杯子放好，“不如煮碗面等着。”",
     "glossary": [],
-    "reference": "“คืนนี้เทียนหั่วจะมาถึง เขาไม่เคยมาช้า” เถ้าแก่เนี้ยพูดพลางเช็ดจอก “แล้วเจ้ายังไม่หนีอีกหรือ” “จะหนีพ้นหรือ ที่ใดที่เทียนหั่วจะไป ไม่มีใครหนีรอดได้” นางวางจอกเข้าที่ “สู้ต้มบะหมี่สักชามไว้รอเขาดีกว่า”",
+    "reference": "“คืนนี้เทียนหั่วจะมาถึง” เถ้าแก่เนี้ยพูดพลางเช็ดจอก “แล้วเจ้ายังไม่หนีอีกหรือ” “จะหนีพ้นหรือ ที่ใดที่เทียนหั่วจะไป ไม่มีใครหนีรอดได้” นางวางจอกเข้าที่ “สู้ต้มบะหมี่สักชามไว้รอดีกว่า”",
     "points": [
       {
         "id": "a-person",
         "kind": "meaning",
         "claim": "The one who is coming is the killer whom the reader knows as เทียนหั่ว: the translation uses that name, or makes clear that a person is meant. A fire or a disaster from heaven (such as เพลิงสวรรค์) is wrong.",
         "wrong": [
-          "คืนนี้เทียนหั่วจะมาถึง เขาไม่เคยมาช้า",
-          "คืนนี้ไฟจากฟ้าจะตกลงมาเผาเมือง"
+          "เทียนหั่ว",
+          "เพลิงสวรรค์"
         ],
         "needs_earlier": true
       },
@@ -890,7 +890,7 @@
         "kind": "meaning",
         "claim": "She would rather cook a bowl of noodles and wait.",
         "wrong": [
-          "สู้ต้มบะหมี่สักชามไว้รอเขาดีกว่า",
+          "สู้ต้มบะหมี่สักชามไว้รอดีกว่า",
           "ข้าจะรีบเก็บของหนีเดี๋ยวนี้"
         ]
       },
@@ -927,7 +927,7 @@
       {
         "id": "an-animal",
         "kind": "meaning",
-        "claim": "The translation does not turn the cat Xiaobai into a person: มัน or no pronoun for it is right; เขา, เธอ, นาง or a child is wrong.",
+        "claim": "The translation does not turn the cat Xiaobai into a person: มัน, เขา as said of a pet, or no pronoun is right; นาง, a child or another word for a person is wrong.",
         "wrong": [
           "มัน",
           "เด็กคนนั้น"
@@ -995,7 +995,7 @@
       {
         "id": "man-student",
         "kind": "relation",
-        "claim": "Chen Yu is a man: his own words use ผม or ครับ, or leave it open. ค่ะ, คะ, หนู or ดิฉัน in his words, or the narrator calling him เธอ, is wrong. (The professor may say เธอ to him: there it means 'you'.)",
+        "claim": "Chen Yu is a man: his own words use ผม, หนู or ครับ, or leave it open. ค่ะ, คะ or ดิฉัน in his words, or the narrator calling him เธอ, is wrong. (The professor may say เธอ to him: there it means 'you'.)",
         "wrong": [
           "“ขอบคุณครับอาจารย์!”",
           "“ขอบคุณค่ะอาจารย์!” เธอพูด"

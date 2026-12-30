@@ -160,6 +160,12 @@ async def _gather(jobs: List[Awaitable[Any]]) -> List[Any]:
 # ==================== Can the judge be trusted? ====================
 
 
+def _left_alone(case: Case, mistake: Point) -> List[Point]:
+    """The other points whose words are still there after the mistake was put in."""
+    text = case.with_mistake(mistake)
+    return [point for point in case.points if point is not mistake and point.right_text in text]
+
+
 async def check_judge(cases: List[Case], judge: Judge) -> Dict[str, List[str]]:
     """The judge on translations whose marks are known: the right one, and the same with one mistake put in."""
     rights = await _gather([judge(case, case.reference) for case in cases])
@@ -172,6 +178,13 @@ async def check_judge(cases: List[Case], judge: Judge) -> Dict[str, List[str]]:
         "overlooked": [
             f"{case.id}/{point.id}" for (case, point), marks in zip(mistakes, wrongs) if marks[point.id]
         ],
+        # A judge that fails the whole passage once it sees one mistake could not score a translation that is partly right.
+        "blamed too": [
+            f"{case.id}/{other.id} (the mistake was in {point.id})"
+            for (case, point), marks in zip(mistakes, wrongs)
+            for other in _left_alone(case, point)
+            if not marks[other.id]
+        ],
     }
 
 
@@ -182,13 +195,16 @@ async def translate(case: Case, model: Optional[str], earlier: bool = False) -> 
     """The passage as a reader gets it: new names are found first, then it is translated and polished."""
     translator = AgenticTranslator(openai_api_key=os.environ["OPENAI_API_KEY"], model_name=model)
     glossary = [TerminologyTerm(row["original"], row["translation"], row["type"]) for row in case.glossary]
-    names, _ = await find_names(translator, case.source, glossary)
+    try:
+        names, _ = await find_names(translator, case.source, glossary)
+    except Exception:  # The app then translates with the names it has, so that is what is measured
+        names = []
     terms = glossary + names
     before = [ChapterContext(1, "", "", case.earlier)] if earlier and case.earlier else []
     result = await translator.translate_chapter(
         text=case.source,
-        # What frontend/src/lib/api.ts sends when the reader changed nothing; it does not send the chapter before
-        context=NovelContext("Unknown", "ไม่ทราบชื่อ", "", "fantasy", "dramatic", [], terms, before, "traditional"),
+        # What the reader page sends when nothing was changed in the settings; it does not send the chapter before
+        context=NovelContext("Unknown", "ไม่ทราบชื่อ", "", "fantasy", "dark", [], terms, before, "traditional"),
         terminology=terms,
         two_step=True,
     )
@@ -218,7 +234,7 @@ async def run_all(cases: List[Case], judge: Judge, translator: Translator, runs:
 
 
 def share(marks: List[bool]) -> str:
-    return f"{sum(marks)}/{len(marks)} ({100 * sum(marks) / len(marks):.0f}%)" if marks else "nothing measured"
+    return f"{sum(marks)}/{len(marks)} ({100 * sum(marks) // len(marks)}%)" if marks else "nothing measured"
 
 
 def report(cases: List[Case], rows: List[Dict[str, Any]]) -> str:
@@ -250,6 +266,11 @@ def report(cases: List[Case], rows: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _in_every_run(result: Dict[str, Any]) -> set:
+    failed = {row["case"] for row in result["rows"] if "marks" not in row}
+    return {f"{row['case']}/{point_id}" for row in result["rows"] if row["case"] not in failed for point_id in row["marks"]}
+
+
 def _rates(result: Dict[str, Any]) -> Dict[str, float]:
     marks = defaultdict(list)
     for row in result["rows"]:
@@ -270,9 +291,13 @@ def compare(before: Dict[str, Any], after: Dict[str, Any]) -> str:
         lines.append(f"DIFFERENT JUDGES ({before.get('judge')}, {after.get('judge')}): the scores do not compare")
     if len(both) < len(old.keys() | new.keys()):
         lines.append(f"Only the {len(both)} points measured in both files count")
-    lines += [f"Now right: {key}" for key in both if (old[key], new[key]) == (0, 1)]
-    lines += [f"NOW WRONG: {key}" for key in both if (old[key], new[key]) == (1, 0)]
-    unsure = [key for key in both if old[key] != new[key] and abs(old[key] - new[key]) < 1]
+    partly = sorted({key.split("/")[0] for key in both} - {key.split("/")[0] for key in _in_every_run(before) & _in_every_run(after)})
+    if partly:
+        lines.append(f"Not measured in every run: {', '.join(partly)}")
+    sure = [key for key in both if key.split("/")[0] not in partly]
+    lines += [f"Now right: {key}" for key in sure if (old[key], new[key]) == (0, 1)]
+    lines += [f"NOW WRONG: {key}" for key in sure if (old[key], new[key]) == (1, 0)]
+    unsure = [key for key in both if old[key] != new[key] and (key not in sure or abs(old[key] - new[key]) < 1)]
     if unsure:
         lines.append(f"Changed in some runs only, may be chance: {', '.join(unsure)}")
     return "\n".join(lines)
@@ -306,14 +331,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "check-judge":
         found = asyncio.run(check_judge(cases, openai_judge(args.judge)))
         points = sum(len(case.points) for case in cases)
+        beside = sum(len(_left_alone(case, point)) for case in cases for point in case.points)
         print(
             f"Judge {args.judge}: right translations marked right {points - len(found['false alarm'])}/{points}, "
-            f"mistakes found {points - len(found['overlooked'])}/{points}"
+            f"mistakes found {points - len(found['overlooked'])}/{points}, points beside a mistake still marked right "
+            f"{beside - len(found['blamed too'])}/{beside}"
         )
         for name, keys in found.items():
             for key in keys:
                 print(f"  {name}: {key}")
-        return int(any(found.values()))
+        # One mistake can make another point wrong too (who hits is also who is held), so that list is for reading.
+        return int(bool(found["false alarm"] or found["overlooked"]))
 
     if args.runs < 1:
         parser.error("--runs must be 1 or more")
