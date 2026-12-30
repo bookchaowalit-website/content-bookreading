@@ -15,6 +15,9 @@ type ChapterUseCase interface {
 	GetChapter(ctx context.Context, id string) (*Chapter, error)
 	GetChapterByNumber(ctx context.Context, novelID string, chapterNumber int) (*Chapter, error)
 	ListChapters(ctx context.Context, novelID string, limit, offset int) ([]*Chapter, int, error)
+	// ListChaptersAround is the page that has this chapter number, and where that page starts. Chapter numbers
+	// can have gaps, so the number alone does not say which page it is on.
+	ListChaptersAround(ctx context.Context, novelID string, limit, chapterNumber int) (chapters []*Chapter, total, offset int, err error)
 	TranslateChapter(ctx context.Context, chapterID, targetLang string, useContext bool) (*Chapter, error)
 	SaveChapter(ctx context.Context, novelID string, chapter *ScrapedChapter) error
 	SaveTranslatedContent(ctx context.Context, chapterID, translatedText, targetLang string, report *TranslationReport) error

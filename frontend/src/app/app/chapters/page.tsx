@@ -71,7 +71,7 @@ export default function ChaptersPage() {
     };
   }, [novelIdParam]);
 
-  const loadChaptersFromDatabase = async (novelId: string, featuredNovel: FeaturedNovel, page: number) => {
+  const loadChaptersFromDatabase = async (novelId: string, featuredNovel: FeaturedNovel, page: number, around?: number) => {
     setIsLoading(true);
     setError('');
     setUnstored(null);
@@ -84,11 +84,10 @@ export default function ChaptersPage() {
         setNovelFromDb(novelData);
 
         // Load chapters from database
-        const offset = (page - 1) * chaptersPerPage;
-        const { chapters: dbChapters, total } = await chapterApi.listChapters(novelId, chaptersPerPage, offset);
+        const { chapters: dbChapters, total, offset } = await chapterApi.listChapters(novelId, chaptersPerPage, (page - 1) * chaptersPerPage, around);
         setChapters(dbChapters.map(ch => ({ ...ch, is_loaded: !!ch.content || !!ch.original_content })));
         setTotalChapters(total);
-        setCurrentPage(page);
+        setCurrentPage(Math.floor(offset / chaptersPerPage) + 1);
 
         if (total > 0) {
           setIsLoading(false);
@@ -174,14 +173,17 @@ export default function ChaptersPage() {
   };
 
   const goToChapterInput = (raw: string) => {
-    const chapterNum = parsePageJump(raw, totalChapters);
+    const chapterNum = parsePageJump(raw, 1_000_000); // Numbers can be larger than the count when some are missing
     if (chapterNum !== null) goToChapter(chapterNum);
   };
 
   const goToChapter = (chapterNum: number) => {
-    if (chapterNum < 1 || chapterNum > totalChapters) return;
-    const page = Math.ceil(chapterNum / chaptersPerPage);
-    goToPage(page);
+    if (unstored) {
+      const index = unstored.findIndex(ch => ch.chapter_number >= chapterNum);
+      goToPage(Math.floor((index >= 0 ? index : unstored.length - 1) / chaptersPerPage) + 1);
+    } else if (novelFromDb) {
+      loadChaptersFromDatabase(novelFromDb.id, selectedNovel!, Math.ceil(chapterNum / chaptersPerPage), chapterNum);
+    }
     setJumpToChapter('');
   };
 
@@ -237,10 +239,6 @@ export default function ChaptersPage() {
   const displayAuthor = novelFromDb?.author || selectedNovel?.authorTh || '';
   const displayCover = novelFromDb?.cover_image_url || selectedNovel?.coverUrl || '';
   const displayStatus = novelFromDb?.status || selectedNovel?.status || 'ongoing';
-
-  // Calculate chapter range for current page
-  const startChapter = (currentPage - 1) * chaptersPerPage + 1;
-  const endChapter = Math.min(currentPage * chaptersPerPage, totalChapters);
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
@@ -390,7 +388,7 @@ export default function ChaptersPage() {
                 <BookOpen size={20} className="inline" /> เลือกบทที่ต้องการอ่าน
               </h3>
               <div className="text-sm text-gray-500 dark:text-gray-400">
-                บท {startChapter} - {endChapter} จาก {totalChapters} บท
+                {chapters.length > 0 && `บท ${chapters[0].chapter_number} - ${chapters[chapters.length - 1].chapter_number} • `}ทั้งหมด {totalChapters} บท
               </div>
             </div>
 
@@ -428,7 +426,6 @@ export default function ChaptersPage() {
                   <input
                     type="number"
                     min="1"
-                    max={totalChapters}
                     value={jumpToChapter}
                     onChange={(e) => setJumpToChapter(e.target.value)}
                     onKeyDown={(e) => {
@@ -436,7 +433,7 @@ export default function ChaptersPage() {
                         goToChapterInput(jumpToChapter);
                       }
                     }}
-                    placeholder="1-2151"
+                    placeholder="เลขบท"
                     className="w-24 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
                   />
                   <button

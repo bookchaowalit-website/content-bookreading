@@ -279,6 +279,9 @@ func (f *fakeChapterUC) GetChapterByNumber(context.Context, string, int) (*domai
 func (f *fakeChapterUC) ListChapters(context.Context, string, int, int) ([]*domain.Chapter, int, error) {
 	return nil, 0, nil
 }
+func (f *fakeChapterUC) ListChaptersAround(context.Context, string, int, int) ([]*domain.Chapter, int, int, error) {
+	return nil, 0, 0, nil
+}
 func (f *fakeChapterUC) TranslateChapter(_ context.Context, id, _ string, _ bool) (*domain.Chapter, error) {
 	return &domain.Chapter{ID: id, Content: "ai", IsTranslated: true}, nil
 }

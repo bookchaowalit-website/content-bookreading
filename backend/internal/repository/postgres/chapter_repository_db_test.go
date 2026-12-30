@@ -166,3 +166,24 @@ func TestStoryComesFromTheClosestChapterBefore(t *testing.T) {
 		}
 	}
 }
+
+func TestCountBeforeWithGapsInTheNumbers(t *testing.T) {
+	ctx := context.Background()
+	db := initSQLDB(t)
+	repo := NewChapterRepository(db)
+	novelID := "novel-" + uuid.NewString()
+	db.MustExec(`INSERT INTO novels (id, title, original_title, author, source_url) VALUES ($1, 't', 't', 'a', 'https://example.test')`, novelID)
+	if got, err := repo.CountBefore(ctx, novelID, 5); err != nil || got != 0 {
+		t.Fatalf("no chapters: %d %v", got, err)
+	}
+	for _, number := range []int{1, 2, 50, 51} {
+		if err := repo.Create(ctx, &domain.Chapter{ID: uuid.NewString(), NovelID: novelID, ChapterNumber: number, Title: "t"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for number, want := range map[int]int{-1: 0, 1: 0, 2: 1, 30: 2, 50: 2, 51: 3, 9999: 3} {
+		if got, err := repo.CountBefore(ctx, novelID, number); err != nil || got != want {
+			t.Errorf("CountBefore(%d) = %d %v, want %d", number, got, err, want)
+		}
+	}
+}

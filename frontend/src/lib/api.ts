@@ -315,13 +315,15 @@ export const novelApi = {
 
 // Chapter API
 export const chapterApi = {
-  async listChapters(novelId: string, limit = 50, offset = 0): Promise<{ chapters: Chapter[]; total: number }> {
+  /** One page of chapters. `around`: the page that has this chapter number, wherever the gaps in the numbers are. */
+  async listChapters(novelId: string, limit = 50, offset = 0, around?: number): Promise<{ chapters: Chapter[]; total: number; offset: number }> {
     const params = new URLSearchParams();
     params.append('novel_id', novelId);
     params.append('limit', limit.toString());
     params.append('offset', offset.toString());
+    if (around !== undefined) params.append('around', around.toString());
     const response = await apiClient.get(`/api/chapters?${params.toString()}`);
-    return response.data.data;
+    return { offset, ...response.data.data };
   },
 
   async getChapter(id: string): Promise<Chapter> {
