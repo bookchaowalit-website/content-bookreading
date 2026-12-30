@@ -115,7 +115,7 @@ def scripted(monkeypatch, translator, reply):
     The check against the source finds nothing; it is tested in test_proofreader.py."""
     prompts = []
 
-    async def model(prompt, max_tokens=0, model=None):
+    async def model(prompt, max_tokens=0, model=None, effort="none"):
         if is_check(prompt):
             return NOTHING_FOUND, 0
         prompts.append(prompt)
@@ -252,7 +252,7 @@ def test_a_missing_key_is_an_error_and_not_a_google_translation(client, monkeypa
 
 
 def test_the_endpoint_passes_the_checks_on(client, monkeypatch):
-    async def openai(self, prompt, max_tokens=0, model=None):
+    async def openai(self, prompt, max_tokens=0, model=None, effort="none"):
         raise ApiError("Incorrect API key", 401)
 
     async def google(self, text, source_lang="zh-CN", target_lang="th"):
@@ -273,7 +273,7 @@ async def test_chunks_are_translated_side_by_side_and_stay_in_order(monkeypatch)
     waiting = 0
     most = 0
 
-    async def model(prompt, max_tokens=0, model=None):
+    async def model(prompt, max_tokens=0, model=None, effort="none"):
         nonlocal waiting, most
         if is_check(prompt):
             return NOTHING_FOUND, 0
@@ -299,7 +299,7 @@ async def test_a_slow_model_does_not_hold_the_chapter_past_the_sites_limit(monke
     translator = AgenticTranslator()
     scripted(monkeypatch, translator, lambda prompt: THAI)
 
-    async def model(prompt, max_tokens=0, model=None):
+    async def model(prompt, max_tokens=0, model=None, effort="none"):
         if is_check(prompt):
             return NOTHING_FOUND, 0
         if is_polish(prompt) == (slow_step == "polish"):
@@ -316,7 +316,7 @@ async def test_all_chunks_are_translated_before_the_first_is_polished(monkeypatc
     translator = AgenticTranslator()
     prompts, checks = [], []
 
-    async def model(prompt, max_tokens=0, model=None):
+    async def model(prompt, max_tokens=0, model=None, effort="none"):
         if is_check(prompt):  # Has slots of its own, so a slow one holds nothing up
             await asyncio.sleep(0.05)
             checks.append(len(prompts))
@@ -361,7 +361,7 @@ def test_a_failed_chapter_is_not_tried_again(monkeypatch, error, status):
 def test_earlier_chapters_can_be_sent_along(monkeypatch, which, number):
     seen = []
 
-    async def model(self, prompt, max_tokens=0, model=None):
+    async def model(self, prompt, max_tokens=0, model=None, effort="none"):
         seen.append(prompt)
         return THAI, 5
 

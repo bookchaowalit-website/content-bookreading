@@ -122,8 +122,8 @@ def translator_with(monkeypatch, check, provider=LLMProvider.OPENAI):
     translator = AgenticTranslator(provider=provider)
     models = []
 
-    async def model(prompt, max_tokens=0, model=None):
-        models.append(model)
+    async def model(prompt, max_tokens=0, model=None, effort="none"):
+        models.append((model, effort))
         return (await check() if '"mistakes"' in prompt else THAI), 5
 
     monkeypatch.setattr(translator, "translate_with_openai", model)
@@ -143,7 +143,8 @@ async def test_a_chapter_is_checked_last(monkeypatch, provider):
     result = await translator.translate_text(SOURCE, terminology=TERMS)
     assert "เกือบมาไม่ได้แล้ว" in result.translated_text and "เกือบมาไม่ทัน" in result.polished_translation
     assert (result.corrections, result.issues, result.tokens_used) == ([LATE], [], 15)
-    assert models[-1] == (llm_models.OPENAI_CHECK_MODEL if provider == LLMProvider.OPENAI else None)
+    check = (llm_models.OPENAI_CHECK_MODEL, llm_models.OPENAI_CHECK_EFFORT)
+    assert models[-1] == (check if provider == LLMProvider.OPENAI else (None, "none"))
 
 
 async def test_without_the_check_the_translation_stays_and_says_so(monkeypatch):

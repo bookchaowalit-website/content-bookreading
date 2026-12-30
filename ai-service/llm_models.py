@@ -5,9 +5,12 @@ from typing import Any, Dict, Optional
 
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-# Reads the finished translation against the source (proofreader.py). It answers with a few words, so a dearer model than
-# the one that translates costs little here; the cheap one overlooked three times as many planted mistakes.
-OPENAI_CHECK_MODEL = "gpt-6.1-terra"
+# Reads the finished translation against the source (proofreader.py). The cheap model overlooks mistakes when it answers at
+# once; when it thinks first it corrects as well as one at ten times the price (evals/README.md).
+OPENAI_CHECK_MODEL = "gpt-6-luna"
+OPENAI_CHECK_EFFORT = "high"
+# Thinking counts as output, so a call that thinks gets this much room on top of the text it asks for.
+OPENAI_THINKING_ROOM = 16000
 # Marks translations in translation_eval.py; the app never calls it. Stronger than the model that translates, and not
 # the same one: a model overlooks its own mistakes.
 EVAL_JUDGE_MODEL = "gpt-6.2-sol"
@@ -31,16 +34,22 @@ def resolve_gemini_model(name: Optional[str] = None) -> str:
     return (name or "").strip() or (os.getenv("GEMINI_MODEL") or "").strip() or DEFAULT_GEMINI_MODEL
 
 
-def openai_chat_params(model: Optional[str], max_tokens: int, temperature: float) -> Dict[str, Any]:
+def openai_chat_params(
+    model: Optional[str], max_tokens: int, temperature: float, effort: str = "none"
+) -> Dict[str, Any]:
     """Parameters of one Chat Completions call.
 
     GPT-6 rejects `max_tokens`, and accepts `temperature` only with reasoning off. Reasoning off also keeps
     hidden reasoning tokens from using up the output limit. Not every model can turn it off, so a model set
-    with OPENAI_MODEL gets neither parameter and runs with its own defaults.
+    with OPENAI_MODEL gets neither parameter and runs with its own defaults. With an `effort` the default model thinks.
     """
     params: Dict[str, Any] = {"model": resolve_openai_model(model), "max_completion_tokens": max_tokens}
-    if params["model"].startswith((DEFAULT_OPENAI_MODEL, OPENAI_CHECK_MODEL)):
-        params.update(temperature=temperature, reasoning_effort="none")
+    if params["model"].startswith(DEFAULT_OPENAI_MODEL):
+        params["reasoning_effort"] = effort
+        if effort == "none":
+            params["temperature"] = temperature
+        else:
+            params["max_completion_tokens"] += OPENAI_THINKING_ROOM
     return params
 
 

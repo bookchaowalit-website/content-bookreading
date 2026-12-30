@@ -105,3 +105,11 @@ def test_no_other_module_names_a_model_or_sends_max_tokens_to_openai():
         source = path.read_text(encoding="utf-8")
         assert not re.search(r"[\"'](gpt|gemini)-\d", source), path.name
         assert source.count("chat.completions.create(") == source.count("**openai_chat_params("), path.name
+
+
+def test_a_call_that_thinks_gets_room_for_it_and_no_temperature():
+    assert llm_models.openai_chat_params("gpt-6-luna", 100, 0.3, "high") == {
+        "model": "gpt-6-luna",
+        "max_completion_tokens": 100 + llm_models.OPENAI_THINKING_ROOM,
+        "reasoning_effort": "high",
+    }
