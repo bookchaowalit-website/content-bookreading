@@ -1,5 +1,8 @@
 """The OCR finds lines; a speech bubble is translated whole, and never together with its neighbour."""
 
+from types import SimpleNamespace
+
+import numpy as np
 from PIL import Image, ImageDraw
 
 import manga_translator as mt
@@ -124,3 +127,27 @@ def test_the_translation_can_be_seen_in_a_dark_bubble():
         drawn = mt.MangaImageRenderer().render_translation(image, [bubble], style=style)
         middle = drawn.convert("L").crop((110, 75, 150, 95))
         assert middle.getextrema()[0] < 80 and middle.getextrema()[1] > 200
+
+
+def test_a_dark_bubble_and_a_light_one_stay_apart():
+    image = page()
+    ImageDraw.Draw(image).rectangle((0, 0, 400, 47), fill="black")
+    lines = [line("DON'T YOU DARE", 36, 20, 184, 40), line("WHY?", 75, 48, 145, 68)]
+    assert texts(lines, image) == texts(lines[::-1], image) == ["DON'T YOU DARE", "WHY?"]
+
+
+def test_columns_the_ocr_broke_into_pieces_are_read_from_the_right():
+    lines = [line("無理だ", 40, 20, 60, 80), line("よ", 40, 84, 60, 104), line("絶対", 66, 20, 86, 60), line("に", 66, 64, 86, 84)]
+    assert texts(lines, spaced=False) == ["絶対に無理だよ"]
+
+
+def test_upright_text_as_the_ocr_gives_it(monkeypatch):
+    def corners(x1, y1, x2, y2):
+        return np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.int32)
+
+    found = [(corners(40, 20, 60, 90), "来たか", 0.9), (corners(66, 20, 86, 90), "やっと", 0.8)]
+    reader = SimpleNamespace(readtext=lambda *_, **__: found)
+    monkeypatch.setattr(mt.MangaOCRExtractor, "_get_reader", lambda _: reader)
+    (bubble,) = mt.MangaOCRExtractor(["ja", "en"]).extract_text(page())
+    assert bubble.text == "やっと来たか"
+    assert bubble.is_vertical is True

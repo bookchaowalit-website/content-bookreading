@@ -146,14 +146,11 @@ def _ocr_reader(languages: Tuple[str, ...], use_gpu: bool):
     return easyocr.Reader([OCR_LANGUAGES.get(code, code) for code in languages], gpu=use_gpu, download_enabled=True)
 
 
-def _ground(pixels, *regions: TextRegion) -> int:
+def _ground(pixels, region: TextRegion) -> int:
     """The shade the letters stand on, seen at the edge of their boxes: bold letters can fill most of the inside."""
-    edges = []
-    for x1, y1, x2, y2 in (one.bbox for one in regions):
-        box = pixels[max(y1, 0):y2, max(x1, 0):x2]
-        if box.size:
-            edges += [box[0], box[-1], box[:, 0], box[:, -1]]
-    return int(np.median(np.concatenate(edges))) if edges else 255
+    x1, y1, x2, y2 = region.bbox
+    box = pixels[max(y1, 0):y2, max(x1, 0):x2]
+    return int(np.median(np.concatenate([box[0], box[-1], box[:, 0], box[:, -1]]))) if box.size else 255
 
 
 def _in_columns(letters: List[TextRegion]) -> bool:
@@ -182,7 +179,10 @@ def _border_between(pixels, a: TextRegion, b: TextRegion) -> bool:
     if gap.size == 0:
         return False
     # Against the ground the letters stand on: a thick divider can fill the whole gap
-    marked = abs(gap.astype(int) - _ground(pixels, a, b)) > 60
+    ground = _ground(pixels, a)
+    if abs(ground - _ground(pixels, b)) > 60:  # a dark bubble beside a light one
+        return True
+    marked = abs(gap.astype(int) - ground) > 60
     return bool(marked.any(axis=along).mean() > 0.6)
 
 
@@ -235,9 +235,9 @@ def join_bubbles(
         x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
         letters = [line for line in bubble if len(line.text) == 1]
-        upright = sum(line.is_vertical for line in bubble) * 2 > len(bubble) or (
-            len(letters) * 2 > len(bubble) and _in_columns(letters)
-        )
+        words = [line for line in bubble if len(line.text) > 1]
+        # The longer pieces show the direction; a bubble of single letters shows it by where they stand
+        upright = sum(line.is_vertical for line in words) * 2 > len(words) if words else _in_columns(letters)
         ordered = _reading_order(bubble, columns=upright)
         text = ordered[0].text
         for line in ordered[1:]:
@@ -317,7 +317,7 @@ class MangaOCRExtractor:
             
             # Check if vertical text
             width = x2 - x1
-            is_vertical = height > width * 1.5
+            is_vertical = bool(height > width * 1.5)  # the OCR gives numpy numbers
             
             regions.append(TextRegion(
                 bbox=(int(x1), int(y1), int(x2), int(y2)),
