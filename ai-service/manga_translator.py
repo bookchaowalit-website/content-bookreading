@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 EASYOCR_AVAILABLE = find_spec("easyocr") is not None
 
 # Image processing
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 # The models that translate
@@ -91,6 +92,7 @@ class TextRegion:
     font_size: int = 12              # Estimated font size
     is_vertical: bool = False        # Vertical text (Japanese/Chinese)
     color: str = "#000000"           # Text color
+    lines: List[Tuple[int, int, int, int]] = field(default_factory=list)  # Boxes of the joined lines, when several
 
 
 @dataclass
@@ -144,6 +146,116 @@ def _ocr_reader(languages: Tuple[str, ...], use_gpu: bool):
     return easyocr.Reader([OCR_LANGUAGES.get(code, code) for code in languages], gpu=use_gpu, download_enabled=True)
 
 
+def _ground(pixels, region: TextRegion) -> int:
+    """The shade the letters stand on, seen at the edge of their boxes: bold letters can fill most of the inside."""
+    x1, y1, x2, y2 = region.bbox
+    box = pixels[max(y1, 0):y2, max(x1, 0):x2]
+    return int(np.median(np.concatenate([box[0], box[-1], box[:, 0], box[:, -1]]))) if box.size else 255
+
+
+def _in_columns(letters: List[TextRegion]) -> bool:
+    """Whether single letters stand in columns: they are nearer to the one below than to the one beside."""
+    below, beside = [], []
+    for i, a in enumerate(letters):
+        for b in letters[i + 1:]:
+            gap_x = max(a.bbox[0], b.bbox[0]) - min(a.bbox[2], b.bbox[2])
+            gap_y = max(a.bbox[1], b.bbox[1]) - min(a.bbox[3], b.bbox[3])
+            if gap_x < 0:
+                below.append(gap_y)
+            elif gap_y < 0:
+                beside.append(gap_x)
+    return bool(below) and (not beside or min(below) < min(beside))
+
+
+def _border_between(pixels, a: TextRegion, b: TextRegion) -> bool:
+    """Whether a line is drawn across the gap between two texts, such as the edges of two speech bubbles."""
+    (ax1, ay1, ax2, ay2), (bx1, by1, bx2, by2) = a.bbox, b.bbox
+    left, right = max(ax1, bx1), min(ax2, bx2)
+    top, bottom = max(ay1, by1), min(ay2, by2)
+    if right > left:  # one above the other: the gap is between their rows
+        gap, along = pixels[max(bottom, 0):top, max(left, 0):right], 0
+    else:  # side by side
+        gap, along = pixels[max(top, 0):bottom, max(right, 0):left], 1
+    if gap.size == 0:
+        return False
+    # Against the ground the letters stand on: a thick divider can fill the whole gap
+    ground = _ground(pixels, a)
+    if abs(ground - _ground(pixels, b)) > 60:  # a dark bubble beside a light one
+        return True
+    marked = abs(gap.astype(int) - ground) > 60
+    return bool(marked.any(axis=along).mean() > 0.6)
+
+
+def _one_bubble(pixels, a: TextRegion, b: TextRegion) -> bool:
+    """Whether two pieces of text the OCR found are neighbours in one speech bubble."""
+    (ax1, ay1, ax2, ay2), (bx1, by1, bx2, by2) = a.bbox, b.bbox
+    size, other = sorted((min(ax2 - ax1, ay2 - ay1), min(bx2 - bx1, by2 - by1)))
+    if other > size * 1.7:  # letters of another size: a sound effect or a title
+        return False
+    shared_x, shared_y = min(ax2, bx2) - max(ax1, bx1), min(ay2, by2) - max(ay1, by1)
+    stacked = shared_x > 0.4 * min(ax2 - ax1, bx2 - bx1) and -shared_y < 0.9 * size
+    beside = shared_y > 0.5 * min(ay2 - ay1, by2 - by1) and -shared_x < 0.9 * size
+    return (stacked or beside) and not _border_between(pixels, a, b)
+
+
+def _reading_order(found: List[TextRegion], columns: bool = False, from_right: bool = False) -> List[TextRegion]:
+    """Rows from the top, each from the left or the right; or columns from the right, each from the top."""
+    start, end, across = (0, 2, 1) if columns else (1, 3, 0)
+    groups: List[List[TextRegion]] = []
+    for one in sorted(found, key=lambda one: one.bbox[start] + one.bbox[end], reverse=columns):
+        middle = (one.bbox[start] + one.bbox[end]) / 2
+        if groups and groups[-1][0].bbox[start] <= middle <= groups[-1][0].bbox[end]:
+            groups[-1].append(one)
+        else:
+            groups.append([one])
+    return [one for group in groups for one in sorted(group, key=lambda one: one.bbox[across], reverse=from_right)]
+
+
+def join_bubbles(
+    lines: List[TextRegion], image: Image.Image, spaced: bool, from_right: bool = False
+) -> List[TextRegion]:
+    """One region for each speech bubble: the OCR gives one for each line, and half a sentence translates badly.
+
+    `spaced`: the language puts spaces between words, so lines are joined with one. `from_right`: the bubbles of
+    a row are read from the right, as in Japanese manga.
+    """
+    pixels = np.array(image.convert("L"))
+    bubbles: List[List[TextRegion]] = []
+    for line in lines:
+        near = [bubble for bubble in bubbles if any(_one_bubble(pixels, line, one) for one in bubble)]
+        bubbles = [bubble for bubble in bubbles if all(bubble is not one for one in near)]
+        bubbles.append([line, *(one for bubble in near for one in bubble)])
+
+    joined = []
+    for bubble in bubbles:
+        if len(bubble) == 1:
+            joined.append(bubble[0])
+            continue
+        boxes = [line.bbox for line in bubble]
+        x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        letters = [line for line in bubble if len(line.text) == 1]
+        words = [line for line in bubble if len(line.text) > 1]
+        # The longer pieces show the direction; a bubble of single letters shows it by where they stand
+        upright = sum(line.is_vertical for line in words) * 2 > len(words) if words else _in_columns(letters)
+        ordered = _reading_order(bubble, columns=upright)
+        text = ordered[0].text
+        for line in ordered[1:]:
+            words = text[-1].isascii() and line.text[0].isascii()
+            text += (" " if spaced or words else "") + line.text
+        titled = all(line.region_type == TextRegionType.TITLE for line in ordered)
+        joined.append(TextRegion(
+            bbox=(x1, y1, x2, y2),
+            lines=boxes,
+            text=text,
+            confidence=min(line.confidence for line in ordered),
+            region_type=TextRegionType.TITLE if titled else TextRegionType.SPEECH_BUBBLE,
+            font_size=sorted(line.font_size for line in ordered)[len(ordered) // 2],
+            is_vertical=sum(line.is_vertical for line in ordered) * 2 > len(ordered),
+        ))
+    return _reading_order(joined, from_right=from_right)
+
+
 class MangaOCRExtractor:
     """
     Extract text from manga images using OCR.
@@ -179,7 +291,6 @@ class MangaOCRExtractor:
             List of TextRegion objects
         """
         # Convert PIL image to numpy array
-        import numpy as np
         img_array = np.array(image)
         
         # Run OCR
@@ -206,18 +317,19 @@ class MangaOCRExtractor:
             
             # Check if vertical text
             width = x2 - x1
-            is_vertical = height > width * 1.5
+            is_vertical = bool(height > width * 1.5)  # the OCR gives numpy numbers
             
             regions.append(TextRegion(
                 bbox=(int(x1), int(y1), int(x2), int(y2)),
-                text=text,
+                text=text.strip(),
                 confidence=confidence,
                 region_type=region_type,
                 font_size=font_size,
                 is_vertical=is_vertical
             ))
         
-        return regions
+        language = self.languages[0]
+        return join_bubbles(regions, image, spaced=language in ("ko", "en"), from_right=language == "ja")
     
     def _detect_region_type(
         self, 
@@ -600,10 +712,6 @@ class MangaImageRenderer:
                 region.font_size
             )
             
-            if style == "inpaint":
-                # First, remove original text (white fill)
-                draw.rectangle([x1-2, y1-2, x2+2, y2+2], fill="white")
-            
             # Calculate text position (center in bbox)
             text_bbox = draw.multiline_textbbox((0, 0), wrapped_text, font=font, align="center")
             text_width = text_bbox[2] - text_bbox[0]
@@ -612,15 +720,22 @@ class MangaImageRenderer:
             text_x = x1 + (box_width - text_width) // 2 - text_bbox[0]
             text_y = y1 + (box_height - text_height) // 2 - text_bbox[1]
             
-            # Draw background for readability (optional)
-            if style == "overlay":
+            # What is made white: each old line, not one box around them all, which could wipe out the round edge
+            # of the bubble; and the ground of the new text, which can stand between the lines of a dark bubble
+            cleared = region.lines or [region.bbox]
+            if region.lines:
+                left, top = int(text_x + text_bbox[0]), int(text_y + text_bbox[1])
+                cleared = [*cleared, (left, top, left + int(text_width), top + int(text_height))]
+
+            if style == "inpaint":
+                for lx1, ly1, lx2, ly2 in cleared:
+                    draw.rectangle([lx1-2, ly1-2, lx2+2, ly2+2], fill="white")
+            elif style == "overlay":
                 # Nearly solid: the old letters behind the new ones made both hard to read
                 overlay = Image.new('RGBA', result.size, (255, 255, 255, 0))
                 overlay_draw = ImageDraw.Draw(overlay)
-                overlay_draw.rectangle(
-                    [x1-4, y1-4, x2+4, y2+4],
-                    fill=(255, 255, 255, 240)
-                )
+                for lx1, ly1, lx2, ly2 in cleared:
+                    overlay_draw.rectangle([lx1-4, ly1-4, lx2+4, ly2+4], fill=(255, 255, 255, 240))
                 result = result.convert('RGBA')
                 result = Image.alpha_composite(result, overlay)
                 draw = ImageDraw.Draw(result)
