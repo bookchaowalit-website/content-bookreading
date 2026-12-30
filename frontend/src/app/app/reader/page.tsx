@@ -611,7 +611,23 @@ export default function ReaderPage() {
       const settings = settingsStr ? JSON.parse(settingsStr) : {};
       const currentChapter = novelData.chapters[novelData.currentChapterIndex];
 
-      const { own } = await usableKeys();
+      const { own, ...has } = await usableKeys();
+      // Without a key a Google translation can still be made again, by Google
+      if (!has.openai && !has.gemini && translationStats?.model === 'google-translate') {
+        // The AI may have translated it since the page was opened; not knowing stops here
+        const saved = currentChapter.id ? await chapterApi.getChapter(currentChapter.id) : null;
+        if (saved?.is_translated && saved.content && saved.translation_report?.model_used !== 'google-translate') {
+          showTranslation(currentChapter, saved.content, saved.translation_report);
+          return;
+        }
+        const { terms } = await glossaryFor(currentChapter);
+        const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms);
+        const googleReport = { model_used: 'google-translate', tokens_used: 0 };
+        showTranslation(currentChapter, again.translated_text, googleReport);
+        await saveTranslation(currentChapter, again.translated_text, googleReport);
+        return;
+      }
+
       const providerToUse = options.provider || selectedProvider;
       setSelectedProvider(providerToUse);
 
@@ -1307,7 +1323,7 @@ export default function ReaderPage() {
                   {/* Model Used */}
                   {translationStats && (
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      ใช้: {translationStats.model}
+                      ใช้: {translationStats.model === 'google-translate' ? 'Google Translate (ไม่ใช่ AI)' : translationStats.model}
                       {translationStats.tokens > 0 && <span className="whitespace-nowrap"> ({translationStats.tokens} tokens)</span>}
                     </div>
                   )}
@@ -1334,6 +1350,15 @@ export default function ReaderPage() {
                       ))}
                     </ul>
                   </div>
+                )}
+
+                {/* No key, so no AI: say why the text reads oddly and what helps. A new tab: this text may not be saved. */}
+                {translationStats?.model === 'google-translate' && translationStats.warnings.length === 0 && (
+                  <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
+                    บทนี้แปลด้วย Google Translate สำนวนและสรรพนามจึงอาจแปลก ถ้าต้องการให้ AI แปล{' '}
+                    <Link href="/app/settings" target="_blank" className="font-medium underline">ใส่คีย์ AI ในหน้าตั้งค่า</Link>{' '}
+                    แล้วกลับมากด “ปรับปรุงการแปล”
+                  </p>
                 )}
 
                 {/* New: Star Rating & Translation Feedback */}

@@ -23,6 +23,7 @@ from google_translate import translate_passage
 import proofreader
 import quality_checks
 from name_protect import replace_name
+from site_text import drop_site_lines
 from llm_models import (
     GEMINI_THINKING_ROOM,
     OPENAI_CHECK_EFFORT,
@@ -788,7 +789,7 @@ class AgenticTranslator:
             r'返回目录',
         ]
 
-        result = text
+        result = drop_site_lines(text)
         for pattern in cleanup_patterns:
             result = re.sub(pattern, '', result)
 
