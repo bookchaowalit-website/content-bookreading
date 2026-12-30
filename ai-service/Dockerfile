@@ -12,6 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsm6 \
     libxext6 \
     libxrender1 \
+    # Thai letters drawn on manga pages, and what places their vowels
+    fonts-tlwg-loma-otf \
+    libfribidi0 \
     # Playwright dependencies (minimal set)
     libnss3 \
     libnspr4 \
@@ -38,6 +41,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+# Without this font every Thai letter on a manga page is an empty box, and nothing else would say so
+RUN python -c "from PIL import ImageFont; ImageFont.truetype('/usr/share/fonts/opentype/tlwg/Loma.otf', 20)"
 
 # Install Playwright browsers with dependencies, outside root's home so the app user can run them
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
