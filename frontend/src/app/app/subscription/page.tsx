@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { authHeader } from '@/lib/api';
 import { useToast } from '@/providers/ToastProvider';
 import { subscriptionNeedsAttention, subscriptionStatusLabel } from '@/lib/subscriptionStatus';
 import { Check, Loader2, ExternalLink, CreditCard, AlertTriangle } from 'lucide-react';
@@ -53,17 +54,23 @@ export default function SubscriptionPage() {
   const { success, error: showError } = useToast();
   const [currentPlan, setCurrentPlan] = useState<string>('free');
   const [status, setStatus] = useState<string>('');
+  // Unknown until the server has answered
+  const [onSale, setOnSale] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
 
   useEffect(() => {
     fetchSubscriptionStatus();
+    fetch('/api/payments/plans', { headers: authHeader() })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => setOnSale(data?.billing_enabled === true))
+      .catch(() => setOnSale(false));
   }, []);
 
   const fetchSubscriptionStatus = async () => {
     try {
       const res = await fetch('/api/payments/subscription', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: authHeader()
       });
       if (res.ok) {
         const data = await res.json();
@@ -78,12 +85,11 @@ export default function SubscriptionPage() {
   const handleSubscribe = async (planId: string) => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch('/api/payments/stripe/checkout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...authHeader()
         },
         body: JSON.stringify({ price_id: planId })
       });
@@ -91,10 +97,10 @@ export default function SubscriptionPage() {
       if (res.ok && data.session_url) {
         window.location.href = data.session_url;
       } else {
-        showError(data.error || 'Failed to create checkout session');
+        showError(data.error || 'เปิดหน้าชำระเงินไม่สำเร็จ');
       }
     } catch {
-      showError('Failed to create checkout session');
+      showError('เปิดหน้าชำระเงินไม่สำเร็จ');
     } finally {
       setIsLoading(false);
     }
@@ -103,25 +109,38 @@ export default function SubscriptionPage() {
   const handleManageBilling = async () => {
     setIsPortalLoading(true);
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch('/api/payments/stripe/billing-portal', {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: authHeader()
       });
       const data = await res.json();
       if (res.ok && data.url) {
         window.location.href = data.url;
       } else {
-        showError(data.error || 'Failed to open billing portal');
+        showError(data.error || 'เปิดหน้าจัดการการชำระเงินไม่สำเร็จ');
       }
     } catch {
-      showError('Failed to open billing portal');
+      showError('เปิดหน้าจัดการการชำระเงินไม่สำเร็จ');
     } finally {
       setIsPortalLoading(false);
     }
   };
 
   const isCurrentPlan = (planId: string) => currentPlan === planId;
+
+  if (!onSale && currentPlan === 'free') {
+    return (
+      <div className="max-w-5xl mx-auto space-y-8">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">การสมัครสมาชิก</h1>
+        {onSale === false && (
+          <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+            <p className="font-semibold text-gray-900 dark:text-white">ยังไม่เปิดรับสมัครแบบเสียเงิน</p>
+            <p className="mt-1 text-gray-600 dark:text-gray-400">ตอนนี้ใช้งานได้ฟรี โดยใส่คีย์ AI ของคุณเองในหน้าการตั้งค่า</p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">

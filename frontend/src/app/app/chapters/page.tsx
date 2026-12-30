@@ -1,10 +1,12 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { novelApi, chapterApi, aiApi, Chapter, Novel } from '@/lib/api';
-import { FEATURED_NOVELS, findNovel, FeaturedNovel } from '@/lib/novels';
+import { findNovel, FeaturedNovel } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import SubscribeButton from '@/components/SubscribeButton';
 import Skeleton from '@/components/Skeleton';
 import { useNovelSubscriptions, useNovelSubscriptionStatus } from '@/hooks/useSubscriptions';
@@ -28,12 +30,15 @@ export default function ChaptersPage() {
   const [error, setError] = useState('');
   const [totalChapters, setTotalChapters] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  // The whole list from the source site, for a reader who may not store the novel
+  const [unstored, setUnstored] = useState<ChapterWithStatus[] | null>(null);
   const [jumpToPage, setJumpToPage] = useState('');
   const [jumpToChapter, setJumpToChapter] = useState('');
   const chaptersPerPage = 50;
 
   // New: Subscription hooks
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { subscribe, unsubscribe } = useNovelSubscriptions(userId);
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
 
@@ -69,6 +74,8 @@ export default function ChaptersPage() {
   const loadChaptersFromDatabase = async (novelId: string, featuredNovel: FeaturedNovel, page: number) => {
     setIsLoading(true);
     setError('');
+    setUnstored(null);
+    let scraped: ChapterWithStatus[] = [];
 
     try {
       // Try to get novel from database
@@ -100,6 +107,23 @@ export default function ChaptersPage() {
 
       const scrapeResult = await aiApi.scrapeNovel(featuredNovel.chapterListUrl, sourceLang);
 
+      scraped = scrapeResult.chapters.map(ch => ({
+        id: `${novelId}-${ch.chapter_number}`,
+        novel_id: novelId,
+        chapter_number: ch.chapter_number,
+        title: ch.title,
+        original_title: ch.original_title,
+        source_url: ch.url,
+        content: '',
+        original_content: '',
+        word_count: 0,
+        is_translated: false,
+        is_scraped: false,
+        created_at: '',
+        updated_at: '',
+        is_loaded: false,
+      }));
+
       // Save to database via backend
       const saveResult = await novelApi.scrapeNovel(featuredNovel.chapterListUrl, sourceLang, 'th', novelId);
 
@@ -115,10 +139,17 @@ export default function ChaptersPage() {
 
     } catch (err: any) {
       if (err.response?.status === 401 || err.response?.status === 403) {
-        // Adding a novel to the shared catalog is admin-only on the backend.
-        setError('นิยายเรื่องนี้ยังไม่ถูกเพิ่มเข้าระบบ ผู้ดูแลระบบต้องเพิ่มก่อนจึงจะอ่านได้');
+        // Adding a novel to the shared catalog is admin-only on the backend; the reader opens it from the source.
+        if (scraped.length > 0) {
+          setUnstored(scraped);
+          setTotalChapters(scraped.length);
+          setChapters(scraped.slice(0, chaptersPerPage));
+          setCurrentPage(1);
+        } else {
+          setError('นิยายเรื่องนี้ยังไม่ถูกเพิ่มเข้าระบบ ผู้ดูแลระบบต้องเพิ่มก่อนจึงจะอ่านได้');
+        }
       } else {
-        setError(err.response?.data?.error || 'Failed to load chapters. Please try again.');
+        setError('ดึงรายชื่อบทจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       }
     } finally {
       setIsLoading(false);
@@ -127,7 +158,13 @@ export default function ChaptersPage() {
   };
 
   const goToPage = (page: number) => {
-    if (!novelFromDb || page < 1 || page > totalPages) return;
+    if (page < 1 || page > totalPages) return;
+    if (unstored) {
+      setChapters(unstored.slice((page - 1) * chaptersPerPage, page * chaptersPerPage));
+      setCurrentPage(page);
+      return;
+    }
+    if (!novelFromDb) return;
     loadChaptersFromDatabase(novelFromDb.id, selectedNovel!, page);
   };
 
@@ -215,7 +252,7 @@ export default function ChaptersPage() {
           </h2>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {FEATURED_NOVELS.map(novel => (
+            {catalog.map(novel => (
               <button
                 key={novel.id}
                 onClick={() => handleNovelSelect(novel)}
@@ -227,7 +264,7 @@ export default function ChaptersPage() {
                     alt={novel.title}
                     className="w-16 h-20 object-cover rounded-lg shadow"
                     onError={(e) => {
-                      e.currentTarget.src = '/placeholder-book.png';
+                      e.currentTarget.style.visibility = 'hidden';
                     }}
                   />
                   <div className="flex-1 min-w-0">
@@ -238,10 +275,12 @@ export default function ChaptersPage() {
                       {novel.authorTh}
                     </p>
                     <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
-                        {novel.category}
-                      </span>
-                      <span>{novel.totalChapters} บท</span>
+                      {novel.category && (
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded">
+                          {novel.category}
+                        </span>
+                      )}
+                      {novel.totalChapters > 0 && <span>{novel.totalChapters} บท</span>}
                     </div>
                   </div>
                 </div>
@@ -249,7 +288,7 @@ export default function ChaptersPage() {
             ))}
           </div>
 
-          {FEATURED_NOVELS.length === 0 && (
+          {catalog.length === 0 && (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">
               <p>ยังไม่มีนิยายในระบบ</p>
             </div>
@@ -273,7 +312,7 @@ export default function ChaptersPage() {
         <div className="flex flex-col items-center justify-center py-12">
           <Loader2 size={32} className="animate-spin text-purple-500 mb-4" />
           <p className="text-gray-600 dark:text-gray-300 font-medium">กำลังดึงข้อมูลนิยายจากเว็บไซต์...</p>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">ข้อมูลจะถูกบันทึกในฐานข้อมูลเพื่อใช้ในครั้งถัดไป</p>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">อาจใช้เวลาสักครู่</p>
         </div>
       )}
 
@@ -327,7 +366,7 @@ export default function ChaptersPage() {
                   เปลี่ยนนิยาย
                 </button>
                 {/* New: Subscribe Button */}
-                {novelIdParam && selectedNovel && (
+                {novelIdParam && novelFromDb && selectedNovel?.chapterListUrl && (
                   <div className="w-full sm:w-48">
                     <SubscribeButton
                       novelId={novelIdParam}

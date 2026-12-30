@@ -1,5 +1,8 @@
 'use client';
 
+import { authApi } from '@/lib/api';
+import { signOut } from '@/lib/session';
+import { useTheme } from '@/providers/ThemeProvider';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/providers/ToastProvider';
@@ -9,7 +12,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { success, error, warning, info } = useToast();
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const { darkMode, toggleDarkMode } = useTheme();
   const [defaultFontSize, setDefaultFontSize] = useState('medium');
   const [defaultViewMode, setDefaultViewMode] = useState('translated');
   const [autoTranslate, setAutoTranslate] = useState(true);
@@ -121,10 +124,6 @@ export default function SettingsPage() {
       setUser(JSON.parse(userData));
     }
 
-    if (typeof window !== 'undefined') {
-      setDarkMode(window.matchMedia('(prefers-color-scheme: dark)').matches);
-    }
-
     // Load settings
     const settings = localStorage.getItem('appSettings');
     if (settings) {
@@ -178,14 +177,20 @@ export default function SettingsPage() {
     success('บันทึกการตั้งค่าแล้ว');
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('user');
+  const handleLogout = async () => {
+    await signOut().catch(() => {});
     router.push('/');
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (confirm('คุณแน่ใจหรือไม่ที่จะลบบัญชี? การกระทำนี้ไม่สามารถย้อนกลับได้')) {
+      try {
+        await authApi.deleteUser();
+      } catch {
+        error('ลบบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        return;
+      }
+      await signOut().catch(() => {});
       localStorage.clear();
       success('ลบบัญชีเรียบร้อยแล้ว');
       router.push('/');
@@ -263,6 +268,9 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={() => setAutoTranslate(!autoTranslate)}
+              role="switch"
+              aria-checked={autoTranslate}
+              aria-label="แปลอัตโนมัติ"
               className={`w-12 h-6 rounded-full transition-colors ${autoTranslate ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${autoTranslate ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -324,6 +332,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setShowOpenaiKey(!showOpenaiKey)}
+                  aria-label={showOpenaiKey ? 'ซ่อนคีย์ OpenAI' : 'แสดงคีย์ OpenAI'}
                   className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showOpenaiKey ? '🙈' : '👁️'}
@@ -365,6 +374,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setShowGeminiKey(!showGeminiKey)}
+                  aria-label={showGeminiKey ? 'ซ่อนคีย์ Gemini' : 'แสดงคีย์ Gemini'}
                   className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                 >
                   {showGeminiKey ? '🙈' : '👁️'}
@@ -383,6 +393,9 @@ export default function SettingsPage() {
             </div>
             <button
               onClick={() => setTwoStepTranslation(!twoStepTranslation)}
+              role="switch"
+              aria-checked={twoStepTranslation}
+              aria-label="แปลสองขั้นตอน"
               className={`w-12 h-6 rounded-full transition-colors ${twoStepTranslation ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${twoStepTranslation ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -449,7 +462,10 @@ export default function SettingsPage() {
             <p className="text-sm text-gray-500 dark:text-gray-400">เปลี่ยนธีมเป็นโหมดมืด</p>
           </div>
           <button
-            onClick={() => setDarkMode(!darkMode)}
+            onClick={toggleDarkMode}
+            role="switch"
+            aria-checked={darkMode}
+            aria-label="โหมดมืด"
             className={`w-12 h-6 rounded-full transition-colors ${darkMode ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
           >
             <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${darkMode ? 'translate-x-6' : 'translate-x-0.5'}`} />
@@ -498,6 +514,8 @@ export default function SettingsPage() {
                   requestNotificationPermission().then(perm => {
                     if (perm === 'granted') {
                       success('เปิดการแจ้งเตือนเรียบร้อย!');
+                    } else {
+                      error('เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน เปิดได้ในการตั้งค่าของเบราว์เซอร์');
                     }
                   });
                 });

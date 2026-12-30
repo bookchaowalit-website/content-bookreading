@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { User, Mail, Edit2, Save, X, LogOut, Calendar, BookOpen, Trophy } from 'lucide-react';
 import { useToast } from '@/providers/ToastProvider';
+import { authApi } from '@/lib/api';
+import { currentUser, signOut } from '@/lib/session';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -16,8 +18,7 @@ export default function ProfilePage() {
   useEffect(() => {
     // Load user profile from backend API
     const loadProfile = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!currentUser()) {
         router.push('/login');
         return;
       }
@@ -50,20 +51,23 @@ export default function ProfilePage() {
     });
   }, [router]);
 
-  const handleSave = () => {
-    if (!user) return;
-    const updatedUser = { ...user, name: editName };
+  const handleSave = async () => {
+    if (!user || !editName.trim()) return;
+    try {
+      await authApi.updateUser({ name: editName.trim() });
+    } catch {
+      showError('บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
+    const updatedUser = { ...user, name: editName.trim() };
     setUser(updatedUser);
     localStorage.setItem('user', JSON.stringify(updatedUser));
     setIsEditing(false);
     success('บันทึกข้อมูลเรียบร้อย');
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('isLoggedIn');
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.removeItem('userId');
+  const handleLogout = async () => {
+    await signOut().catch(() => {});
     router.push('/');
   };
 

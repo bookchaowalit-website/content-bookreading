@@ -1,8 +1,9 @@
 'use client';
 
+import { currentUserId } from '@/lib/session';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { FEATURED_NOVELS } from '@/lib/novels';
+import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import ResumeReadingButton from '@/components/ResumeReadingButton';
 import Skeleton from '@/components/Skeleton';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
@@ -33,7 +34,8 @@ export default function LibraryPage() {
   const [downloadingNovel, setDownloadingNovel] = useState<string | null>(null);
   const [localLibrary, setLocalLibrary] = useState<LibraryNovel[]>([]);
 
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || undefined : undefined;
+  const userId = currentUserId();
+  const catalog = useNovelCatalog();
   const { progressList } = useReadingProgress(userId);
   const { novels, loading: libraryLoading, refetch: refetchLibrary } = useLibrary();
 
@@ -120,7 +122,7 @@ export default function LibraryPage() {
       <div className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"><LibraryIcon size={16} className="inline" /> นิยายแนะนำ</h3>
         <div className="flex gap-3 overflow-x-auto pb-2">
-          {FEATURED_NOVELS.map(novel => (
+          {catalog.map(novel => (
             <Link
               key={novel.id}
               href={`/app/reader?novel=${novel.id}`}
@@ -136,7 +138,7 @@ export default function LibraryPage() {
               />
               <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white">{novel.titleTh}</div>
-                <div className="text-xs text-gray-500">{novel.totalChapters} บท</div>
+                {novel.totalChapters > 0 && <div className="text-xs text-gray-500">{novel.totalChapters} บท</div>}
               </div>
             </Link>
           ))}

@@ -5,11 +5,12 @@ import { useNovelSubscriptions, useUpdateHistory } from '@/hooks/useSubscription
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { useToast } from '@/providers/ToastProvider';
 import Link from 'next/link';
+import { currentUserId } from '@/lib/session';
 import Skeleton from '@/components/Skeleton';
 import { Bell, RefreshCw, Clock, AlertCircle } from 'lucide-react';
 
 export default function SubscriptionsPage() {
-  const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || '' : '';
+  const userId = currentUserId() || '';
   const { success, error: toastError, warning, info } = useToast();
   const { subscriptions, loading, error: subError, unsubscribe, triggerUpdate } = useNovelSubscriptions(userId || undefined);
   const [selectedNovel, setSelectedNovel] = useState<string | null>(null);

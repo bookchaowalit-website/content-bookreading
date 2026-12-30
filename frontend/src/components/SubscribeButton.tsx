@@ -23,24 +23,31 @@ export default function SubscribeButton({
 }: SubscribeButtonProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const handleClick = async () => {
     setLoading(true);
     setMessage(null);
+    setFailed(false);
 
     try {
       if (isSubscribed && subscriptionId) {
         const success = await onUnsubscribe(subscriptionId);
         if (success) {
           setMessage('ยกเลิกการติดตามแล้ว');
+        } else {
+          throw new Error('unsubscribe');
         }
       } else {
         const success = await onSubscribe(novelId, sourceUrl, sourceType);
         if (success) {
           setMessage('ติดตามนิยายเรียบร้อย จะตรวจสอบ chapter ใหม่อัตโนมัติ!');
+        } else {
+          throw new Error('subscribe');
         }
       }
     } catch (error) {
+      setFailed(true);
       setMessage('เกิดข้อผิดพลาด กรุณาลองอีกครั้ง');
     } finally {
       setLoading(false);
@@ -90,7 +97,9 @@ export default function SubscribeButton({
       {message && (
         <div className={`
           mt-2 p-3 rounded-lg text-sm
-          ${message.includes('ยกเลิก')
+          ${failed
+            ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
+            : message.includes('ยกเลิก')
             ? 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-300'
             : 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300'
           }
