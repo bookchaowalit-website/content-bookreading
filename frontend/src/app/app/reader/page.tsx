@@ -91,6 +91,7 @@ const CHAPTER_FAILED = 'โหลดบทนี้ไม่สำเร็จ �
 function reloadForReader() {
   const params = new URLSearchParams(window.location.search);
   params.delete('chapter');
+  params.delete('from');
   window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
   window.location.reload();
 }

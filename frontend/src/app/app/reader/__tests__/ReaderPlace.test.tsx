@@ -184,6 +184,16 @@ it('drops the place in this browser once the account has it', async () => {
   await waitFor(() => expect(localStorage.getItem('progress_against-the-gods_u1')).toBeNull());
 }, 15000);
 
+it("drops the library's chapter of one reader for the next one", () => {
+  signIn();
+  window.history.replaceState(null, '', '/app/reader?novel=against-the-gods&from=9');
+  mocks.place.mockReturnValue(new Promise(() => {}));
+  render(<ReaderPage />);
+  localStorage.setItem('user', JSON.stringify({ id: 'u2' }));
+  window.dispatchEvent(new Event('storage'));
+  expect(window.location.search).toBe('?novel=against-the-gods');
+});
+
 it("does not open or save one reader's chapter for the next one", async () => {
   signIn();
   mocks.place.mockResolvedValue({ data: { chapter_number: 7 } });
