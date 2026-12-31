@@ -18,6 +18,7 @@ import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { usableKeys } from '@/lib/aiKeys';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
+import { keepPlace, lastPlace } from '@/lib/readingPlace';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -239,16 +240,22 @@ export default function ReaderPage() {
 
   const contentRef = useRef<HTMLDivElement>(null);
 
+  const inAddress = useRef(''); // The chapter that this page itself wrote into the address
+
   // Initialize from URL params
   useEffect(() => {
     if (!novelIdParam) return;
+    if (chapterParam && inAddress.current === `${novelIdParam} ${chapterParam}`) return; // Already open
+    inAddress.current = '';
     let stale = false;
     setIsLoading(true);
     setSelectedNovel(null);
     setNovelData(null);
     setError('');
     findNovel(novelIdParam)
-      .then(novel => {
+      .then(async novel => {
+        // Without a chapter in the address: on from where the reader was
+        const chapter = chapterParam ? parseInt(chapterParam) : novel ? await lastPlace(novel.id) : undefined;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -256,7 +263,7 @@ export default function ReaderPage() {
           return;
         }
         setSelectedNovel(novel);
-        loadNovel(novel, chapterParam ? parseInt(chapterParam) : undefined);
+        loadNovel(novel, chapter);
       })
       .catch(() => {
         if (stale) return;
@@ -423,17 +430,6 @@ export default function ReaderPage() {
           } catch (err) {
             console.error('Failed to fetch initial chapter:', err);
           }
-        }
-      }
-
-      // Load saved progress
-      const progressKey = `progress_${novel.id}`;
-      const savedProgress = localStorage.getItem(progressKey);
-      if (savedProgress && !startChapter) {
-        const { chapterNumber } = JSON.parse(savedProgress);
-        const chapterIndex = result.chapters.findIndex(ch => ch.chapter_number === chapterNumber);
-        if (chapterIndex >= 0) {
-          setNovelData(prev => prev ? { ...prev, currentChapterIndex: chapterIndex } : null);
         }
       }
     } catch (err: any) {
@@ -820,15 +816,6 @@ export default function ReaderPage() {
     if (contentRef.current) {
       contentRef.current.scrollTop = 0;
     }
-
-    // Save progress
-    if (selectedNovel) {
-      const progressKey = `progress_${selectedNovel.id}`;
-      localStorage.setItem(progressKey, JSON.stringify({
-        chapterNumber: data.chapters[index].chapter_number,
-        lastRead: Date.now(),
-      }));
-    }
   };
 
   // To the chapter before or after. Only a part of a long novel is loaded; at its edge the next part is fetched.
@@ -950,6 +937,22 @@ export default function ReaderPage() {
   );
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelData?.novelId || '');
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
+
+  // The open chapter goes into the address, so that loading the page again does not go back to an earlier one.
+  const openNumber = currentChapter?.chapter_number;
+  useEffect(() => {
+    const novelId = novelData?.novelId;
+    if (!novelId || novelId !== novelIdParam || !openNumber) return;
+    keepPlace(novelId, openNumber);
+    inAddress.current = `${novelId} ${openNumber}`;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('chapter') === String(openNumber)) return;
+    params.set('novel', novelId);
+    params.set('chapter', String(openNumber));
+    window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
+    // Only when another chapter opens: an address that changes first is for the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novelData?.novelId, openNumber]);
 
   // A novel that is opened goes to the reader's library, on the server.
   const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;

@@ -88,7 +88,6 @@ export function useCurrentReadingSession(novelId: string) {
 
       setLoading(true);
       try {
-        const { getNovelProgress } = await import('@/lib/new-api');
         const response = await getNovelProgress(userId, novelId);
         setCurrentProgress(response.data || null);
       } catch (err) {
@@ -107,18 +106,18 @@ export function useCurrentReadingSession(novelId: string) {
     if (!userId) return false;
 
     try {
-      const { saveReadingProgress } = await import('@/lib/new-api');
-      await saveReadingProgress({
+      const saved = await saveReadingProgress({
         novel_id: novelId,
         chapter_number: chapterNumber,
         progress_percentage: percentage,
       });
-      setCurrentProgress(prev => prev ? {
-        ...prev,
+      // The first save of a novel has nothing before it
+      setCurrentProgress(prev => (prev || saved?.data ? {
+        ...(prev || saved.data),
         chapter_number: chapterNumber,
         progress_percentage: percentage,
         last_read_at: new Date().toISOString(),
-      } : null);
+      } : null));
       return true;
     } catch (err) {
       console.error('Failed to save progress:', err);
