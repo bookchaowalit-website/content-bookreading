@@ -64,16 +64,20 @@ export default function TranslationSample() {
   const withGlossary = mode === 'with';
 
   return (
-    // A hanging scroll: a rod at the top and the bottom (decorative) around a sheet of paper.
-    <div className="br-scroll relative">
-      <div className="br-rod" aria-hidden="true"></div>
-      <div className="br-scroll-paper relative">
+    <div className="relative">
+      <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-purple-500 rounded-2xl blur-3xl opacity-20" aria-hidden="true"></div>
+      <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div className="flex items-center gap-2 px-4 py-3 bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700" aria-hidden="true">
+          <div className="w-3 h-3 rounded-full bg-red-500"></div>
+          <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+          <div className="w-3 h-3 rounded-full bg-green-500"></div>
+        </div>
         <div className="p-6 text-left">
           <p className="mb-4 text-sm font-medium text-gray-600 dark:text-gray-300">
             ตัวอย่างการแปล · ข้อความสาธิตที่เราเขียนขึ้น ไม่ใช่ผลงานของผู้ใช้
           </p>
 
-          <div role="group" aria-label="เลือกโหมดการแปล" className="mb-5 inline-flex rounded-lg border border-gray-400 p-1 dark:border-gray-500">
+          <div role="group" aria-label="เลือกโหมดการแปล" className="mb-5 inline-flex rounded-lg border border-gray-300 p-1 dark:border-gray-600">
             {MODES.map((option) => {
               const pressed = mode === option.id;
               return (
@@ -84,7 +88,7 @@ export default function TranslationSample() {
                   onClick={() => setMode(option.id)}
                   className={`inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium transition-colors ${
                     pressed
-                      ? 'bg-blue-700 text-white dark:bg-blue-400 dark:text-gray-900'
+                      ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-gray-900'
                       : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
                   }`}
                 >
@@ -116,7 +120,6 @@ export default function TranslationSample() {
           </p>
         </div>
       </div>
-      <div className="br-rod br-rod-bottom" aria-hidden="true"></div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { inter, sarabun, notoSansThai, notoSerifThai, notoSerifSC, preloadFonts } from './fonts'
+import { inter, sarabun, notoSansThai, notoSerifThai, preloadFonts } from './fonts'
 import '@/styles/globals.css'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { ToastProvider } from '@/providers/ToastProvider'
@@ -25,7 +25,7 @@ export default function RootLayout({
 }) {
   preloadFonts(inter, sarabun, notoSansThai, notoSerifThai)
   return (
-    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable} ${notoSerifThai.variable} ${notoSerifSC.variable}`}>
+    <html lang="th" suppressHydrationWarning className={`${inter.variable} ${sarabun.variable} ${notoSansThai.variable} ${notoSerifThai.variable}`}>
       <body className="font-sans rice-paper">
         {/* Skip Navigation */}
         <a

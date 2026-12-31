@@ -1,7 +1,7 @@
 /* The site's own copy of its fonts (public/fonts, licences beside them).
  * next/font/google asked Google for these files on every build and failed it when Google did not answer.
- * The files, ranges and fallback sizes are the ones it produced; the two serif faces come from the
- * Fontsource packages of the same fonts.
+ * The files, ranges and fallback sizes are the ones it produced; Noto Serif Thai comes from the
+ * Fontsource package of the same font.
  * A file name holds the start of the file's sha256, because browsers keep /fonts for a year:
  * a changed file needs a new name.
  */
@@ -421,17 +421,6 @@
   unicode-range: U+0, U+D, U+20-7E, U+A0-A3, U+A5, U+A7-AB, U+AE-B0, U+B4, U+B6-B8, U+BA-BB, U+BF-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212;
 }
 
-/* Noto Serif SC 700, cut down to the decorative glyphs of the landing page (src/app/page.tsx):
- * 一二三四五六书卷望着远处的云海. A new glyph there needs a new subset. */
-@font-face {
-  font-family: "Noto Serif SC";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/fonts/noto-serif-sc-700-landing.4a23c315.woff2") format("woff2");
-  unicode-range: U+4E00, U+4E09, U+4E66, U+4E8C, U+4E91, U+4E94, U+516D, U+5377, U+56DB, U+5904, U+671B, U+6D77, U+7684, U+7740, U+8FDC;
-}
-
 .ff-inter {
   --font-inter: "Inter", "Inter Fallback";
 }
@@ -446,8 +435,4 @@
 
 .ff-serif-thai {
   --font-serif-thai: "Noto Serif Thai";
-}
-
-.ff-serif-sc {
-  --font-serif-sc: "Noto Serif SC";
 }

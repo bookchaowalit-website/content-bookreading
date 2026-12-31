@@ -41,12 +41,6 @@ export const notoSerifThai = {
   ],
 }
 
-// The few decorative Chinese glyphs on the landing page. Not preloaded: only that page uses them.
-export const notoSerifSC = {
-  variable: 'ff-serif-sc',
-  preload: [],
-}
-
 /** Asks for the main files before the CSS is read. Call it in the layout with the fonts the page uses. */
 export function preloadFonts(...fonts: { readonly preload: readonly string[] }[]) {
   for (const href of fonts.flatMap((font) => font.preload)) {
