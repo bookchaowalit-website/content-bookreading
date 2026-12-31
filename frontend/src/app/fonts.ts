@@ -32,6 +32,15 @@ export const notoSansThai = {
   ],
 }
 
+// Headings (ink-wash identity, frontend/DESIGN.md).
+export const notoSerifThai = {
+  variable: 'ff-serif-thai',
+  preload: [
+    '/fonts/noto-serif-thai-latin.5649e053.woff2',
+    '/fonts/noto-serif-thai-thai.83e2d843.woff2',
+  ],
+}
+
 /** Asks for the main files before the CSS is read. Call it in the layout with the fonts the page uses. */
 export function preloadFonts(...fonts: { readonly preload: readonly string[] }[]) {
   for (const href of fonts.flatMap((font) => font.preload)) {

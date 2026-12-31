@@ -24,7 +24,7 @@ export default function Error({
           <div className="inline-flex items-center justify-center w-32 h-32 bg-gradient-to-br from-red-100 to-orange-100 dark:from-red-900/30 dark:to-orange-900/30 rounded-full mb-6">
             <AlertTriangle size={64} className="text-red-600 dark:text-red-400" />
           </div>
-          <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="seal-title text-4xl font-bold text-gray-900 dark:text-white mb-2">
             เกิดข้อผิดพลาด
           </h1>
           <p className="text-gray-500 dark:text-gray-400">
