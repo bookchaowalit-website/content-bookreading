@@ -1,4 +1,4 @@
-import type { AgenticReport } from './translationResult';
+import type { AgenticReport, AIProvider } from './translationResult';
 import axios from 'axios';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
@@ -357,6 +357,51 @@ export const chapterApi = {
       report,
     });
     return response.data.data;
+  },
+};
+
+export interface TranslationQueue {
+  from_chapter: number;
+  status: 'running' | 'paused' | 'done';
+  /** Why it is paused, or why the last try failed. */
+  reason: string;
+  translated: number;
+  tokens_used: number;
+  max_tokens: number;
+}
+
+export interface TranslationQueueState {
+  queue: TranslationQueue | null;
+  /** The next one to translate; 0 when nothing is left. */
+  next_chapter: number;
+  remaining: number;
+  /** The most tokens a start now may use. */
+  allowance: number;
+}
+
+export interface TranslationQueueOptions {
+  novel_title?: string;
+  novel_title_th?: string;
+  author?: string;
+  genre: string;
+  tone: string;
+  pronoun_style: string;
+  provider: AIProvider;
+}
+
+/** The server translates chapters ahead, one after another, with no page open (admin only). */
+export const translationQueueApi = {
+  async get(novelId: string, fromChapter: number): Promise<TranslationQueueState> {
+    const response = await apiClient.get('/api/translation-queue', { params: { novel_id: novelId, from_chapter: fromChapter } });
+    return response.data.data;
+  },
+
+  async start(novelId: string, fromChapter: number, options: TranslationQueueOptions): Promise<void> {
+    await apiClient.post('/api/translation-queue', { novel_id: novelId, action: 'start', from_chapter: fromChapter, options });
+  },
+
+  async pause(novelId: string): Promise<void> {
+    await apiClient.post('/api/translation-queue', { novel_id: novelId, action: 'pause' });
   },
 };
 

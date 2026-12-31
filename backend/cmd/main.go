@@ -59,12 +59,22 @@ func main() {
 	novelScheduler.Start()
 	defer novelScheduler.Stop()
 
+	// Translates the chapters that an admin queued
+	queueCtx, stopQueue := context.WithCancel(context.Background())
+	queueStopped := make(chan struct{})
+	go func() {
+		defer close(queueStopped)
+		deps.TranslateAhead.Run(queueCtx)
+	}()
+
 	// Graceful shutdown
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
 	log.Println("Shutting down servers...")
+	stopQueue()
+	<-queueStopped // Gives the chapter it was at back
 
 	if err := httpSrv.Shutdown(context.Background()); err != nil {
 		log.Printf("HTTP server shutdown error: %v", err)

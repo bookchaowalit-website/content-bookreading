@@ -608,7 +608,8 @@ export default function ReaderPage() {
     return own && !(all && byGoogle(own.translation_report) && !byGoogle(all.translation_report)) ? own : all;
   };
 
-  // A reader's own translation is not in the chapter list, so it is asked for when the chapter opens.
+  // A reader's own translation is not in the chapter list, so it is asked for when the chapter opens. For an admin it is
+  // everyone's, when the list had none: the queue may have made it meanwhile.
   const openChapter = novelData?.chapters[novelData.currentChapterIndex];
   const openId = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -617,9 +618,13 @@ export default function ReaderPage() {
   useEffect(() => {
     const id = openChapter?.id;
     const asked = ownChecked.current;
-    if (!id || roleLoading || isAdmin || !AI_PROXY_PATH || asked.has(id)) return;
+    if (!id || roleLoading || (isAdmin && openChapter.translated) || !AI_PROXY_PATH || asked.has(id)) return;
     asked.add(id);
-    myTranslationApi.get(id, reader.current).then(own => {
+    const saved = isAdmin
+      ? chapterApi.getChapter(id).then(ch => (ch.is_translated && ch.content ? ch : null))
+      : myTranslationApi.get(id, reader.current);
+    saved.then(own => {
+      if (isAdmin && !own) asked.delete(id); // It may be there the next time the chapter opens
       if (asked === ownChecked.current) ownRead.current.add(id);
       // Translated on this page or loaded again meanwhile: that is the newer one
       if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;

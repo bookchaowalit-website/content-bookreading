@@ -79,6 +79,7 @@ var routeAccess = map[string]map[string]accessLevel{
 	// admin too (TestTranslateSaveIsAdminOnly).
 	"/api/chapters/translate":   {http.MethodPost: levelAuth},
 	"/api/my-translations":      {http.MethodGet: levelAuth, http.MethodPost: levelAuth},
+	"/api/translation-queue":    {http.MethodGet: levelAdmin, http.MethodPost: levelAdmin},
 	"/api/translations/history": {http.MethodGet: levelPublic},
 	"/api/translations/cached":  {http.MethodGet: levelPublic},
 

@@ -583,6 +583,13 @@ describe('reader translation', () => {
     expect(screen.getByText('คำแปลใหม่')).toBeTruthy();
   });
 
+  it('shows an admin the translation the queue made since the list was loaded', async () => {
+    mocks.getChapter.mockResolvedValue({ is_translated: true, content: 'แปลไว้ล่วงหน้า' });
+    openChapter('');
+    expect(await screen.findByText('แปลไว้ล่วงหน้า')).toBeTruthy();
+    expect(mocks.translateAgentic).not.toHaveBeenCalled();
+  });
+
   it('uses a translation saved since the page was opened, with its warnings, instead of making another', async () => {
     mocks.getChapter.mockResolvedValue({ is_translated: true, content: 'คำแปลของแอดมิน', translation_report: { model_used: 'google-translate', tokens_used: 0, total_chunks: 1, fallback_chunks: 1 } });
     openChapter('');

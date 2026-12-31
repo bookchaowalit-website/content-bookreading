@@ -43,6 +43,7 @@ type Handler struct {
 	bookmarkUseCase            *usecase.BookmarkUseCase
 	translationFeedbackUseCase *usecase.TranslationFeedbackUseCase
 	apiKeyUseCase              *usecase.APIKeyUseCase
+	translateAhead             *usecase.TranslateAhead
 }
 
 func NewHandler(userUsecase *usecase.UserUsecase, novelUsecase domain.NovelUseCase, chapterUsecase domain.ChapterUseCase, translationHistoryRepo domain.TranslationHistoryRepository) *Handler {
@@ -68,6 +69,7 @@ func NewHandlerWithDeps(deps *ServerDependencies) *Handler {
 		bookmarkUseCase:            deps.BookmarkUseCase,
 		translationFeedbackUseCase: deps.TranslationFeedbackUseCase,
 		apiKeyUseCase:              deps.APIKeyUseCase,
+		translateAhead:             deps.TranslateAhead,
 	}
 }
 
