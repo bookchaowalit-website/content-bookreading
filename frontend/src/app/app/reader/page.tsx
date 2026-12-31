@@ -85,6 +85,16 @@ const fromDb = (ch: DbChapter): Chapter => ({
 // Reloading the page is the way on after the first, and loses the translation after the second.
 const OTHER_ACCOUNT = 'มีการเข้าสู่ระบบด้วยบัญชีอื่นในเบราว์เซอร์นี้ กรุณาโหลดหน้าใหม่';
 const NOT_IN_CATALOG = 'แปลเสร็จแล้ว แต่บทนี้ยังไม่อยู่ในคลัง จึงบันทึกไม่ได้ คำแปลนี้จะหายเมื่อปิดหรือโหลดหน้าใหม่';
+const CHAPTER_FAILED = 'โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
+
+/** For another reader: the chapter in the address is where the one before was. */
+function reloadForReader() {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('chapter');
+  window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
+  window.location.reload();
+}
+
 const isOtherAccount = (err: unknown) => (err as { response?: { status?: number } } | undefined)?.response?.status === 409;
 
 const byGoogle = (report?: AgenticReport) => report?.model_used === 'google-translate';
@@ -229,7 +239,7 @@ export default function ReaderPage() {
     reader.current = currentUserId();
     // Signed out or in as someone else in another tab: nothing private may stay on this page.
     const onStorage = () => {
-      if (currentUserId() !== reader.current) window.location.reload();
+      if (currentUserId() !== reader.current) reloadForReader();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -242,7 +252,7 @@ export default function ReaderPage() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const inAddress = useRef(''); // The chapter that this page itself wrote into the address
-  const asked = useRef<number | undefined>(undefined); // The chapter of the latest load, to try again
+  const asked = useRef<number | undefined>(undefined); // The chapter to try again after a failure
 
   // Initialize from URL params
   useEffect(() => {
@@ -812,7 +822,8 @@ export default function ReaderPage() {
         if (move !== moves.current) return; // The reader went somewhere else meanwhile
       } catch (err: any) {
         if (move !== moves.current) return;
-        setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        asked.current = targetChapter.chapter_number;
+        setError(CHAPTER_FAILED);
         setIsLoadingChapter(false);
         return;
       }
@@ -856,7 +867,10 @@ export default function ReaderPage() {
       setListStart(start => start - added);
       await handleChapterChange(index + added, joined(novelData));
     } catch {
-      if (move === moves.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (move === moves.current) {
+        asked.current = novelData.chapters[novelData.currentChapterIndex].chapter_number + by;
+        setError(CHAPTER_FAILED);
+      }
     } finally {
       if (move === moves.current) {
         turning.current = 0;
@@ -1118,7 +1132,7 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           {error !== NOT_IN_CATALOG && <button
-            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel, openNumber ?? asked.current) : window.location.reload())}
+            onClick={() => (error === OTHER_ACCOUNT ? reloadForReader() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel, error === CHAPTER_FAILED ? asked.current : openNumber ?? asked.current) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}

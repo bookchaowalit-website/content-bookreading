@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   saveReadingProgress,
   getReadingProgress,
@@ -9,6 +9,7 @@ import {
   getNovelBookmarks,
 } from '@/lib/new-api';
 import { currentUserId } from '@/lib/session';
+import { placeSaved } from '@/lib/readingPlace';
 import type { ReadingProgress, Bookmark } from '@/lib/types/features';
 
 // ============================================
@@ -79,6 +80,11 @@ export function useReadingProgress(userId?: string) {
 
 export function useCurrentReadingSession(novelId: string) {
   const [currentProgress, setCurrentProgress] = useState<ReadingProgress | null>(null);
+  const reader = useRef<string | undefined>(undefined); // Who opened this page: another tab may sign someone else in
+
+  useEffect(() => {
+    reader.current = currentUserId();
+  }, []);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -103,7 +109,7 @@ export function useCurrentReadingSession(novelId: string) {
   /** True when the server has it. */
   const saveCurrentProgress = async (chapterNumber: number, percentage: number): Promise<boolean> => {
     const userId = currentUserId();
-    if (!userId) return false;
+    if (!userId || userId !== reader.current) return false;
 
     try {
       const saved = await saveReadingProgress({
@@ -111,6 +117,7 @@ export function useCurrentReadingSession(novelId: string) {
         chapter_number: chapterNumber,
         progress_percentage: percentage,
       });
+      placeSaved(userId, novelId, chapterNumber);
       // The first save of a novel has nothing before it
       setCurrentProgress(prev => (prev || saved?.data ? {
         ...(prev || saved.data),
