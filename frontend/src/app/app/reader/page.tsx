@@ -242,6 +242,7 @@ export default function ReaderPage() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const inAddress = useRef(''); // The chapter that this page itself wrote into the address
+  const asked = useRef<number | undefined>(undefined); // The chapter of the latest load, to try again
 
   // Initialize from URL params
   useEffect(() => {
@@ -257,7 +258,8 @@ export default function ReaderPage() {
     findNovel(novelIdParam)
       .then(async novel => {
         // Without a chapter in the address: on from where the reader was
-        const chapter = chapterParam ? parseInt(chapterParam) : novel ? await lastPlace(novel.id) : undefined;
+        const named = parseInt(chapterParam ?? '', 10);
+        const chapter = !Number.isNaN(named) ? named : novel ? await lastPlace(novel.id) : undefined;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -321,6 +323,7 @@ export default function ReaderPage() {
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
     moves.current++;
     const load = ++loads.current;
+    asked.current = startChapter;
     const replaced = () => load !== loads.current;
     setIsLoadingChapter(false);
     setIsLoading(true);
@@ -338,7 +341,7 @@ export default function ReaderPage() {
 
         // If a specific chapter is requested, fetch it directly by number
         let targetChapter: DbChapter | null = null;
-        if (startChapter) {
+        if (startChapter !== undefined) {
           try {
             targetChapter = await chapterApi.getChapterByNumber(novel.id, startChapter);
           } catch (err) {
@@ -347,7 +350,7 @@ export default function ReaderPage() {
         }
 
         // Load surrounding chapters for navigation
-        const guess = Math.floor(((startChapter || 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
+        const guess = Math.floor((Math.max(startChapter ?? 1, 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
         const { chapters: dbChapters, total, offset } = await chapterApi.listChapters(novel.id, CHAPTERS_PER_LOAD, guess, startChapter);
 
         if (replaced()) return;
@@ -356,7 +359,7 @@ export default function ReaderPage() {
           let allChapters = dbChapters;
           let initialChapterIndex = 0;
 
-          if (targetChapter && startChapter) {
+          if (targetChapter && startChapter !== undefined) {
             // Check if target chapter is already in the list
             const existingIndex = dbChapters.findIndex(ch => ch.chapter_number === startChapter);
             if (existingIndex >= 0) {
@@ -366,7 +369,7 @@ export default function ReaderPage() {
               allChapters = [...dbChapters, targetChapter].sort((a, b) => a.chapter_number - b.chapter_number);
               initialChapterIndex = allChapters.findIndex(ch => ch.chapter_number === startChapter);
             }
-          } else if (startChapter) {
+          } else if (startChapter !== undefined) {
             // No such chapter: the next one there is, or the last
             const foundIndex = dbChapters.findIndex(ch => ch.chapter_number >= startChapter);
             initialChapterIndex = foundIndex >= 0 ? foundIndex : dbChapters.length - 1;
@@ -406,7 +409,7 @@ export default function ReaderPage() {
       if (replaced()) return;
       // Find the chapter by chapter_number (in case there are gaps in chapter numbers)
       let initialChapterIndex = 0;
-      if (startChapter) {
+      if (startChapter !== undefined) {
         const foundIndex = result.chapters.findIndex(ch => ch.chapter_number === startChapter);
         initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
       }
@@ -949,8 +952,7 @@ export default function ReaderPage() {
   const openNumber = currentChapter?.chapter_number;
   useEffect(() => {
     const novelId = novelData?.novelId;
-    if (!novelId || novelId !== novelIdParam || !openNumber) return;
-    keepPlace(novelId, openNumber);
+    if (!novelId || novelId !== novelIdParam || openNumber === undefined) return;
     inAddress.current = `${novelId} ${openNumber}`;
     const params = new URLSearchParams(window.location.search);
     if (params.get('chapter') === String(openNumber)) return;
@@ -960,6 +962,11 @@ export default function ReaderPage() {
     // Only when another chapter opens: an address that changes first is for the effect above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [novelData?.novelId, openNumber]);
+
+  // Only a chapter whose text arrived counts as the place reached.
+  useEffect(() => {
+    if (novelData?.novelId && openNumber !== undefined && hasText) keepPlace(novelData.novelId, openNumber);
+  }, [novelData?.novelId, openNumber, hasText]);
 
   // A novel that is opened goes to the reader's library, on the server.
   const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;
@@ -1111,7 +1118,7 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           {error !== NOT_IN_CATALOG && <button
-            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
+            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel, openNumber ?? asked.current) : window.location.reload())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}

@@ -47,6 +47,16 @@ export default function ChaptersPage() {
   const { subscribe, unsubscribe } = useNovelSubscriptions(userId);
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
 
+  // Signed out or in as someone else in another tab: the marks on this page are not theirs.
+  useEffect(() => {
+    const reader = currentUserId();
+    const onStorage = () => {
+      if (currentUserId() !== reader) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     if (!novelIdParam) return;
     let stale = false;
@@ -563,10 +573,10 @@ export default function ChaptersPage() {
                 ← กลับไป Library
               </Link>
               <button
-                onClick={() => router.push(`/app/reader?novel=${novelIdParam}${latest ? `&chapter=${latest}` : ''}`)}
+                onClick={() => router.push(`/app/reader?novel=${novelIdParam}${latest !== undefined ? `&chapter=${latest}` : ''}`)}
                 className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold hover:opacity-90 transition-opacity"
               >
-                <Rocket size={16} className="inline" /> {latest ? `อ่านต่อ บทที่ ${latest}` : placeUnknown ? 'เปิดอ่าน' : 'เริ่มอ่าน'}
+                <Rocket size={16} className="inline" /> {latest !== undefined ? `อ่านต่อ บทที่ ${latest}` : placeUnknown ? 'เปิดอ่าน' : 'เริ่มอ่าน'}
               </button>
             </div>
           </div>

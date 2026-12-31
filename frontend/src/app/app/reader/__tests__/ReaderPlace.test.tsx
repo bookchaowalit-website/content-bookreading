@@ -31,6 +31,7 @@ vi.mock('@/lib/api', async () => {
       listChapters: mocks.listChapters,
       getChapterByNumber: vi.fn(async (_: string, number: number) => row(number)),
     },
+    aiApi: { ...actual.aiApi, scrapeNovel: vi.fn().mockRejectedValue(new Error('offline')) },
     libraryApi: { ...actual.libraryApi, add: vi.fn().mockResolvedValue(undefined) },
     myTranslationApi: { get: vi.fn().mockResolvedValue(null), save: vi.fn() },
   };
@@ -125,14 +126,35 @@ it('keeps the place in the browser for a reader who is not signed in', async () 
 });
 
 it.each([
-  ['their own', { chapterNumber: 5 }, '正文5。'],
-  ["not another reader's", { chapterNumber: 5, userId: 'u2' }, '正文1。'],
-])('takes the place in this browser when the account has none: %s', async (_, kept, text) => {
+  ['their own', '_u1', '正文5。'],
+  ["not another reader's", '_u2', '正文1。'],
+  ['not one without a name', '', '正文1。'],
+])('takes the place in this browser when the account has none: %s', async (_, owner, text) => {
   signIn();
-  localStorage.setItem('progress_against-the-gods', JSON.stringify(kept));
+  localStorage.setItem(`progress_against-the-gods${owner}`, JSON.stringify({ chapterNumber: 5 }));
   mocks.place.mockResolvedValue({ data: null });
   render(<ReaderPage />);
   await screen.findByText(text);
+});
+
+it('tries the same chapter again after a failed load', async () => {
+  signIn();
+  mocks.place.mockResolvedValue({ data: { chapter_number: 7 } });
+  mocks.listChapters.mockRejectedValueOnce(new Error('offline'));
+  render(<ReaderPage />);
+  await screen.findByText(/ดึงนิยายจากเว็บต้นทางไม่สำเร็จ/);
+  expect(localStorage.getItem('progress_against-the-gods_u1')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /ลองใหม่|ลองอีกครั้ง/ }));
+  await screen.findByText('正文7。');
+});
+
+it('opens a prologue numbered 0', async () => {
+  signIn();
+  mocks.place.mockResolvedValue({ data: { chapter_number: 0 } });
+  mocks.listChapters.mockResolvedValue({ chapters: [row(0), row(1)], total: 2, offset: 0 });
+  render(<ReaderPage />);
+  await screen.findByText('正文0。');
+  await waitFor(() => expect(window.location.search).toContain('chapter=0'));
 });
 
 it('does not let a slow chapter replace the one asked for after it', async () => {

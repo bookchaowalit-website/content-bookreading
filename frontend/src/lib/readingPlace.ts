@@ -1,11 +1,12 @@
 import { getNovelProgress } from '@/lib/new-api';
 import { currentUserId } from '@/lib/session';
 
-const key = (novelId: string) => `progress_${novelId}`;
+/** One place per reader: this browser may be used by more than one. */
+const key = (novelId: string, userId?: string) => `progress_${novelId}${userId ? `_${userId}` : ''}`;
 
 /** Keeps the place in this browser too: for a reader who is not signed in, or whose account does not have it yet. */
 export function keepPlace(novelId: string, chapterNumber: number): void {
-  localStorage.setItem(key(novelId), JSON.stringify({ chapterNumber, lastRead: Date.now(), userId: currentUserId() }));
+  localStorage.setItem(key(novelId, currentUserId()), JSON.stringify({ chapterNumber, lastRead: Date.now() }));
 }
 
 /**
@@ -17,16 +18,14 @@ export async function lastPlace(novelId: string): Promise<number | undefined> {
   if (userId) {
     try {
       const kept = (await getNovelProgress(userId, novelId)).data?.chapter_number;
-      if (kept) return kept;
+      if (kept !== undefined && kept !== null) return kept; // A prologue is chapter 0
     } catch (err) {
       // Signed out meanwhile: nothing is saved either, so the place in this browser will do
       if ((err as { response?: { status?: number } }).response?.status !== 401) throw err;
     }
   }
   try {
-    const here = JSON.parse(localStorage.getItem(key(novelId)) || 'null');
-    if (here?.userId && here.userId !== userId) return undefined; // Another reader of this browser
-    return here?.chapterNumber || undefined;
+    return JSON.parse(localStorage.getItem(key(novelId, userId)) || 'null')?.chapterNumber ?? undefined;
   } catch {
     return undefined;
   }
