@@ -75,6 +75,12 @@ func TestTranslationQueue(t *testing.T) {
 		t.Fatalf("waits before the next try: %+v %v", early, err)
 	}
 
+	must(queues.Pause(ctx, novelID))
+	must(queues.Start(ctx, start, 1000))
+	if q, err = queues.Claim(ctx, time.Minute); q == nil || err != nil {
+		t.Fatalf("a start by hand does not wait: %+v %v", q, err)
+	}
+
 	// A pause during a chapter holds when that chapter is done
 	must(queues.Pause(ctx, novelID))
 	must(queues.Finish(ctx, novelID, domain.QueueStep{Translated: true, Tokens: 100, Status: domain.QueueRunning}))

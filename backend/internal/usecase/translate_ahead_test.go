@@ -238,6 +238,7 @@ func TestTranslateAheadTriesAgainThenStops(t *testing.T) {
 	a := newAhead()
 	a.answers["/translate/agentic"] = ""
 	u := a.start(t)
+	a.queue.MaxTokens = 10 * tokensPerChapter
 	var waits []time.Duration
 	for u.step(context.Background()) {
 		waits = append(waits, a.wait)
@@ -274,6 +275,31 @@ func TestTranslateAheadStops(t *testing.T) {
 	}
 }
 
+func TestTranslateAheadIsDoneEvenAtTheTokenLimit(t *testing.T) {
+	a := newAhead()
+	u := a.start(t)
+	a.queue.TokensUsed = a.queue.MaxTokens
+	a.chapters[1].IsTranslated, a.chapters[2].IsTranslated = true, true
+	u.step(context.Background())
+	if a.queue.Status != domain.QueueDone {
+		t.Fatalf("queue: %+v", a.queue)
+	}
+}
+
+func TestTranslateAheadSurvivesAPanic(t *testing.T) {
+	a := newAhead()
+	u := a.start(t)
+	a.during = func(path string) {
+		if path == "/chapter" {
+			panic("odd page")
+		}
+	}
+	u.step(context.Background())
+	if a.queue.Status != domain.QueuePaused || a.queue.Reason != domain.QueueReasonServer {
+		t.Fatalf("queue: %+v", a.queue)
+	}
+}
+
 func TestTranslateAheadPausedDuringAChapterKeepsThatChapter(t *testing.T) {
 	a := newAhead()
 	u := a.start(t)
@@ -301,7 +327,7 @@ func TestTranslateAheadGoesOnAfterTheServerStopped(t *testing.T) {
 		}
 	}
 	u.step(ctx)
-	if a.queue.Status != domain.QueueRunning || a.queue.Failures != 0 || a.wait != 0 || a.queue.TokensUsed != 30 {
+	if a.queue.Status != domain.QueueRunning || a.queue.Failures != 0 || a.wait != 0 || a.queue.TokensUsed != 30+tokensPerChapter {
 		t.Fatalf("queue: %+v", a.queue)
 	}
 }

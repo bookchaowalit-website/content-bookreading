@@ -73,9 +73,23 @@ it('says why it stopped, and goes on with the same range', async () => {
   render(<TranslateAhead novel={novel} readAt={1} />);
   await screen.findByText(/เครดิตของ API Key หมด/);
   mocks.start.mockRejectedValue({ code: 'ERR_BAD_REQUEST', response: { status: 400, data: { error: 'API_KEY_MISSING' } } });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'แปลต่อ' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'แปลต่อ' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('ยังไม่ได้ตั้งค่า API Key');
   expect(mocks.start).toHaveBeenCalledWith('n1', 1959, expect.anything());
+});
+
+it('can go on after a chapter that never works', async () => {
+  mocks.get.mockResolvedValue(at({ status: 'paused', reason: 'CONTENT_EMPTY' }));
+  render(<TranslateAhead novel={novel} readAt={1} />);
+  fireEvent.change(await screen.findByLabelText('แปลต่อตั้งแต่บทที่'), { target: { value: '1963' } });
+  expect(screen.getByRole('button', { name: 'แปลต่อ' })).toBeDisabled(); // Until the server has counted from there
+  mocks.get.mockResolvedValue({ ...at({ status: 'paused', reason: 'CONTENT_EMPTY' }), next_chapter: 1963 });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'แปลต่อ' })).toBeEnabled());
+  mocks.get.mockResolvedValue({ ...at({ from_chapter: 1963 }), next_chapter: 1963 });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'แปลต่อ' })));
+  await waitFor(() => expect(mocks.start).toHaveBeenCalled());
+  expect(mocks.get).toHaveBeenCalledWith('n1', 1963);
 });
 
 it('shows nothing when the queue cannot be read', async () => {

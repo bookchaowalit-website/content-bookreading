@@ -62,6 +62,7 @@ type TranslationQueue struct {
 	MaxTokens   int64        `json:"max_tokens" db:"max_tokens"`
 	Failures    int          `json:"failures" db:"failures"` // in a row, at the same chapter
 	LeaseUntil  *time.Time   `json:"-" db:"lease_until"`     // nobody else works on it until then
+	NextTryAt   *time.Time   `json:"-" db:"next_try_at"`     // the wait after a failure
 	UpdatedAt   time.Time    `json:"updated_at" db:"updated_at"`
 }
 

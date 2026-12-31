@@ -24,14 +24,16 @@ const setting = (key: string, other: string) => (appSettings()[key] as string) |
 
 /** Lets an admin have the server translate the next chapters before anyone opens them. */
 export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt: number }) {
-  const [state, setState] = useState<TranslationQueueState | null>(null);
+  const [state, setState] = useState<(TranslationQueueState & { asked: number }) | null>(null);
   const [typed, setTyped] = useState<string | null>(null); // null until the first chapter is changed by hand
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const wanted = typed === null ? readAt : parsePageJump(typed, 1_000_000);
+  // Without a number typed in: where the queue under way began, else where the reader is
+  const under = state?.queue && state.queue.status !== 'done' ? state.queue.from_chapter : undefined;
+  const wanted = typed === null ? under ?? readAt : parsePageJump(typed, 1_000_000);
   const load = useCallback(async () => {
-    if (wanted !== null) setState(await translationQueueApi.get(novel.id, wanted));
+    if (wanted !== null) setState({ ...(await translationQueueApi.get(novel.id, wanted)), asked: wanted });
   }, [novel.id, wanted]);
 
   const running = state?.queue?.status === 'running';
@@ -41,7 +43,7 @@ export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt
       if (wanted === null) return;
       try {
         const now = await translationQueueApi.get(novel.id, wanted);
-        if (!stale) setState(now);
+        if (!stale) setState({ ...now, asked: wanted });
       } catch (err) {
         console.error('Failed to load the translation queue:', err);
       }
@@ -75,7 +77,7 @@ export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt
 
   const start = () => change(async () => {
     const keys = await accountKeysApi.list(); // The server can only use a key kept in the account
-    await translationQueueApi.start(novel.id, queue?.from_chapter ?? next, {
+    await translationQueueApi.start(novel.id, typed === null && queue ? queue.from_chapter : next, {
       novel_title: novel.original_title,
       novel_title_th: novel.title,
       author: novel.author,
@@ -87,6 +89,18 @@ export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt
     setTyped(null);
   });
 
+  const first = (
+    <label className="flex flex-wrap items-center gap-2 py-1">
+      {paused ? 'แปลต่อตั้งแต่บทที่' : 'เริ่มตั้งแต่บทที่'}
+      <input
+        type="number"
+        min="1"
+        value={typed ?? String(next || readAt)}
+        onChange={e => setTyped(e.target.value)}
+        className="w-24 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
+      />
+    </label>
+  );
   const button = 'inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 min-h-11 px-4 py-2 text-sm font-semibold rounded-lg disabled:opacity-50';
 
   return (
@@ -103,21 +117,12 @@ export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt
                 {` • แปลแล้ว ${queue.translated.toLocaleString()} บท เหลือ ${remaining.toLocaleString()} บท`}
               </p>
               {queue.reason && <p>{running ? `ครั้งล่าสุดไม่สำเร็จ (${reasonText(queue.reason)}) ระบบจะลองใหม่เอง` : reasonText(queue.reason)}</p>}
-              {running && <p>ปิดหน้านี้ได้ ระบบแปลต่อเอง</p>}
+              {running ? <p>ปิดหน้านี้ได้ ระบบแปลต่อเอง</p> : first}
             </>
           ) : (
             <>
               <p>ให้ระบบแปลบทที่ยังไม่แปลต่อกันไปทีละบท ไม่ต้องเปิดหน้าทิ้งไว้</p>
-              <label className="flex flex-wrap items-center gap-2 py-1">
-                เริ่มตั้งแต่บทที่
-                <input
-                  type="number"
-                  min="1"
-                  value={typed ?? String(next || readAt)}
-                  onChange={e => setTyped(e.target.value)}
-                  className="w-24 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
-                />
-              </label>
+              {first}
               <p role="status">
                 {remaining === 0
                   ? 'ตั้งแต่บทนี้ไปแปลครบแล้ว'
@@ -132,7 +137,7 @@ export default function TranslateAhead({ novel, readAt }: { novel: Novel; readAt
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Pause size={16} aria-hidden />} หยุดแปล
           </button>
         ) : (
-          <button onClick={start} disabled={busy || remaining === 0 || wanted === null}
+          <button onClick={start} disabled={busy || remaining === 0 || state.asked !== wanted}
             className={`${button} bg-blue-600 text-white hover:bg-blue-700`}>
             {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Play size={16} aria-hidden />} {paused ? 'แปลต่อ' : 'เริ่มแปล'}
           </button>

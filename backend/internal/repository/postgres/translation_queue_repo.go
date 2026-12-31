@@ -41,7 +41,7 @@ func (r *translationQueueRepository) Start(ctx context.Context, q domain.Transla
 		VALUES ($1, $2, $3, 'running', $4::jsonb, $5)
 		ON CONFLICT (novel_id) DO UPDATE SET
 			user_id = EXCLUDED.user_id, from_chapter = EXCLUDED.from_chapter, status = 'running', reason = '',
-			options = EXCLUDED.options, failures = 0, updated_at = NOW(),
+			options = EXCLUDED.options, failures = 0, next_try_at = NULL, updated_at = NOW(),
 			translated = CASE WHEN old.from_chapter = EXCLUDED.from_chapter THEN old.translated ELSE 0 END,
 			tokens_used = CASE WHEN old.from_chapter = EXCLUDED.from_chapter THEN old.tokens_used ELSE 0 END,
 			max_tokens = EXCLUDED.max_tokens + CASE WHEN old.from_chapter = EXCLUDED.from_chapter THEN old.tokens_used ELSE 0 END
@@ -63,6 +63,7 @@ func (r *translationQueueRepository) Claim(ctx context.Context, lease time.Durat
 		WHERE novel_id = (
 			SELECT novel_id FROM translation_queues
 			WHERE status = 'running' AND (lease_until IS NULL OR lease_until <= NOW())
+				AND (next_try_at IS NULL OR next_try_at <= NOW())
 			ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED
 		)
 		RETURNING *
@@ -77,7 +78,8 @@ func (r *translationQueueRepository) Finish(ctx context.Context, novelID string,
 			failures = CASE WHEN $2::boolean THEN 0 WHEN $5::text = '' THEN failures ELSE failures + 1 END,
 			reason = CASE WHEN status = 'running' THEN $5::text ELSE reason END,
 			status = CASE WHEN status = 'running' THEN $4::text ELSE status END,
-			lease_until = NOW() + make_interval(secs => $6),
+			lease_until = NULL,
+			next_try_at = NOW() + make_interval(secs => $6),
 			updated_at = NOW()
 		WHERE novel_id = $1
 	`, novelID, step.Translated, step.Tokens, step.Status, step.Reason, step.Wait.Seconds())

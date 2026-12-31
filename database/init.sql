@@ -413,5 +413,6 @@ CREATE TABLE IF NOT EXISTS translation_queues (
     max_tokens BIGINT NOT NULL,
     failures INTEGER NOT NULL DEFAULT 0,
     lease_until TIMESTAMP WITH TIME ZONE,
+    next_try_at TIMESTAMP WITH TIME ZONE,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );

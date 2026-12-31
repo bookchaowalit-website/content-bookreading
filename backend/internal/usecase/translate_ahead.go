@@ -66,13 +66,13 @@ type QueueState struct {
 	Allowance   int64                    `json:"allowance"` // the most tokens a start now may use
 }
 
-// State tells about the queue; from counts when no queue is under way.
+// State tells about the queue; from counts when it is not running.
 func (t *TranslateAhead) State(ctx context.Context, novelID string, from int) (*QueueState, error) {
 	queue, err := t.queues.Get(ctx, novelID)
 	if err != nil {
 		return nil, err
 	}
-	if queue != nil && queue.Status != domain.QueueDone {
+	if queue != nil && queue.Status == domain.QueueRunning {
 		from = queue.FromChapter
 	}
 	next, left, err := t.queues.Next(ctx, novelID, from)
@@ -159,10 +159,13 @@ type failure struct {
 
 func (f *failure) Error() string { return fmt.Sprintf("%s: %v", f.code, f.detail) }
 
-func (t *TranslateAhead) work(ctx context.Context, queue *domain.TranslationQueue) domain.QueueStep {
-	if queue.TokensUsed >= queue.MaxTokens {
-		return domain.QueueStep{Status: domain.QueuePaused, Reason: domain.QueueReasonBudget}
-	}
+func (t *TranslateAhead) work(ctx context.Context, queue *domain.TranslationQueue) (step domain.QueueStep) {
+	defer func() { // One odd chapter must not take the whole server down
+		if r := recover(); r != nil {
+			log.Printf("[ERROR] translate ahead: %s: panic: %v", queue.NovelID, r)
+			step = domain.QueueStep{Status: domain.QueuePaused, Reason: domain.QueueReasonServer}
+		}
+	}()
 	user, err := t.users.GetByID(ctx, queue.UserID)
 	if err == nil && !user.IsAdmin() { // The translations are for every reader
 		return domain.QueueStep{Status: domain.QueuePaused, Reason: domain.QueueReasonAdmin}
@@ -174,6 +177,9 @@ func (t *TranslateAhead) work(ctx context.Context, queue *domain.TranslationQueu
 	}
 	if err == nil && chapter == nil {
 		return domain.QueueStep{Status: domain.QueueDone}
+	}
+	if err == nil && queue.TokensUsed >= queue.MaxTokens {
+		return domain.QueueStep{Status: domain.QueuePaused, Reason: domain.QueueReasonBudget}
 	}
 	if err == nil {
 		err = t.translate(ctx, queue, chapter, &tokens)
@@ -344,6 +350,7 @@ func (t *TranslateAhead) translate(ctx context.Context, queue *domain.Translatio
 		"terminology": inText(terms, text), "story": story,
 	}), &answer)
 	if err != nil {
+		*tokens += tokensPerChapter // Nobody told how many it took, so the limit counts a whole chapter
 		return err
 	}
 	*tokens += answer.TokensUsed
@@ -351,7 +358,7 @@ func (t *TranslateAhead) translate(ctx context.Context, queue *domain.Translatio
 		return &failure{orElse(answer.FallbackReason, domain.QueueReasonAnswer), errors.New("the AI did not translate all of it")}
 	}
 	// The check can be wrong about a chapter, so after one more try the text is kept with its warning, as on the page
-	if strings.TrimSpace(answer.Text) == "" || (answer.Incomplete && queue.Failures == 0) {
+	if strings.TrimSpace(answer.Text) == "" || (answer.Incomplete && queue.Reason != domain.QueueReasonAnswer) {
 		return &failure{domain.QueueReasonAnswer, errors.New("text is missing")}
 	}
 	report := answer.TranslationReport
