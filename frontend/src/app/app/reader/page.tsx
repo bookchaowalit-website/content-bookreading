@@ -18,6 +18,7 @@ import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { usableKeys } from '@/lib/aiKeys';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
+import { keepPlace, lastPlace } from '@/lib/readingPlace';
 import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
@@ -84,6 +85,17 @@ const fromDb = (ch: DbChapter): Chapter => ({
 // Reloading the page is the way on after the first, and loses the translation after the second.
 const OTHER_ACCOUNT = 'มีการเข้าสู่ระบบด้วยบัญชีอื่นในเบราว์เซอร์นี้ กรุณาโหลดหน้าใหม่';
 const NOT_IN_CATALOG = 'แปลเสร็จแล้ว แต่บทนี้ยังไม่อยู่ในคลัง จึงบันทึกไม่ได้ คำแปลนี้จะหายเมื่อปิดหรือโหลดหน้าใหม่';
+const CHAPTER_FAILED = 'โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
+
+/** For another reader: the chapter in the address is where the one before was. */
+function reloadForReader() {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('chapter');
+  params.delete('from');
+  window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
+  window.location.reload();
+}
+
 const isOtherAccount = (err: unknown) => (err as { response?: { status?: number } } | undefined)?.response?.status === 409;
 
 const byGoogle = (report?: AgenticReport) => report?.model_used === 'google-translate';
@@ -204,6 +216,7 @@ export default function ReaderPage() {
   const [chapterCount, setChapterCount] = useState(0);
   const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
   const moves = useRef(0); // Counts every way to another chapter: only the latest one may change the page
+  const loads = useRef(0); // Only the latest load of a novel may fill the page
   const turning = useRef(0); // The move that fetches the next part of the list
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
@@ -227,7 +240,7 @@ export default function ReaderPage() {
     reader.current = currentUserId();
     // Signed out or in as someone else in another tab: nothing private may stay on this page.
     const onStorage = () => {
-      if (currentUserId() !== reader.current) window.location.reload();
+      if (currentUserId() !== reader.current) reloadForReader();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -239,16 +252,33 @@ export default function ReaderPage() {
 
   const contentRef = useRef<HTMLDivElement>(null);
 
+  const inAddress = useRef(''); // The chapter that this page itself wrote into the address
+  const asked = useRef<number | undefined>(undefined); // The chapter to try again after a failure
+  const failedTurn = useRef<1 | -1 | undefined>(undefined); // Or the turn, when the list beyond did not load
+
   // Initialize from URL params
   useEffect(() => {
     if (!novelIdParam) return;
+    if (chapterParam && inAddress.current === `${novelIdParam} ${chapterParam}`) return; // Already open
+    inAddress.current = '';
+    loads.current++;
     let stale = false;
     setIsLoading(true);
     setSelectedNovel(null);
     setNovelData(null);
     setError('');
     findNovel(novelIdParam)
-      .then(novel => {
+      .then(async novel => {
+        // Without a chapter in the address: on from where the reader was
+        const named = parseInt(chapterParam ?? '', 10);
+        const from = Number.isNaN(named) ? undefined : named;
+        // What the library knows, for a novel with no kept place
+        const fallback = parseInt(new URLSearchParams(window.location.search).get('from') ?? '', 10) || undefined;
+        // Back to a page of who was signed in here before: that chapter is their place, not this reader's
+        const owner: string | undefined = window.history.state?.placeOf;
+        const theirs = owner !== undefined && owner !== (currentUserId() ?? '');
+        const chapter = from !== undefined && !theirs ? from
+          : novel ? (await lastPlace(novel.id)) ?? (owner === '' ? from : undefined) ?? fallback : undefined;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -256,12 +286,14 @@ export default function ReaderPage() {
           return;
         }
         setSelectedNovel(novel);
-        loadNovel(novel, chapterParam ? parseInt(chapterParam) : undefined);
+        loadNovel(novel, chapter);
       })
-      .catch(() => {
+      .catch(err => {
         if (stale) return;
         setIsLoading(false);
-        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        setError(err?.response?.status === 401
+          ? 'การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบอีกครั้งเพื่ออ่านต่อจากที่ค้างไว้'
+          : 'โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       });
     return () => {
       stale = true;
@@ -311,6 +343,9 @@ export default function ReaderPage() {
 
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
     moves.current++;
+    const load = ++loads.current;
+    asked.current = startChapter;
+    const replaced = () => load !== loads.current;
     setIsLoadingChapter(false);
     setIsLoading(true);
     setError('');
@@ -327,7 +362,7 @@ export default function ReaderPage() {
 
         // If a specific chapter is requested, fetch it directly by number
         let targetChapter: DbChapter | null = null;
-        if (startChapter) {
+        if (startChapter !== undefined) {
           try {
             targetChapter = await chapterApi.getChapterByNumber(novel.id, startChapter);
           } catch (err) {
@@ -336,15 +371,16 @@ export default function ReaderPage() {
         }
 
         // Load surrounding chapters for navigation
-        const guess = Math.floor(((startChapter || 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
+        const guess = Math.floor((Math.max(startChapter ?? 1, 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
         const { chapters: dbChapters, total, offset } = await chapterApi.listChapters(novel.id, CHAPTERS_PER_LOAD, guess, startChapter);
 
+        if (replaced()) return;
         if (dbChapters.length > 0 || targetChapter) {
           // Combine target chapter with surrounding chapters if needed
           let allChapters = dbChapters;
           let initialChapterIndex = 0;
 
-          if (targetChapter && startChapter) {
+          if (targetChapter && startChapter !== undefined) {
             // Check if target chapter is already in the list
             const existingIndex = dbChapters.findIndex(ch => ch.chapter_number === startChapter);
             if (existingIndex >= 0) {
@@ -354,7 +390,7 @@ export default function ReaderPage() {
               allChapters = [...dbChapters, targetChapter].sort((a, b) => a.chapter_number - b.chapter_number);
               initialChapterIndex = allChapters.findIndex(ch => ch.chapter_number === startChapter);
             }
-          } else if (startChapter) {
+          } else if (startChapter !== undefined) {
             // No such chapter: the next one there is, or the last
             const foundIndex = dbChapters.findIndex(ch => ch.chapter_number >= startChapter);
             initialChapterIndex = foundIndex >= 0 ? foundIndex : dbChapters.length - 1;
@@ -387,12 +423,14 @@ export default function ReaderPage() {
         console.log('Novel not in database, will scrape from source');
       }
 
+      if (replaced()) return;
       // If not in database, scrape from source
       const result = await aiApi.scrapeNovel(novel.chapterListUrl, novel.sourceType === 'korean' ? 'ko' : 'zh');
 
+      if (replaced()) return;
       // Find the chapter by chapter_number (in case there are gaps in chapter numbers)
       let initialChapterIndex = 0;
-      if (startChapter) {
+      if (startChapter !== undefined) {
         const foundIndex = result.chapters.findIndex(ch => ch.chapter_number === startChapter);
         initialChapterIndex = foundIndex >= 0 ? foundIndex : 0;
       }
@@ -425,21 +463,10 @@ export default function ReaderPage() {
           }
         }
       }
-
-      // Load saved progress
-      const progressKey = `progress_${novel.id}`;
-      const savedProgress = localStorage.getItem(progressKey);
-      if (savedProgress && !startChapter) {
-        const { chapterNumber } = JSON.parse(savedProgress);
-        const chapterIndex = result.chapters.findIndex(ch => ch.chapter_number === chapterNumber);
-        if (chapterIndex >= 0) {
-          setNovelData(prev => prev ? { ...prev, currentChapterIndex: chapterIndex } : null);
-        }
-      }
     } catch (err: any) {
-      setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (!replaced()) setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
-      setIsLoading(false);
+      if (!replaced()) setIsLoading(false);
     }
   };
 
@@ -806,12 +833,15 @@ export default function ReaderPage() {
         if (move !== moves.current) return; // The reader went somewhere else meanwhile
       } catch (err: any) {
         if (move !== moves.current) return;
-        setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        asked.current = targetChapter.chapter_number;
+        failedTurn.current = undefined;
+        setError(CHAPTER_FAILED);
         setIsLoadingChapter(false);
         return;
       }
     }
     setIsLoadingChapter(false);
+    setError(shown => (shown === CHAPTER_FAILED ? '' : shown));
     // A list only changes in a move, so the index still holds
     setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
 
@@ -819,15 +849,6 @@ export default function ReaderPage() {
 
     if (contentRef.current) {
       contentRef.current.scrollTop = 0;
-    }
-
-    // Save progress
-    if (selectedNovel) {
-      const progressKey = `progress_${selectedNovel.id}`;
-      localStorage.setItem(progressKey, JSON.stringify({
-        chapterNumber: data.chapters[index].chapter_number,
-        lastRead: Date.now(),
-      }));
     }
   };
 
@@ -859,13 +880,23 @@ export default function ReaderPage() {
       setListStart(start => start - added);
       await handleChapterChange(index + added, joined(novelData));
     } catch {
-      if (move === moves.current) setError('โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (move === moves.current) {
+        failedTurn.current = by;
+        setError(CHAPTER_FAILED);
+      }
     } finally {
       if (move === moves.current) {
         turning.current = 0;
         setIsLoadingChapter(false);
       }
     }
+  };
+  const tryAgain = () => {
+    if (!selectedNovel) return window.location.reload();
+    if (error !== CHAPTER_FAILED) return loadNovel(selectedNovel, openNumber ?? asked.current);
+    if (!failedTurn.current) return loadNovel(selectedNovel, asked.current);
+    setError('');
+    return turnPage(failedTurn.current);
   };
   const handlePreviousChapter = () => turnPage(-1);
   const handleNextChapter = () => turnPage(1);
@@ -950,6 +981,28 @@ export default function ReaderPage() {
   );
   const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelData?.novelId || '');
   const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
+
+  // The open chapter goes into the address, so that loading the page again does not go back to an earlier one.
+  const openNumber = currentChapter?.chapter_number;
+  useEffect(() => {
+    const novelId = novelData?.novelId;
+    if (!novelId || novelId !== novelIdParam || openNumber === undefined) return;
+    inAddress.current = `${novelId} ${openNumber}`;
+    const params = new URLSearchParams(window.location.search);
+    const placeOf = currentUserId() ?? '';
+    if (params.get('chapter') === String(openNumber) && window.history.state?.placeOf === placeOf) return;
+    params.set('novel', novelId);
+    params.set('chapter', String(openNumber));
+    params.delete('from');
+    window.history.replaceState({ placeOf }, '', `${window.location.pathname}?${params}`);
+    // Only when another chapter opens: an address that changes first is for the effect above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novelData?.novelId, openNumber]);
+
+  // Only a chapter whose text arrived counts as the place reached.
+  useEffect(() => {
+    if (novelData?.novelId && openNumber !== undefined && hasText) keepPlace(novelData.novelId, openNumber);
+  }, [novelData?.novelId, openNumber, hasText]);
 
   // A novel that is opened goes to the reader's library, on the server.
   const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;
@@ -1101,7 +1154,7 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           {error !== NOT_IN_CATALOG && <button
-            onClick={() => (error === OTHER_ACCOUNT ? window.location.reload() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel) : window.location.reload())}
+            onClick={() => (error === OTHER_ACCOUNT ? reloadForReader() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : tryAgain())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}

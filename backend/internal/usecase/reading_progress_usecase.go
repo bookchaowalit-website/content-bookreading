@@ -117,6 +117,15 @@ func (uc *ReadingProgressUseCase) GetNovelProgress(ctx context.Context, userID, 
 	return uc.repo.GetByNovelID(ctx, userID, novelID)
 }
 
+// GetReadChapters returns the numbers of the chapters of a novel that the user has opened
+func (uc *ReadingProgressUseCase) GetReadChapters(ctx context.Context, userID, novelID string) ([]int, error) {
+	if userID == "" || novelID == "" {
+		return nil, errors.New("user_id and novel_id are required")
+	}
+
+	return uc.repo.ReadChapters(ctx, userID, novelID)
+}
+
 // BookmarkUseCase handles bookmark operations
 type BookmarkUseCase struct {
 	repo domain.BookmarkRepository

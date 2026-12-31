@@ -137,6 +137,39 @@ func (h *Handler) GetNovelProgress(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetReadChapters handles GET /api/reading-progress/chapters
+func (h *Handler) GetReadChapters(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.readingProgressUseCase == nil {
+		InternalServerError(w, nil, "Reading progress feature not available")
+		return
+	}
+
+	userID, ok := sessionUserID(w, r)
+	if !ok {
+		return
+	}
+	novelID := r.URL.Query().Get("novel_id")
+	if novelID == "" {
+		BadRequest(w, nil, "novel_id is required")
+		return
+	}
+
+	chapters, err := h.readingProgressUseCase.GetReadChapters(r.Context(), userID, novelID)
+	if err != nil {
+		InternalServerError(w, err, "Failed to get read chapters")
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, SuccessResponse{
+		Success: true,
+		Data:    chapters,
+	})
+}
+
 // ============================================
 // Bookmark Handlers
 // ============================================

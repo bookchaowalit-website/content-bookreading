@@ -70,6 +70,8 @@ type ReadingProgressRepository interface {
 	Upsert(ctx context.Context, progress *ReadingProgress, on time.Time) error
 	// ReadingDays lists the days with reading, the newest first
 	ReadingDays(ctx context.Context, userID string) ([]ReadingDay, error)
+	// ReadChapters lists the numbers of the chapters of a novel that the user has opened, the lowest first
+	ReadChapters(ctx context.Context, userID, novelID string) ([]int, error)
 	Delete(ctx context.Context, id string) error
 }
 

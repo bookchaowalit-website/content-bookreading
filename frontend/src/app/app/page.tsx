@@ -209,7 +209,7 @@ export default function DashboardPage() {
             {recentNovels.map((novel) => (
               <Link
                 key={novel.id}
-                href={`/app/reader?novel=${novel.novel_id}&chapter=${novel.last_chapter_read || 1}`}
+                href={`/app/reader?novel=${novel.novel_id}${novel.last_chapter_read ? `&from=${novel.last_chapter_read}` : ''}`}
                 className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700 hover:shadow-lg transition-all"
               >
                 <h3 className="font-semibold text-gray-900 dark:text-white truncate">{novel.title}</h3>
