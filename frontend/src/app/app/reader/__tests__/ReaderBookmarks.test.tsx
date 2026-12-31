@@ -54,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  window.history.replaceState(null, '', '/'); // The page writes there whose place it is
   vi.restoreAllMocks();
 });
 
@@ -91,6 +92,18 @@ it('says so when a bookmark was not saved', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'เพิ่มที่คั่น' }));
   fireEvent.click(screen.getByRole('button', { name: 'บันทึก' }));
   await screen.findByText(/บันทึกที่คั่นไม่สำเร็จ/);
+});
+
+it('never keeps the place under the name of who signed in meanwhile', async () => {
+  render(<ReaderPage />);
+  const list = await openList();
+  fireEvent.click(list.getByRole('button', { name: /บทที่ 3 / }));
+  await screen.findByText('正文3。');
+  localStorage.setItem('user', JSON.stringify({ id: 'u2' }));
+  fireEvent(window, new Event('pagehide'));
+  fireEvent.click(screen.getAllByRole('button', { name: /บทถัดไป/ })[0]);
+  await screen.findByText('正文4。');
+  expect(localStorage.getItem('spot_against-the-gods_u2')).toBeNull();
 });
 
 it('hides everything but the text, and brings it back', async () => {

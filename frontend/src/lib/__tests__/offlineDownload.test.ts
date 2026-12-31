@@ -69,6 +69,17 @@ it('ends when the browser has no room, and stops when asked', async () => {
     .toEqual({ saved: 2, failed: 0, stopped: true });
 });
 
+it('waits when the server says too many, and keeps nothing as someone else', async () => {
+  rows[1].original_content = '';
+  mocks.fetchText.mockRejectedValueOnce({ response: { status: 429 } }).mockResolvedValue({ content: '正文' });
+  expect(await run({ from: 1, count: 3 })).toEqual({ saved: 3, failed: 0, stopped: false });
+  mocks.save.mockClear();
+  localStorage.setItem('user', JSON.stringify({ id: 'u1' }));
+  const signIn = (done: number) => done === 1 && localStorage.setItem('user', JSON.stringify({ id: 'u2' }));
+  expect(await run({ from: 1, count: 3, onProgress: signIn })).toEqual({ saved: 1, failed: 0, stopped: true });
+  localStorage.clear();
+});
+
 it('opens only the chapters that follow each other', () => {
   const kept = [1, 2, 3, 50, 51].map(n => ({ chapterNumber: n * 10, place: n }) as OfflineChapter);
   const numbers = (number?: number) => {

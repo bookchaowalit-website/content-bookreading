@@ -1048,7 +1048,8 @@ export default function ReaderPage() {
     const save = () => {
       clearTimeout(saving);
       saving = undefined;
-      if (spot.current?.chapter === openNumber) keepSpot(novelId, spot.current);
+      // Not under the name of someone who signed in in another tab meanwhile
+      if (spot.current?.chapter === openNumber && currentUserId() === reader.current) keepSpot(novelId, spot.current);
     };
     const measure = () => {
       frame = 0;
@@ -1092,7 +1093,7 @@ export default function ReaderPage() {
     const kept = spot.current;
     const distance = kept && kept.at > 0 ? distanceToPlace(textEl, kept, line) : undefined;
     window.scrollBy(0, distance ?? textEl.getBoundingClientRect().top - line);
-    if (novelData?.novelId && kept) keepSpot(novelData.novelId, kept);
+    if (novelData?.novelId && kept && currentUserId() === reader.current) keepSpot(novelData.novelId, kept);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrivals, textEl]);
 

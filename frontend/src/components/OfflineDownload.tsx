@@ -51,7 +51,7 @@ export default function OfflineDownload({ novel, from }: OfflineDownloadProps) {
   if (progress) {
     return (
       <div role="status" className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-        <span className="flex-1">กำลังเก็บ {progress.done} / {progress.of} บท อย่าเพิ่งปิดหน้านี้</span>
+        <span className="flex-1">กำลังเก็บ {progress.done} / {progress.of} บท อย่าเพิ่งออกจากหน้านี้หรือค้นหา</span>
         <button onClick={() => stop.current?.abort()} className="min-h-11 px-3 text-red-700 dark:text-red-300">หยุด</button>
       </div>
     );

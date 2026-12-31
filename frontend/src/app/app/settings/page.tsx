@@ -215,6 +215,8 @@ export default function SettingsPage() {
         error(err.response?.status === 409 ? 'ยังมีแผนแบบเสียเงินอยู่ กรุณายกเลิกแผนก่อนลบบัญชี' : 'ลบบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
         return;
       }
+      const { offlineStorage } = await import('@/lib/offline-storage');
+      await offlineStorage.deleteAll().catch(err => console.error('Failed to delete the kept chapters:', err));
       await signOut().catch(() => {});
       localStorage.clear();
       success('ลบบัญชีเรียบร้อยแล้ว');

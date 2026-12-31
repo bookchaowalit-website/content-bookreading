@@ -42,6 +42,7 @@ class OfflineStorage {
     this.opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Another tab holds the older store'));
       request.onsuccess = () => {
         const db = request.result;
         db.onversionchange = () => {
@@ -107,6 +108,12 @@ class OfflineStorage {
 
   async deleteNovel(novelId: string): Promise<void> {
     const chapters = await this.getNovelChapters(novelId);
+    await this.write(store => chapters.forEach(ch => store.delete([ch.userId, ch.novelId, ch.chapterNumber])));
+  }
+
+  /** Everything of this reader, when the account is deleted. */
+  async deleteAll(): Promise<void> {
+    const chapters = await this.mine();
     await this.write(store => chapters.forEach(ch => store.delete([ch.userId, ch.novelId, ch.chapterNumber])));
   }
 
