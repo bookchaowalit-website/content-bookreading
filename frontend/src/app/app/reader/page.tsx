@@ -1292,31 +1292,31 @@ export default function ReaderPage() {
             </p>
           )}
 
-          {/* Novel Header: one line on a phone, so that the story starts on the first screen */}
-          <div className={`${pureReading ? 'hidden' : ''} sm:bg-white sm:dark:bg-gray-900 sm:rounded-2xl sm:shadow-lg sm:border border-gray-200 dark:border-gray-700 sm:p-4`}>
-            <div className="flex items-center sm:items-start gap-3 sm:gap-4">
+          {/* Novel Header: one line on a phone or tablet, so that the story starts on the first screen */}
+          <div className={`${pureReading ? 'hidden' : ''} lg:bg-white lg:dark:bg-gray-900 lg:rounded-2xl lg:shadow-lg lg:border border-gray-200 dark:border-gray-700 lg:p-4`}>
+            <div className="flex items-center lg:items-start gap-3 lg:gap-4">
               <img
                 src={novelData.cover_image_url || selectedNovel?.coverUrl || undefined}
                 alt={novelData.title}
-                className="hidden sm:block w-20 h-28 object-cover rounded-lg shadow"
+                className="hidden lg:block w-20 h-28 object-cover rounded-lg shadow"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
               />
               <div className="flex-1 min-w-0">
-                <h2 className="truncate sm:whitespace-normal text-base sm:text-xl font-bold text-gray-900 dark:text-white">
+                <h2 className="truncate lg:whitespace-normal text-base lg:text-xl font-bold text-gray-900 dark:text-white">
                   {novelData.title}
                 </h2>
-                <p className="hidden sm:block text-sm text-gray-500 dark:text-gray-400">
+                <p className="hidden lg:block text-sm text-gray-500 dark:text-gray-400">
                   {novelData.author && `ผู้แต่ง: ${novelData.author}`}
                 </p>
-                <p className="hidden sm:block text-sm text-gray-500 dark:text-gray-400 mt-1">
+                <p className="hidden lg:block text-sm text-gray-500 dark:text-gray-400 mt-1">
                   {chapterCount} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
                 {currentChapter.id && (
                   <Link
                     href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
-                    className="hidden sm:inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+                    className="hidden lg:inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
                   >
                     คลังคำของเรื่องนี้
                   </Link>
@@ -1327,7 +1327,7 @@ export default function ReaderPage() {
                   setSelectedNovel(null);
                   setNovelData(null);
                 }}
-                className="flex-shrink-0 min-h-11 sm:min-h-0 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="flex-shrink-0 min-h-11 lg:min-h-0 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 เปลี่ยนนิยาย
               </button>
@@ -1645,7 +1645,7 @@ export default function ReaderPage() {
             )}
 
             {/* Translation Complete - Show Refine Option */}
-            {translatedContent && !isTranslating && viewMode !== 'original' && (
+            {!pureReading && translatedContent && !isTranslating && viewMode !== 'original' && (
               <div className="p-4 bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
                 <div className="flex items-center justify-between flex-wrap gap-3">
                   {/* Quality Score */}
@@ -1773,7 +1773,7 @@ export default function ReaderPage() {
           {currentChapter.id && !pureReading && (
             <Link
               href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
-              className="inline-flex sm:hidden items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+              className="inline-flex lg:hidden items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
             >
               คลังคำของเรื่องนี้
             </Link>

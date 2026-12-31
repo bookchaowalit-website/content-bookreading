@@ -331,7 +331,7 @@ export default function LandingPage() {
                 <ul className="space-y-3 mb-6">
                   {plan.features.map((feature, fIndex) => (
                     <li key={fIndex} className="flex items-center gap-3 text-gray-600 dark:text-gray-300">
-                      <Check size={16} className="text-green-500" />
+                      <Check size={16} className="flex-shrink-0 text-green-500" />
                       {feature}
                     </li>
                   ))}
