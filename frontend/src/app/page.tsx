@@ -13,8 +13,8 @@ export default function LandingPage() {
   const features = [
     {
       icon: <BookOpen size={28} className="text-white" />,
-      title: 'ดึงนิยายอัตโนมัติ',
-      description: 'วางลิงก์แล้วอ่านได้เลย รองรับเว็บนิยายจีนหลากหลายแหล่ง',
+      title: 'คลังนิยายจีน',
+      description: 'เลือกเรื่องจากคลังแล้วอ่านได้เลย เรื่องที่ติดตามมีบทใหม่จะเห็นในแอป',
       color: 'from-blue-500 to-blue-600',
     },
     {
@@ -267,7 +267,7 @@ export default function LandingPage() {
 
           <div className="grid md:grid-cols-3 gap-8">
             {[
-              { step: '1', title: 'วางลิงก์', description: 'คัดลอกลิงก์นิยายจากเว็บที่รองรับ แล้ววางในช่องกรอก' },
+              { step: '1', title: 'เลือกนิยาย', description: 'เลือกเรื่องจากคลัง แล้วเปิดบทที่อยากอ่าน' },
               { step: '2', title: 'แปลไทย', description: 'กดปุ่มแปล รอสักครู่ แล้วอ่านนิยายภาษาไทยได้ทันที' },
               { step: '3', title: 'จัดการคำศัพท์', description: 'ปรับแก้คำแปลตัวละครและคำศัพท์ได้ตามต้องการ' },
             ].map((item, index) => (
@@ -363,7 +363,7 @@ export default function LandingPage() {
 
           <div className="space-y-4">
             {[
-              { q: 'รองรับเว็บนิยายอะไรบ้าง?', a: 'ปัจจุบันรองรับ piaotia.com, qidian.com และเว็บนิยายจีนอื่นๆ อีกมากมาย' },
+              { q: 'อ่านเรื่องไหนได้บ้าง?', a: 'อ่านได้ทุกเรื่องที่อยู่ในคลัง ถ้าอยากได้เรื่องไหนเพิ่ม บอกเราได้ที่หน้าติดต่อ' },
               { q: 'การแปลแม่นยำแค่ไหน?', a: 'เราใช้ AI แปลพร้อมระบบจัดการคำศัพท์ ทำให้ชื่อตัวละครและคำศัพท์สอดคล้องตลอดเรื่อง คุณยังสามารถปรับแก้คำแปลได้เอง' },
               { q: 'ข้อมูลของฉันปลอดภัยไหม?', a: 'เราเก็บข้อมูลอย่างปลอดภัยและไม่เปิดเผยข้อมูลส่วนบุคคลของคุณให้บุคคลที่สาม' },
               { q: 'สามารถยกเลิกสมาชิกได้ไหม?', a: 'สามารถยกเลิกได้ทุกเมื่อ ไม่มีค่าธรรมเนียมการยกเลิก' },
@@ -424,7 +424,6 @@ export default function LandingPage() {
               <ul className="text-gray-400">
                 <li><a href="#features" className="inline-flex min-h-11 items-center hover:text-white">คุณสมบัติ</a></li>
                 <li><a href="#pricing" className="inline-flex min-h-11 items-center hover:text-white">ราคา</a></li>
-                <li><a href="/contact" className="inline-flex min-h-11 items-center hover:text-white">ติดต่อ API</a></li>
               </ul>
             </div>
 

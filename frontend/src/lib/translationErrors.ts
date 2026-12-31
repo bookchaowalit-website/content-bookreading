@@ -37,7 +37,7 @@ export const translationErrors: Record<string, TranslationError> = {
     code: 'QUOTA_EXCEEDED',
     title: 'เกินโควต้า',
     message: 'ใช้โควต้าการแปลหมดแล้วสำหรับเดือนนี้',
-    suggestion: 'รอโควต้ารีเซ็ตเดือนหน้า หรืออัปเกรดเป็นแผน Pro',
+    suggestion: 'รอโควต้ารีเซ็ตเดือนหน้า หรือใช้คีย์ของผู้ให้บริการอื่นในหน้าตั้งค่า',
     retryable: false,
   },
   'RATE_LIMITED': {

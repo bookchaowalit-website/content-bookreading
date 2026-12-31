@@ -219,7 +219,7 @@ export default function ProfilePage() {
           onClick={() => router.push('/app/subscription')}
           className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:opacity-90 text-sm"
         >
-          💳 อัปเกรดแผน
+          💳 ดูแผน
         </button>
       </div>
     </div>
