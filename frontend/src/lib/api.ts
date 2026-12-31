@@ -217,6 +217,7 @@ export interface GlossaryTerm {
   translation: string;
   type?: string;
   description?: string;
+  suggested?: boolean; // an AI chose the spelling, nobody has confirmed it
 }
 
 // What a translator must remember between chapters: who is who, and the story so far.
@@ -432,12 +433,14 @@ export const aiApi = {
     text: string,
     sourceLang = 'zh',
     targetLang = 'th',
-    terminology: GlossaryTerm[] = []
+    terminology: GlossaryTerm[] = [],
+    novelId?: string
   ): Promise<{ translated_text: string; model_used: string }> {
     const response = await aiClient.post(`${AI_PROXY_PATH}/translate`, {
       text,
       source_lang: sourceLang,
       target_lang: targetLang,
+      novel_id: novelId,
       terminology,
     });
     return response.data;

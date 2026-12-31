@@ -684,7 +684,7 @@ export default function ReaderPage() {
         // Fallback to Google Translate
         setStage('google');
         const glossary = await glossaryFor(currentChapter);
-        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th', glossary.terms);
+        const googleResult = await aiApi.translateContent(currentChapter.content, 'zh', 'th', glossary.terms, novelData.novelId);
         translatedText = googleResult.translated_text;
         report = { model_used: 'google-translate', tokens_used: 0 };
       }
@@ -746,7 +746,7 @@ export default function ReaderPage() {
         }
         setStage('google');
         const { terms } = await glossaryFor(currentChapter);
-        const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms);
+        const again = await aiApi.translateContent(currentChapter.content, 'zh', 'th', terms, novelData.novelId);
         const googleReport = { model_used: 'google-translate', tokens_used: 0 };
         showTranslation(currentChapter, again.translated_text, googleReport);
         await saveTranslation(currentChapter, again.translated_text, googleReport);

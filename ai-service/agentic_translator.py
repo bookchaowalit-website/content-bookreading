@@ -22,7 +22,9 @@ from google_translate import translate_passage
 
 import proofreader
 import quality_checks
+from glossary_loader import load_all_glossaries
 from name_protect import mend_names, replace_name, short_names
+from terminology import AGAINST_THE_GODS
 from site_text import drop_site_lines
 from llm_models import (
     GEMINI_THINKING_ROOM,
@@ -97,6 +99,21 @@ class TerminologyTerm:
     term_type: str  # character, location, item, technique, power, title
     description: str = ""
     confidence: float = 1.0
+    is_word: bool = False  # An ordinary word: the AI fits it to the sentence, so it is not replaced in the text
+
+
+def may_be_person(term: TerminologyTerm) -> bool:
+    """Only people are called by a shorter name: 主境 is not short for 神主境."""
+    return not term.is_word and term.term_type not in ("cultivation", "power", "title", "location", "organization", "item", "technique")
+
+
+def people_by_short_name(text: str, terms: List[TerminologyTerm]) -> Dict[str, Tuple[str, str]]:
+    """The people whose given name stands alone in the text: 冰云 inside the place 冰云仙宫 is not 沐冰云."""
+    people = {term.original: term.translation for term in terms if may_be_person(term)}
+    others = [term.original for term in terms if term.original not in people and not term.is_word]
+    for name in sorted(others, key=len, reverse=True):
+        text = replace_name(text, name, "\n")
+    return short_names(text, people)
 
 
 @dataclass
@@ -217,7 +234,10 @@ class AgenticTranslator:
         # Combine terminology and characters into single lookup
         all_terms = {}
         for term in terminology:
-            all_terms[term.original] = term.translation
+            # A later term wins, also over a word
+            all_terms.pop(term.original, None)
+            if not term.is_word:
+                all_terms[term.original] = term.translation
         for original, thai in characters:
             all_terms[original] = thai
 
@@ -392,9 +412,15 @@ class AgenticTranslator:
 
         lines = []
         for term in terminology:
+            if term.is_word:
+                continue
             lines.append(f"- {term.original} → {term.translation}" + (f" ({term.term_type})" if term.term_type else ""))
             if term.description:
                 lines.append(f"  หมายเหตุ: {term.description}")
+        words = [f"- {term.original} → {term.translation}" for term in terminology if term.is_word]
+        if words:
+            lines.append("คำทั่วไปของเรื่องนี้ (ใช้คำแปลนี้เมื่อความหมายตรง ปรับให้เข้ากับประโยคได้ ถ้าในประโยคหมายถึงอย่างอื่นให้แปลตามความหมาย):")
+            lines += words
 
         return "\n".join(lines)
 
@@ -628,9 +654,14 @@ class AgenticTranslator:
         _, names = self._preprocess_terminology_for_llm(chunk, terminology, context.main_characters)
         # A novel may have hundreds of terms: the prompt gets those of this chunk, each with the one spelling in use.
         used = {term.original: term for term in terminology if names.get(term.original) == term.translation}
-        # Of all names: a chunk may call someone by the given name only
-        short = short_names(chunk, {term.original: term.translation for term in terminology})
-        terminology = list(used.values())
+        # What the names leave over: 领域 of 龙神领域 is not a word of its own
+        rest = chunk
+        for original in sorted(names, key=len, reverse=True):
+            rest = rest.replace(original, "\n")
+        words = {term.original: term for term in terminology if term.original not in names and term.original in rest}
+        # Of all people: a chunk may call someone by the given name only
+        short = people_by_short_name(chunk, terminology)
+        terminology = list(used.values()) + [term for term in words.values() if term.is_word]
 
         def result(literal: str, polished: str, final: str = "", **details) -> _Chunk:
             final = mend_names(final or polished, names)
@@ -885,28 +916,17 @@ class AgenticTranslator:
 class TerminologyManager:
     """Manage terminology for consistent translation"""
 
-    # Pre-defined terminology for popular novels
-    KNOWN_TERMINOLOGY: Dict[str, Dict[str, TerminologyTerm]] = {
-        "against_the_gods": {
-            "云澈": TerminologyTerm("云澈", "หยุนเช่อ", "character", "Main protagonist"),
-            "沐玄音": TerminologyTerm("沐玄音", "มู่เซวียนยิน", "character", "อาจารย์ / จ้าวพิภพลำนำเหมันต์"),
-            "司空度": TerminologyTerm("司空度", "สีคงตู้", "character", "Sikong Du"),
-            "夏倾月": TerminologyTerm("夏倾月", "เซี่ยชิงเยว่", "character", "Xia Qingyue"),
-            "茉莉": TerminologyTerm("茉莉", "จัสมิน", "character", "เทพาดาราล้างสวรรค์"),
-            "神帝": TerminologyTerm("神帝", "เทพจักรพรรดิ", "title", "Divine Emperor"),
-            "深渊": TerminologyTerm("深渊", "หวี่ยนลึก", "location", "The Abyss"),
-            "冰凤": TerminologyTerm("冰凤", "หงส์น้ำแข็ง", "creature", "Ice Phoenix"),
-            "神力": TerminologyTerm("神力", "พลังเทพ", "power", "Divine Power"),
-            "玄力": TerminologyTerm("玄力", "พลังวิญญาณ", "power", "Profound Energy"),
-            "苍风玄府": TerminologyTerm("苍风玄府", "ฉางเฟิงเสวียนฟู่", "location", "Cangfeng Xuanfu"),
-            "天兵殿": TerminologyTerm("天兵殿", "ศาลาเทียนปิง", "location", "Tianbing Hall"),
-            "泰玄殿": TerminologyTerm("泰玄殿", "โถงไท่ซวน", "location", "Taixuan Hall"),
-            "霸天巨剑": TerminologyTerm("霸天巨剑", "ดาบยักษ์ของโอเวอร์ลอร์ด", "item", "Overlord's Giant Sword"),
-            "火拳": TerminologyTerm("火拳", "หมัดไฟ", "technique", "Fire Fist"),
-            "火云掌": TerminologyTerm("火云掌", "ฝ่ามือเมฆาไฟ", "technique", "Fire Cloud Palm"),
+    # Names spelled out by rule (phonetic) are left out: the AI does better with a title such as 冰凰少女.
+    KNOWN_TERMINOLOGY: Dict[str, Dict[str, TerminologyTerm]] = dict.fromkeys(
+        AGAINST_THE_GODS,
+        {
+            original: TerminologyTerm(
+                original, info["translation"], info["type"], info["description"], is_word=info["is_word"]
+            )
+            for original, info in load_all_glossaries().items()
+            if info["confidence"] != "phonetic"
         },
-        # Add more novels here
-    }
+    )
 
     def __init__(self):
         self._novel_terms: Dict[str, List[TerminologyTerm]] = {}
