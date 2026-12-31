@@ -86,3 +86,16 @@ def test_the_owners_words_win_over_a_guess_but_not_over_a_person(client, monkeyp
     # A guess for a name that the list does not have still counts
     _, prompts = ask(client, monkeypatch, "烨儿来了。", novel_id=SITE_ID, terminology=[{**guess, "original": "烨儿", "translation": "เยี่ยเอ๋อร์"}])
     assert "[[เยี่ยเอ๋อร์]]来了。" in prompts[0]
+
+
+def test_a_given_name_inside_a_place_is_not_the_person(client, monkeypatch):
+    for text, called in (("他回到了冰云仙宫。", False), ("他回到了冰云仙宫，冰云不语。", True)):
+        for path, answer in (("/translate/agentic", "แปลแล้ว"), ("/names/find", "[]")):
+            _, prompts = ask(client, monkeypatch, text, answer, path, novel_id=SITE_ID)
+            assert ("- 冰云 คือ 沐冰云" in prompts[0] or "- 冰云 จาก 沐冰云" in prompts[0]) is called
+
+
+def test_a_translation_into_english_gets_no_thai_names(monkeypatch):
+    sent = []
+    monkeypatch.setattr(main, "translate_passage", lambda text, src, tgt: sent.append(text) or "Domain")
+    assert main.translate_with_google("龙神领域", "zh", "en", (), SITE_ID) == "Domain" and sent == ["龙神领域"]

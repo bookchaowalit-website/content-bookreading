@@ -107,6 +107,15 @@ def may_be_person(term: TerminologyTerm) -> bool:
     return not term.is_word and term.term_type not in ("cultivation", "power", "title", "location", "organization", "item", "technique")
 
 
+def people_by_short_name(text: str, terms: List[TerminologyTerm]) -> Dict[str, Tuple[str, str]]:
+    """The people whose given name stands alone in the text: 冰云 inside the place 冰云仙宫 is not 沐冰云."""
+    people = {term.original: term.translation for term in terms if may_be_person(term)}
+    others = [term.original for term in terms if term.original not in people and not term.is_word]
+    for name in sorted(others, key=len, reverse=True):
+        text = replace_name(text, name, "\n")
+    return short_names(text, people)
+
+
 @dataclass
 class ChapterContext:
     """Context from a previously translated chapter"""
@@ -651,7 +660,7 @@ class AgenticTranslator:
             rest = rest.replace(original, "\n")
         words = {term.original: term for term in terminology if term.original not in names and term.original in rest}
         # Of all people: a chunk may call someone by the given name only
-        short = short_names(chunk, {term.original: term.translation for term in terminology if may_be_person(term)})
+        short = people_by_short_name(chunk, terminology)
         terminology = list(used.values()) + [term for term in words.values() if term.is_word]
 
         def result(literal: str, polished: str, final: str = "", **details) -> _Chunk:

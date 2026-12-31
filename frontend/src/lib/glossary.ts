@@ -59,7 +59,7 @@ export async function chapterGlossary(options: {
   if (!ai) return { terms: inText(terms), found: missing(options.found), tokens: 0, warnings: [] };
 
   // The names of this chapter, and enough others to show the model how this novel spells them.
-  const known = merge(inText(terms), terms).slice(0, 500).map(({ original, translation }) => ({ original, translation }));
+  const known = merge(inText(terms), terms).slice(0, 500).map(({ original, translation, suggested }) => ({ original, translation, suggested }));
   const asked = { novelId, story: options.storyBefore, ...ai };
   const [answer, told] = await Promise.all([
     aiApi.findNames(text, known, asked).catch(() => null),

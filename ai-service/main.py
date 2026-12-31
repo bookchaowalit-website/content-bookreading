@@ -394,8 +394,10 @@ def translate_with_google(
     # Clean source text first - remove UI elements
     cleaned_text = clean_source_text(text)
 
-    # Pre-process: replace known terms with placeholders; the novel's glossary is Thai
-    processed_text, placeholders = preprocess_terminology(cleaned_text, terminology if tgt == "th" else (), novel_id)
+    # Pre-process: replace known terms with placeholders; the glossaries are Thai
+    processed_text, placeholders = (
+        preprocess_terminology(cleaned_text, terminology, novel_id) if tgt == "th" else (cleaned_text, {})
+    )
 
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
