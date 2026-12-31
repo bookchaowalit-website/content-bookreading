@@ -216,6 +216,14 @@ it('keeps the newer place in this browser when an older save arrives late', () =
   expect(localStorage.getItem('progress_n_u1')).toBeNull();
 });
 
+it('does not fail when the browser has no room', () => {
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError');
+  });
+  expect(() => keepPlace('n', 8)).not.toThrow();
+  full.mockRestore();
+});
+
 it('tries the turn again when the list before did not load', async () => {
   signIn();
   mocks.place.mockResolvedValue({ data: { chapter_number: 105 } });

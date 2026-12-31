@@ -573,7 +573,8 @@ export default function ChaptersPage() {
                 ← กลับไป Library
               </Link>
               <button
-                onClick={() => router.push(`/app/reader?novel=${novelIdParam}${latest !== undefined ? `&chapter=${latest}` : ''}`)}
+                // Without the chapter: the reader may be further by now, in another tab or on another device
+                onClick={() => router.push(`/app/reader?novel=${novelIdParam}`)}
                 className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold hover:opacity-90 transition-opacity"
               >
                 <Rocket size={16} className="inline" /> {latest !== undefined ? `อ่านต่อ บทที่ ${latest}` : placeUnknown ? 'เปิดอ่าน' : 'เริ่มอ่าน'}

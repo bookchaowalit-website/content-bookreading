@@ -13,9 +13,17 @@ function placeHere(novelId: string, userId?: string): { chapterNumber: number; l
   }
 }
 
+function putHere(novelId: string, userId: string | undefined, chapterNumber: number): void {
+  try {
+    localStorage.setItem(key(novelId, userId), JSON.stringify({ chapterNumber, lastRead: Date.now() }));
+  } catch {
+    // This browser has no room or keeps nothing: the account still has the place
+  }
+}
+
 /** Keeps the place in this browser: for a reader who is not signed in, or until the account has it. */
 export function keepPlace(novelId: string, chapterNumber: number): void {
-  localStorage.setItem(key(novelId, currentUserId()), JSON.stringify({ chapterNumber, lastRead: Date.now() }));
+  putHere(novelId, currentUserId(), chapterNumber);
 }
 
 /**
@@ -26,12 +34,13 @@ export function placeSaved(userId: string, novelId: string, chapterNumber: numbe
   const here = placeHere(novelId, userId);
   if (!here) return;
   if (here.chapterNumber === chapterNumber) localStorage.removeItem(key(novelId, userId));
-  else localStorage.setItem(key(novelId, userId), JSON.stringify({ ...here, lastRead: Date.now() }));
+  else putHere(novelId, userId, here.chapterNumber);
 }
 
 /**
  * The chapter the reader was at last, undefined when the novel is new to them. Throws when the server did not say:
- * opening the first chapter then would replace the place it keeps.
+ * opening the first chapter then would replace the place it keeps. A place without a reader's name is not used for one
+ * who is signed in: it may be someone else's.
  */
 export async function lastPlace(novelId: string): Promise<number | undefined> {
   const userId = currentUserId();

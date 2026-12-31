@@ -63,7 +63,7 @@ it('marks the chapters read and the last one, and goes on from there', async () 
   expect(card(53).textContent).toContain('อ่านล่าสุด');
   expect(card(54).textContent).not.toContain('อ่าน');
   fireEvent.click(resume);
-  expect(mocks.push).toHaveBeenCalledWith('/app/reader?novel=against-the-gods&chapter=53');
+  expect(mocks.push).toHaveBeenCalledWith('/app/reader?novel=against-the-gods');
 });
 
 it('still lists the chapters when the marks cannot be read', async () => {
