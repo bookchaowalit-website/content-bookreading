@@ -17,36 +17,37 @@ interface PricingPlan {
   features: string[];
 }
 
+// Only what exists: before a paid plan goes on sale, write here what it really adds.
 const PLANS: PricingPlan[] = [
   {
     id: 'free',
-    name: 'Free',
+    name: 'ฟรี',
     price_id: '',
     amount: 0,
     currency: 'thb',
     interval: 'month',
-    description: 'For casual readers',
-    features: ['5 chapters/month', 'Basic translation', 'Ads supported', 'EPUB export'],
+    description: 'ใช้ได้ครบทุกอย่างที่เปิดให้ใช้ตอนนี้',
+    features: ['แปลด้วยคีย์ AI ของคุณเอง หรือ Google Translate', 'เก็บนิยายในไลบรารีได้ไม่จำกัด', 'อ่านออฟไลน์ และส่งออก EPUB', 'ไม่มีโฆษณา'],
   },
   {
     id: 'pro',
-    name: 'Pro',
+    name: 'โปร',
     price_id: 'pro',
     amount: 99,
     currency: 'thb',
     interval: 'month',
-    description: 'For serious readers',
-    features: ['Unlimited chapters', 'Agentic 2-step translation', 'No ads', 'EPUB + PDF export', 'Priority support', 'Custom terminology'],
+    description: 'สนับสนุน BookReading',
+    features: ['ทุกอย่างในแผนฟรี'],
   },
   {
     id: 'team',
-    name: 'Team',
+    name: 'ทีม',
     price_id: 'team',
     amount: 299,
     currency: 'thb',
     interval: 'month',
-    description: 'For translation teams',
-    features: ['Everything in Pro', 'Shared terminology', 'Collaborative translation', 'API access', 'Team management', 'Review queue'],
+    description: 'สนับสนุน BookReading ในนามทีม',
+    features: ['ทุกอย่างในแผนฟรี'],
   },
 ];
 
@@ -210,7 +211,7 @@ export default function SubscriptionPage() {
               ) : (
                 <div>
                   <span className="text-4xl font-bold text-gray-900 dark:text-white">฿{plan.amount}</span>
-                  <span className="text-gray-500 dark:text-gray-400">/{plan.interval}</span>
+                  <span className="text-gray-500 dark:text-gray-400">/เดือน</span>
                 </div>
               )}
             </div>
@@ -259,7 +260,7 @@ export default function SubscriptionPage() {
         <AlertTriangle size={20} className="text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
         <div className="text-sm text-yellow-700 dark:text-yellow-300">
           <p className="font-semibold">หมายเหตุ</p>
-          <p>การชำระเงินผ่าน Stripe รองรับบัตร kredit, พร้อมเพย์ และวิธีการชำระเงินอื่นๆ การสมัครสมาชิกสามารถยกเลิกได้ตลอดเวลา</p>
+          <p>การชำระเงินผ่าน Stripe รองรับบัตรเครดิต พร้อมเพย์ และวิธีการชำระเงินอื่นๆ การสมัครสมาชิกสามารถยกเลิกได้ตลอดเวลา</p>
         </div>
       </div>
     </div>

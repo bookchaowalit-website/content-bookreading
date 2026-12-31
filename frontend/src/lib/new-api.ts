@@ -81,6 +81,7 @@ export async function getReadingProgress(userId: string) {
 export interface ReadingStats {
   streak_days: number;
   chapters_per_day: number;
+  chapters_read: number; // Different chapters opened, over every novel
 }
 
 /** Counted by the server from the days with reading (days of Thailand). */
@@ -92,8 +93,15 @@ export async function getReadingStats(): Promise<ReadingStats> {
 export async function getNovelProgress(userId: string, novelId: string) {
   const response = await apiClient.get('/api/reading-progress/novel', {
     params: { user_id: userId, novel_id: novelId },
+    timeout: 15000, // The reader page waits for it
   });
   return response.data;
+}
+
+/** The numbers of the chapters of a novel that the reader has opened. */
+export async function getReadChapters(novelId: string): Promise<number[]> {
+  const response = await apiClient.get('/api/reading-progress/chapters', { params: { novel_id: novelId } });
+  return response.data.data || [];
 }
 
 // ============================================

@@ -10,8 +10,10 @@ import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import SubscribeButton from '@/components/SubscribeButton';
 import Skeleton from '@/components/Skeleton';
 import { useNovelSubscriptions, useNovelSubscriptionStatus } from '@/hooks/useSubscriptions';
-import { Library, BookOpen, Rocket, Loader2 } from 'lucide-react';
+import { Library, BookOpen, Check, Rocket, Loader2 } from 'lucide-react';
 import { parsePageJump } from '@/lib/readingStats';
+import { getReadChapters } from '@/lib/new-api';
+import { lastPlace } from '@/lib/readingPlace';
 
 interface ChapterWithStatus extends Chapter {
   is_loaded: boolean;
@@ -35,12 +37,25 @@ export default function ChaptersPage() {
   const [jumpToPage, setJumpToPage] = useState('');
   const [jumpToChapter, setJumpToChapter] = useState('');
   const chaptersPerPage = 50;
+  const [readChapters, setReadChapters] = useState<ReadonlySet<number>>(new Set());
+  const [latest, setLatest] = useState<number | undefined>(undefined); // The chapter the reader was at last
+  const [placeUnknown, setPlaceUnknown] = useState(false); // The server did not say
 
   // New: Subscription hooks
   const userId = currentUserId();
   const catalog = useNovelCatalog();
   const { subscribe, unsubscribe } = useNovelSubscriptions(userId);
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
+
+  // Signed out or in as someone else in another tab: the marks on this page are not theirs.
+  useEffect(() => {
+    const reader = currentUserId();
+    const onStorage = () => {
+      if (currentUserId() !== reader) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     if (!novelIdParam) return;
@@ -50,8 +65,24 @@ export default function ChaptersPage() {
     setNovelFromDb(null);
     setChapters([]);
     setError('');
+    setReadChapters(new Set());
+    setLatest(undefined);
+    setPlaceUnknown(false);
+    if (currentUserId()) {
+      getReadChapters(novelIdParam)
+        .then(numbers => !stale && setReadChapters(new Set(numbers)))
+        .catch(err => console.error('Failed to load the chapters read:', err));
+    }
+    const place = lastPlace(novelIdParam).catch(() => {
+      if (!stale) setPlaceUnknown(true);
+      return undefined;
+    });
+    place.then(last => !stale && setLatest(last));
+    // The list opens at that chapter, but does not wait long to know it
+    const soon = Promise.race([place, new Promise<undefined>(done => setTimeout(done, 1500, undefined))]);
     findNovel(novelIdParam)
-      .then(novel => {
+      .then(async novel => {
+        const last = await soon;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -59,7 +90,7 @@ export default function ChaptersPage() {
           return;
         }
         setSelectedNovel(novel);
-        loadChaptersFromDatabase(novelIdParam, novel, 1);
+        loadChaptersFromDatabase(novelIdParam, novel, 1, last);
       })
       .catch(() => {
         if (stale) return;
@@ -140,10 +171,12 @@ export default function ChaptersPage() {
       if (err.response?.status === 401 || err.response?.status === 403) {
         // Adding a novel to the shared catalog is admin-only on the backend; the reader opens it from the source.
         if (scraped.length > 0) {
+          const at = Math.max(0, scraped.findIndex(ch => ch.chapter_number === around));
+          const page = Math.floor(at / chaptersPerPage) + 1;
           setUnstored(scraped);
           setTotalChapters(scraped.length);
-          setChapters(scraped.slice(0, chaptersPerPage));
-          setCurrentPage(1);
+          setChapters(scraped.slice((page - 1) * chaptersPerPage, page * chaptersPerPage));
+          setCurrentPage(page);
         } else {
           setError('นิยายเรื่องนี้ยังไม่ถูกเพิ่มเข้าระบบ ผู้ดูแลระบบต้องเพิ่มก่อนจึงจะอ่านได้');
         }
@@ -397,7 +430,7 @@ export default function ChaptersPage() {
                 <button
                   key={chapter.id}
                   onClick={() => handleChapterClick(chapter)}
-                  className={`relative p-3 text-left rounded-lg border transition-all ${chapter.is_loaded
+                  className={`relative p-3 text-left rounded-lg border transition-all ${chapter.chapter_number === latest ? 'ring-2 ring-orange-500 ' : ''}${chapter.is_loaded
                     ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50'
                     : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
                     }`}
@@ -406,6 +439,13 @@ export default function ChaptersPage() {
                     <span className="font-bold text-sm shrink-0">บท {chapter.chapter_number}</span>
                     {chapter.is_translated && (
                       <span className="shrink-0 w-2 h-2 bg-green-500 rounded-full mt-1"></span>
+                    )}
+                    {chapter.chapter_number === latest ? (
+                      <span className="ml-auto shrink-0 text-xs font-semibold text-orange-700 dark:text-orange-300">อ่านล่าสุด</span>
+                    ) : readChapters.has(chapter.chapter_number) && (
+                      <span className="ml-auto shrink-0 inline-flex items-center gap-0.5 text-xs text-gray-600 dark:text-gray-300">
+                        <Check size={12} aria-hidden /> อ่านแล้ว
+                      </span>
                     )}
                   </div>
                   {chapter.title && (
@@ -533,15 +573,11 @@ export default function ChaptersPage() {
                 ← กลับไป Library
               </Link>
               <button
-                onClick={() => {
-                  const firstChapter = chapters[0];
-                  if (firstChapter) {
-                    handleChapterClick(firstChapter);
-                  }
-                }}
+                // Without the chapter: the reader may be further by now, in another tab or on another device
+                onClick={() => router.push(`/app/reader?novel=${novelIdParam}`)}
                 className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold hover:opacity-90 transition-opacity"
               >
-                <Rocket size={16} className="inline" /> เริ่มอ่าน
+                <Rocket size={16} className="inline" /> {latest !== undefined ? `อ่านต่อ บทที่ ${latest}` : placeUnknown ? 'เปิดอ่าน' : 'เริ่มอ่าน'}
               </button>
             </div>
           </div>

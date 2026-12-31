@@ -8,9 +8,8 @@ import json
 import re
 from typing import List, Tuple
 
-from agentic_translator import AgenticTranslator, TerminologyTerm
+from agentic_translator import AgenticTranslator, TerminologyTerm, people_by_short_name
 from llm_models import IncompleteAnswer
-from name_protect import short_names
 
 FIND_BY_SECONDS = 45
 # Answered at once, it left out the hero in 3 of 5 tries and every short name. The story notes, made at the same time,
@@ -93,7 +92,7 @@ async def find_names(
     known = list({term.original: term for term in known}.values())
     # Names in this chapter first: they say most about how the new ones are spelled.
     listed = sorted(known, key=lambda term: term.original not in text)[:MAX_KNOWN_IN_PROMPT]
-    short = short_names(text, {term.original: term.translation for term in known})
+    short = people_by_short_name(text, known)
     prompt = _PROMPT.format(
         short="## คำในบทที่อาจเป็นชื่อสั้นของคนในคลังคำ (ถ้าใช้เรียกคนนั้นจริงให้ใส่ โดยตัดคำแปลมาจากท้ายชื่อเต็ม)\n"
         + "\n".join(f"- {name} จาก {full} → {thai}" for name, (full, thai) in short.items()) + "\n\n" if short else "",

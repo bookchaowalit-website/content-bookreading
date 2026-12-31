@@ -30,6 +30,8 @@ def load_glossary_csv(path: Path) -> Dict[str, Dict]:
             "description": (row.get("notes") or "").strip(),
             "source": (row.get("source") or "").strip(),
             "confidence": (row.get("confidence") or "").strip(),
+            # An ordinary word is not replaced in the text: it only guides the AI
+            "is_word": (row.get("wording") or "").strip() == "word",
         }
         terms[original] = payload
         aliases = [part.strip() for part in (row.get("aliases") or "").split("|") if part.strip()]

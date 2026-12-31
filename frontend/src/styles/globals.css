@@ -146,3 +146,8 @@ h1, h2, h3 {
     .seal-title::after { display: none; }
   }
 }
+
+/* The reading room with only the text (src/app/app/reader/page.tsx) */
+html[data-reading='text'] [data-shell] {
+  display: none;
+}

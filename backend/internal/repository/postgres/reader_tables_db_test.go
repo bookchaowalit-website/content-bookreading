@@ -49,6 +49,21 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 				t.Fatalf("days: %+v %v", days, err)
 			}
 
+			if chapters, err := progress.ReadChapters(ctx, user.ID, novelID); err != nil || len(chapters) != 2 || chapters[0] != 1 || chapters[1] != 2 {
+				t.Fatalf("read chapters: %v %v", chapters, err)
+			}
+			// Three rows in two days: one chapter was read on both
+			if count, err := progress.CountReadChapters(ctx, user.ID); err != nil || count != 2 {
+				t.Fatalf("count of read chapters: %d %v", count, err)
+			}
+			db.MustExec(`DELETE FROM reading_days WHERE user_id = $1`, user.ID) // As for a place from before that table
+			if chapters, err := progress.ReadChapters(ctx, user.ID, novelID); err != nil || len(chapters) != 1 || chapters[0] != 2 {
+				t.Fatalf("read chapters without days: %v %v", chapters, err)
+			}
+			if chapters, err := progress.ReadChapters(ctx, user.ID, "another"); err != nil || chapters == nil || len(chapters) != 0 {
+				t.Fatalf("nothing read: %v %v", chapters, err)
+			}
+
 			mine, stranger, chapterID := NewUserTranslationRepository(db), createTestUser(t, NewUserRepository(db)), uuid.NewString()
 			t.Cleanup(func() { db.MustExec(`DELETE FROM users WHERE id = $1`, stranger.ID) })
 			db.MustExec(`INSERT INTO chapters (id, novel_id, chapter_number, title, content) VALUES ($1, $2, 1, 't', 'shared')`, chapterID, novelID)

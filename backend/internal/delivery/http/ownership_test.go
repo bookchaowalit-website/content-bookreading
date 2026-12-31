@@ -167,6 +167,17 @@ func (r *fakeProgressRepo) ReadingDays(ctx context.Context, userID string) ([]do
 	}
 	return []domain.ReadingDay{{Day: r.on, Chapters: len(rows)}}, nil
 }
+func (r *fakeProgressRepo) ReadChapters(ctx context.Context, userID, novelID string) ([]int, error) {
+	p, err := r.GetByNovelID(ctx, userID, novelID)
+	if err != nil || p == nil {
+		return []int{}, err
+	}
+	return []int{p.ChapterNumber}, nil
+}
+func (r *fakeProgressRepo) CountReadChapters(ctx context.Context, userID string) (int, error) {
+	rows, err := r.GetByUserID(ctx, userID)
+	return len(rows), err
+}
 func (r *fakeProgressRepo) Upsert(_ context.Context, p *domain.ReadingProgress, on time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -410,7 +421,7 @@ func TestReadingProgressIsScopedToSessionUser(t *testing.T) {
 		`{"novel_id":"n1","chapter_number":3,"progress_percentage":10}`); w.Code != http.StatusCreated {
 		t.Fatalf("alice saving progress: %d %s", w.Code, w.Body)
 	}
-	for _, target := range []string{"/api/reading-progress?user_id=alice", "/api/reading-progress/novel?user_id=alice&novel_id=n1"} {
+	for _, target := range []string{"/api/reading-progress?user_id=alice", "/api/reading-progress/novel?user_id=alice&novel_id=n1", "/api/reading-progress/chapters?user_id=alice&novel_id=n1"} {
 		if w, _ := f.do(t, f.bobToken, http.MethodGet, target, ""); w.Code != http.StatusForbidden {
 			t.Fatalf("bob reading %s: %d, want 403", target, w.Code)
 		}
@@ -429,6 +440,11 @@ func TestReadingProgressIsScopedToSessionUser(t *testing.T) {
 	} {
 		if w, _ := f.do(t, token, http.MethodGet, "/api/reading-stats", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("reading stats: %d %s, want %s", w.Code, w.Body, want)
+		}
+	}
+	for token, want := range map[string]string{f.aliceToken: `"data":[3]`, f.bobToken: `"data":[]`} {
+		if w, _ := f.do(t, token, http.MethodGet, "/api/reading-progress/chapters?novel_id=n1", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("chapters read: %d %s, want %s", w.Code, w.Body, want)
 		}
 	}
 	if w, _ := f.do(t, f.bobToken, http.MethodGet, "/api/reading-stats?user_id=alice", ""); w.Code != http.StatusForbidden {

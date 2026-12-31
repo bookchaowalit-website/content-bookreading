@@ -81,7 +81,7 @@ class TestPreprocessPostprocess:
         processed, placeholders = preprocess_terminology(original)
         result = postprocess_terminology(processed, placeholders)
 
-        assert result == "หยุนเช่อ走进了เหวี่ยนลึก"
+        assert result == "หยุนเช่อ走进了ห้วงลึก"
 
 
 class TestExtractTerms:

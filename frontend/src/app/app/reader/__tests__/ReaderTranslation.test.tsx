@@ -45,6 +45,11 @@ vi.mock('@/lib/api', async () => {
   };
 });
 
+vi.mock('@/lib/new-api', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/new-api')>('@/lib/new-api')),
+  getNovelProgress: vi.fn().mockResolvedValue({ data: null }), // New to this novel
+}));
+
 import ReaderPage from '../page';
 
 const store = new Map<string, string>();

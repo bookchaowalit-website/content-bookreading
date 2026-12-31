@@ -10,17 +10,15 @@ import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useLibrary } from '@/hooks/useLibrary';
 import { Inbox, Search } from 'lucide-react';
 import type { ReadingProgress } from '@/lib/types/features';
-import { offlineStorage } from '@/lib/offline-storage';
-import { epubGenerator } from '@/lib/epub-generator';
+import OfflineDownload from '@/components/OfflineDownload';
 import { useToast } from '@/providers/ToastProvider';
-import { Library as LibraryIcon, Trash2, Loader2 } from 'lucide-react';
+import { Library as LibraryIcon, Trash2 } from 'lucide-react';
 
 export default function LibraryPage() {
-  const { success, error: showError, info, warning } = useToast();
+  const { error: showError } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'progress'>('recent');
   const [apiProgressMap, setApiProgressMap] = useState<Record<string, ReadingProgress | null>>({});
-  const [downloadingNovel, setDownloadingNovel] = useState<string | null>(null);
 
   const userId = currentUserId();
   const catalog = useNovelCatalog();
@@ -152,6 +150,9 @@ export default function LibraryPage() {
           >
             ลองอีกครั้ง
           </button>
+          <p className="mt-4">
+            <a href="/app/offline" className="inline-flex min-h-11 items-center text-blue-700 underline dark:text-blue-300">เปิดนิยายที่เก็บไว้ในเครื่อง</a>
+          </p>
         </div>
       ) : filteredLibrary.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-12 border border-gray-200 dark:border-gray-700 text-center">
@@ -230,20 +231,25 @@ export default function LibraryPage() {
                       novelId={novel.novel_id}
                       progress={apiProgress}
                       bookmarks={[]}
-                      onNavigate={(chapterNumber) => {
-                        window.location.href = `/app/reader?novel=${novel.novel_id}&chapter=${chapterNumber}`;
+                      onNavigate={() => {
+                        // The reader finds the newest place itself
+                        window.location.href = `/app/reader?novel=${novel.novel_id}`;
                       }}
                     />
                   </div>
 
                   {!apiProgress && (
                     <Link
-                      href={`/app/reader?novel=${novel.novel_id}&chapter=${chapterNum}`}
+                      href={`/app/reader?novel=${novel.novel_id}&from=${chapterNum}`}
                       className="mt-2 block w-full py-2 text-center bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-sm font-medium"
                     >
                       เปิดอ่าน
                     </Link>
                   )}
+
+                  <div className="mt-2">
+                    <OfflineDownload novel={{ id: novel.novel_id, title: novel.title, author: novel.author }} from={chapterNum} />
+                  </div>
                 </div>
               </div>
             );

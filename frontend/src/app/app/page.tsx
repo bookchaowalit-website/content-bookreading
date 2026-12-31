@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLibrary } from '@/hooks/useLibrary';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
-import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useReadingProgress, useReadingStats } from '@/hooks/useReadingProgress';
 import { useNovelSubscriptions } from '@/hooks/useSubscriptions';
 import Skeleton from '@/components/Skeleton';
 import { BookOpen, Library, FileText, Bell, Settings, Lightbulb, Inbox } from 'lucide-react';
@@ -17,7 +17,7 @@ export default function DashboardPage() {
   const catalog = useNovelCatalog();
   const { novels: library, loading: isLoading, failed: libraryFailed } = useLibrary();
   const recentNovels = library.slice(0, 5); // the server sends the last read first
-  const chaptersRead = library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0);
+  const chaptersRead = useReadingStats()?.chapters_read ?? '-';
   const { progressList } = useReadingProgress(userId);
   const { subscriptions } = useNovelSubscriptions(userId);
 
@@ -209,7 +209,7 @@ export default function DashboardPage() {
             {recentNovels.map((novel) => (
               <Link
                 key={novel.id}
-                href={`/app/reader?novel=${novel.novel_id}&chapter=${novel.last_chapter_read || 1}`}
+                href={`/app/reader?novel=${novel.novel_id}${novel.last_chapter_read ? `&from=${novel.last_chapter_read}` : ''}`}
                 className="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-200 dark:border-gray-700 hover:shadow-lg transition-all"
               >
                 <h3 className="font-semibold text-gray-900 dark:text-white truncate">{novel.title}</h3>

@@ -56,7 +56,7 @@ export default function SubscriptionsPage() {
             <Bell size={24} className="inline" /> นิยายที่ติดตาม
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            ระบบจะตรวจสอบ chapter ใหม่อัตโนมัติทุก 1 ชั่วโมง
+            ระบบไปดูบทใหม่ที่เว็บต้นทางทุก 12 ชั่วโมง
           </p>
         </div>
 
