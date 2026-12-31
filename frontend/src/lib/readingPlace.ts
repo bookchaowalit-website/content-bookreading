@@ -51,8 +51,8 @@ export async function lastPlace(novelId: string): Promise<number | undefined> {
       // The one here is newer when its save did not get through
       if (kept && !(here?.lastRead && here.lastRead > Date.parse(kept.last_read_at))) return kept.chapter_number;
     } catch (err) {
-      // Signed out meanwhile: nothing is saved either, so the place in this browser will do
-      if ((err as { response?: { status?: number } }).response?.status !== 401) throw err;
+      // The session ended: nothing is saved either, so a place in this browser will do
+      if ((err as { response?: { status?: number } }).response?.status !== 401 || !here) throw err;
     }
   }
   return here?.chapterNumber;

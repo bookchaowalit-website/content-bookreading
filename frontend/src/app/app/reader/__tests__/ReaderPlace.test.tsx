@@ -124,6 +124,14 @@ it('does not open the first chapter when the place could not be read', async () 
   expect(savedChapters()).toEqual([]);
 });
 
+it('asks to sign in again when the session ended, and keeps no first chapter', async () => {
+  signIn();
+  mocks.place.mockRejectedValue({ response: { status: 401 } });
+  render(<ReaderPage />);
+  await screen.findByText(/การเข้าสู่ระบบหมดอายุ/);
+  expect(localStorage.getItem('progress_against-the-gods_u1')).toBeNull();
+});
+
 it('keeps the place in the browser for a reader who is not signed in', async () => {
   localStorage.setItem('progress_against-the-gods', JSON.stringify({ chapterNumber: 5 }));
   mocks.place.mockResolvedValue({ data: null });

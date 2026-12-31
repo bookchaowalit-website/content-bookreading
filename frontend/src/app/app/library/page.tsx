@@ -230,8 +230,9 @@ export default function LibraryPage() {
                       novelId={novel.novel_id}
                       progress={apiProgress}
                       bookmarks={[]}
-                      onNavigate={(chapterNumber) => {
-                        window.location.href = `/app/reader?novel=${novel.novel_id}&chapter=${chapterNumber}`;
+                      onNavigate={() => {
+                        // The reader finds the newest place itself
+                        window.location.href = `/app/reader?novel=${novel.novel_id}`;
                       }}
                     />
                   </div>

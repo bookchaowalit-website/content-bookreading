@@ -285,10 +285,12 @@ export default function ReaderPage() {
         setSelectedNovel(novel);
         loadNovel(novel, chapter);
       })
-      .catch(() => {
+      .catch(err => {
         if (stale) return;
         setIsLoading(false);
-        setError('โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        setError(err?.response?.status === 401
+          ? 'การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบอีกครั้งเพื่ออ่านต่อจากที่ค้างไว้'
+          : 'โหลดนิยายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
       });
     return () => {
       stale = true;
