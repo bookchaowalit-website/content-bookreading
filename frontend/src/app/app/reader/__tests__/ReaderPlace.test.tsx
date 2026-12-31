@@ -124,6 +124,19 @@ it('does not open the first chapter when the place could not be read', async () 
   expect(savedChapters()).toEqual([]);
 });
 
+it.each([
+  ['when the account has none', null, '正文9。'],
+  ['not over a kept place', { chapter_number: 7 }, '正文7。'],
+])("uses the library's chapter %s", async (_, data, text) => {
+  signIn();
+  window.history.replaceState(null, '', '/app/reader?novel=against-the-gods&from=9');
+  mocks.place.mockResolvedValue({ data });
+  render(<ReaderPage />);
+  await screen.findByText(text);
+  await waitFor(() => expect(window.location.search).toContain('chapter='));
+  expect(window.location.search).not.toContain('from=');
+});
+
 it('asks to sign in again when the session ended, and keeps no first chapter', async () => {
   signIn();
   mocks.place.mockRejectedValue({ response: { status: 401 } });

@@ -271,11 +271,13 @@ export default function ReaderPage() {
         // Without a chapter in the address: on from where the reader was
         const named = parseInt(chapterParam ?? '', 10);
         const from = Number.isNaN(named) ? undefined : named;
+        // What the library knows, for a novel with no kept place
+        const fallback = parseInt(new URLSearchParams(window.location.search).get('from') ?? '', 10) || undefined;
         // Back to a page of who was signed in here before: that chapter is their place, not this reader's
         const owner: string | undefined = window.history.state?.placeOf;
         const theirs = owner !== undefined && owner !== (currentUserId() ?? '');
         const chapter = from !== undefined && !theirs ? from
-          : novel ? (await lastPlace(novel.id)) ?? (owner === '' ? from : undefined) : undefined;
+          : novel ? (await lastPlace(novel.id)) ?? (owner === '' ? from : undefined) ?? fallback : undefined;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -838,6 +840,7 @@ export default function ReaderPage() {
       }
     }
     setIsLoadingChapter(false);
+    setError(shown => (shown === CHAPTER_FAILED ? '' : shown));
     // A list only changes in a move, so the index still holds
     setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
 
@@ -989,6 +992,7 @@ export default function ReaderPage() {
     if (params.get('chapter') === String(openNumber) && window.history.state?.placeOf === placeOf) return;
     params.set('novel', novelId);
     params.set('chapter', String(openNumber));
+    params.delete('from');
     window.history.replaceState({ placeOf }, '', `${window.location.pathname}?${params}`);
     // Only when another chapter opens: an address that changes first is for the effect above.
     // eslint-disable-next-line react-hooks/exhaustive-deps

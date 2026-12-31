@@ -239,7 +239,7 @@ export default function LibraryPage() {
 
                   {!apiProgress && (
                     <Link
-                      href={`/app/reader?novel=${novel.novel_id}&chapter=${chapterNum}`}
+                      href={`/app/reader?novel=${novel.novel_id}&from=${chapterNum}`}
                       className="mt-2 block w-full py-2 text-center bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-sm font-medium"
                     >
                       เปิดอ่าน
