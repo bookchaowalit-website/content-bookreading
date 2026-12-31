@@ -18,9 +18,15 @@ export function keepPlace(novelId: string, chapterNumber: number): void {
   localStorage.setItem(key(novelId, currentUserId()), JSON.stringify({ chapterNumber, lastRead: Date.now() }));
 }
 
-/** The account has this place now, so the one in this browser is no longer needed. */
+/**
+ * The account has this place now, so the one in this browser is no longer needed. A save that arrives late, after the
+ * reader went on, leaves the place here the newer one.
+ */
 export function placeSaved(userId: string, novelId: string, chapterNumber: number): void {
-  if (placeHere(novelId, userId)?.chapterNumber === chapterNumber) localStorage.removeItem(key(novelId, userId));
+  const here = placeHere(novelId, userId);
+  if (!here) return;
+  if (here.chapterNumber === chapterNumber) localStorage.removeItem(key(novelId, userId));
+  else localStorage.setItem(key(novelId, userId), JSON.stringify({ ...here, lastRead: Date.now() }));
 }
 
 /**

@@ -253,6 +253,7 @@ export default function ReaderPage() {
 
   const inAddress = useRef(''); // The chapter that this page itself wrote into the address
   const asked = useRef<number | undefined>(undefined); // The chapter to try again after a failure
+  const failedTurn = useRef<1 | -1 | undefined>(undefined); // Or the turn, when the list beyond did not load
 
   // Initialize from URL params
   useEffect(() => {
@@ -269,7 +270,12 @@ export default function ReaderPage() {
       .then(async novel => {
         // Without a chapter in the address: on from where the reader was
         const named = parseInt(chapterParam ?? '', 10);
-        const chapter = !Number.isNaN(named) ? named : novel ? await lastPlace(novel.id) : undefined;
+        const from = Number.isNaN(named) ? undefined : named;
+        // Back to a page of who was signed in here before: that chapter is their place, not this reader's
+        const owner: string | undefined = window.history.state?.placeOf;
+        const theirs = owner !== undefined && owner !== (currentUserId() ?? '');
+        const chapter = from !== undefined && !theirs ? from
+          : novel ? (await lastPlace(novel.id)) ?? (owner === '' ? from : undefined) : undefined;
         if (stale) return;
         if (!novel) {
           setIsLoading(false);
@@ -823,6 +829,7 @@ export default function ReaderPage() {
       } catch (err: any) {
         if (move !== moves.current) return;
         asked.current = targetChapter.chapter_number;
+        failedTurn.current = undefined;
         setError(CHAPTER_FAILED);
         setIsLoadingChapter(false);
         return;
@@ -868,7 +875,7 @@ export default function ReaderPage() {
       await handleChapterChange(index + added, joined(novelData));
     } catch {
       if (move === moves.current) {
-        asked.current = novelData.chapters[novelData.currentChapterIndex].chapter_number + by;
+        failedTurn.current = by;
         setError(CHAPTER_FAILED);
       }
     } finally {
@@ -877,6 +884,13 @@ export default function ReaderPage() {
         setIsLoadingChapter(false);
       }
     }
+  };
+  const tryAgain = () => {
+    if (!selectedNovel) return window.location.reload();
+    if (error !== CHAPTER_FAILED) return loadNovel(selectedNovel, openNumber ?? asked.current);
+    if (!failedTurn.current) return loadNovel(selectedNovel, asked.current);
+    setError('');
+    return turnPage(failedTurn.current);
   };
   const handlePreviousChapter = () => turnPage(-1);
   const handleNextChapter = () => turnPage(1);
@@ -969,10 +983,11 @@ export default function ReaderPage() {
     if (!novelId || novelId !== novelIdParam || openNumber === undefined) return;
     inAddress.current = `${novelId} ${openNumber}`;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('chapter') === String(openNumber)) return;
+    const placeOf = currentUserId() ?? '';
+    if (params.get('chapter') === String(openNumber) && window.history.state?.placeOf === placeOf) return;
     params.set('novel', novelId);
     params.set('chapter', String(openNumber));
-    window.history.replaceState(null, '', `${window.location.pathname}?${params}`);
+    window.history.replaceState({ placeOf }, '', `${window.location.pathname}?${params}`);
     // Only when another chapter opens: an address that changes first is for the effect above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [novelData?.novelId, openNumber]);
@@ -1132,7 +1147,7 @@ export default function ReaderPage() {
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
           {error !== NOT_IN_CATALOG && <button
-            onClick={() => (error === OTHER_ACCOUNT ? reloadForReader() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : selectedNovel ? loadNovel(selectedNovel, error === CHAPTER_FAILED ? asked.current : openNumber ?? asked.current) : window.location.reload())}
+            onClick={() => (error === OTHER_ACCOUNT ? reloadForReader() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : tryAgain())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             {error === OTHER_ACCOUNT ? 'โหลดหน้าใหม่' : unsaved ? 'บันทึกอีกครั้ง' : 'ลองอีกครั้ง'}

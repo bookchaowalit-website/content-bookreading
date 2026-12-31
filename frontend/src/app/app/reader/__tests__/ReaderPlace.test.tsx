@@ -49,6 +49,7 @@ vi.mock('@/lib/new-api', async () => ({
 }));
 
 import ReaderPage from '../page';
+import { keepPlace, placeSaved } from '@/lib/readingPlace';
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -103,6 +104,7 @@ it('opens another chapter when the address names one', async () => {
   mocks.place.mockResolvedValue({ data: { chapter_number: 7 } });
   render(<ReaderPage />);
   await screen.findByText('正文7。');
+  await waitFor(() => expect(window.location.search).toContain('chapter=7'));
   window.history.pushState(null, '', '/app/reader?novel=against-the-gods&chapter=3');
   await screen.findByText('正文3。');
 });
@@ -187,6 +189,47 @@ it('tries the next chapter again when that one failed', async () => {
   await screen.findByText(/โหลดบทนี้ไม่สำเร็จ/);
   fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
   await screen.findByText('正文8。');
+});
+
+it.each([
+  ["another reader's", 'u2', { chapter_number: 7 }, '正文7。'],
+  ["another reader's, new to this one", 'u2', null, '正文1。'],
+  ['their own', 'u1', { chapter_number: 7 }, '正文3。'],
+  ['from before signing in, new to the account', '', null, '正文3。'],
+])('goes back to an address that is %s', async (_, placeOf, data, text) => {
+  signIn();
+  window.history.replaceState({ placeOf }, '', '/app/reader?novel=against-the-gods&chapter=3');
+  mocks.place.mockResolvedValue({ data });
+  render(<ReaderPage />);
+  await screen.findByText(text);
+});
+
+it('keeps the newer place in this browser when an older save arrives late', () => {
+  signIn();
+  keepPlace('n', 8);
+  localStorage.setItem('progress_n_u1', JSON.stringify({ chapterNumber: 8, lastRead: 1 }));
+  placeSaved('u1', 'n', 7);
+  const kept = JSON.parse(localStorage.getItem('progress_n_u1')!);
+  expect(kept.chapterNumber).toBe(8);
+  expect(kept.lastRead).toBeGreaterThan(1);
+  placeSaved('u1', 'n', 8);
+  expect(localStorage.getItem('progress_n_u1')).toBeNull();
+});
+
+it('tries the turn again when the list before did not load', async () => {
+  signIn();
+  mocks.place.mockResolvedValue({ data: { chapter_number: 105 } });
+  mocks.listChapters
+    .mockResolvedValueOnce({ chapters: [row(105)], total: 101, offset: 100 })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ chapters: [row(101), row(102)], total: 101, offset: 98 });
+  render(<ReaderPage />);
+  await screen.findByText('正文105。');
+  fireEvent.click(screen.getAllByRole('button', { name: /บทก่อน/ })[0]);
+  await screen.findByText(/โหลดบทนี้ไม่สำเร็จ/);
+  fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+  await screen.findByText('正文102。');
+  expect(screen.queryByText(/โหลดบทนี้ไม่สำเร็จ/)).toBeNull();
 });
 
 it('tries the same chapter again after a failed load', async () => {
