@@ -84,7 +84,7 @@ from site_text import drop_repeated_title, drop_site_lines
 from llm_models import failure_code
 from name_finder import find_names
 from story_notes import StoryNotes, clean_notes, update_notes
-from terminology import KNOWN_TERMINOLOGY
+from terminology import KNOWN_TERMINOLOGY, names_for_novel, owner_words
 
 
 # Request/Response Models
@@ -115,6 +115,7 @@ class Term(BaseModel):
     translation: str
     type: str = ""
     description: str = ""
+    suggested: bool = False  # an AI chose the spelling, nobody has confirmed it
 
 
 class TranslationContext(BaseModel):
@@ -128,6 +129,7 @@ class TranslateRequest(BaseModel):
     text: str
     source_lang: str
     target_lang: str = "th"
+    novel_id: Optional[str] = None
     terminology: List[Term] = []
     translation_context: List[TranslationContext] = []
 
@@ -277,16 +279,22 @@ terminology_manager = TerminologyManager()
 context_manager = ContextManager(max_context_chapters=10)
 
 
+def without_guesses(novel_id: Optional[str], terms: Sequence["Term"]) -> List["Term"]:
+    """An AI's spelling of a name gives way to the owner's word list; one that a person wrote does not."""
+    settled = owner_words(novel_id)
+    return [term for term in terms if not (term.suggested and term.original in settled)]
+
+
 # Translation functions
-def preprocess_terminology(text: str, terminology: Sequence["Term"] = ()) -> tuple[str, dict]:
+def preprocess_terminology(text: str, terminology: Sequence["Term"] = (), novel_id: Optional[str] = None) -> tuple[str, dict]:
     """Replace glossary and remaining place/title spans before machine translation. The novel's own terms win."""
     own = {
         term.original: {"translation": term.translation}
-        for term in terminology
+        for term in without_guesses(novel_id, terminology)
         # Without a letter it could match the number inside a placeholder
         if term.translation and any(char.isalpha() for char in term.original)
     }
-    return protect_text(text, {**KNOWN_TERMINOLOGY, **own})
+    return protect_text(text, {**names_for_novel(novel_id), **own})
 
 
 def postprocess_terminology(text: str, placeholders: dict) -> str:
@@ -369,7 +377,9 @@ def clean_source_text(text: str) -> str:
     return result.strip()
 
 
-def translate_with_google(text: str, source_lang: str, target_lang: str, terminology: Sequence[Term] = ()) -> str:
+def translate_with_google(
+    text: str, source_lang: str, target_lang: str, terminology: Sequence[Term] = (), novel_id: Optional[str] = None
+) -> str:
     """Translate text using multiple translation services"""
     # Map language codes
     lang_map = {
@@ -385,7 +395,7 @@ def translate_with_google(text: str, source_lang: str, target_lang: str, termino
     cleaned_text = clean_source_text(text)
 
     # Pre-process: replace known terms with placeholders; the novel's glossary is Thai
-    processed_text, placeholders = preprocess_terminology(cleaned_text, terminology if tgt == "th" else ())
+    processed_text, placeholders = preprocess_terminology(cleaned_text, terminology if tgt == "th" else (), novel_id)
 
     # Split text into chunks if too long (Google has a 5000 char limit)
     max_chars = 4500
@@ -1201,6 +1211,7 @@ async def translate_content(request: TranslateRequest):
             request.source_lang,
             request.target_lang,
             request.terminology,
+            request.novel_id,
         )
 
         return TranslateResponse(
@@ -1233,7 +1244,7 @@ def novel_terms(novel_id: Optional[str], terms: List[Term]) -> List[TerminologyT
     built_in = terminology_manager.get_terminology(novel_id) if novel_id else []
     return built_in + [
         TerminologyTerm(term.original, term.translation, term.type, term.description)
-        for term in terms
+        for term in without_guesses(novel_id, terms)
         if term.original and term.translation
     ]
 
@@ -1254,9 +1265,10 @@ async def find_new_names(request: FindNamesRequest):
             Term(
                 original=name.original,
                 # The spelling that Google translations already use, where there is one
-                translation=KNOWN_TERMINOLOGY.get(name.original, {}).get("translation") or name.translation,
+                translation=names_for_novel(request.novel_id).get(name.original, {}).get("translation") or name.translation,
                 type=name.term_type,
                 description=name.description,
+                suggested=True,
             )
             for name in names
         ],

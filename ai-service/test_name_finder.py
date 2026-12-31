@@ -42,7 +42,8 @@ def test_new_names_come_back_with_their_spelling(client, monkeypatch):
     prompts = answering(monkeypatch, "```json\n" + json.dumps(answer, ensure_ascii=False) + "\n```")
     glossary = [{"original": "林远", "translation": "หลินหย่วน"}]
     data = client.post("/names/find", json={**BODY, "terminology": glossary}).json()
-    assert data == {"names": answer, "tokens_used": 7, "failed_reason": None}
+    names = [{**name, "suggested": True} for name in answer]
+    assert data == {"names": names, "tokens_used": 7, "failed_reason": None}
     assert "- 林远 → หลินหย่วน" in prompts[0]
     assert "上一章" not in prompts[0]
 

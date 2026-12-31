@@ -3,7 +3,7 @@ Terminology management module for novel translation.
 Handles known terminology, extraction, and application.
 """
 
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional, Set, Tuple
 from pydantic import BaseModel
 
 from glossary_loader import load_all_glossaries, terms_longest_first
@@ -77,6 +77,24 @@ KNOWN_TERMINOLOGY: Dict[str, Dict] = {
 
 # Official/community LC names win over the hardcoded seed.
 KNOWN_TERMINOLOGY.update(load_all_glossaries())
+
+
+# The site's id of the novel is written with hyphens
+AGAINST_THE_GODS = ("against-the-gods", "against_the_gods")
+
+
+def names_for_novel(novel_id: Optional[str]) -> Dict[str, Dict]:
+    """The built-in names to put into a text as they are. They belong to one novel; without an id it may be that one."""
+    if novel_id and novel_id not in AGAINST_THE_GODS:
+        return {}
+    return {original: info for original, info in KNOWN_TERMINOLOGY.items() if not info.get("is_word")}
+
+
+def owner_words(novel_id: Optional[str]) -> Set[str]:
+    """The names and words the owner settled for this novel."""
+    if novel_id not in AGAINST_THE_GODS:
+        return set()
+    return {original for original, info in KNOWN_TERMINOLOGY.items() if info.get("confidence") == "owner"}
 
 
 def get_known_terminology() -> Dict[str, Dict]:

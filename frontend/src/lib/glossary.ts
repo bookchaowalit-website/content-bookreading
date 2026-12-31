@@ -17,6 +17,7 @@ const toGlossaryTerm = (term: Terminology): GlossaryTerm => ({
   translation: term.translation,
   type: term.term_type,
   description: term.description,
+  suggested: term.is_auto_generated,
 });
 
 // Later terms win.

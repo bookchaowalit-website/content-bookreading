@@ -8,7 +8,7 @@ import json
 import re
 from typing import List, Tuple
 
-from agentic_translator import AgenticTranslator, TerminologyTerm
+from agentic_translator import AgenticTranslator, TerminologyTerm, may_be_person
 from llm_models import IncompleteAnswer
 from name_protect import short_names
 
@@ -93,7 +93,7 @@ async def find_names(
     known = list({term.original: term for term in known}.values())
     # Names in this chapter first: they say most about how the new ones are spelled.
     listed = sorted(known, key=lambda term: term.original not in text)[:MAX_KNOWN_IN_PROMPT]
-    short = short_names(text, {term.original: term.translation for term in known})
+    short = short_names(text, {term.original: term.translation for term in known if may_be_person(term)})
     prompt = _PROMPT.format(
         short="## คำในบทที่อาจเป็นชื่อสั้นของคนในคลังคำ (ถ้าใช้เรียกคนนั้นจริงให้ใส่ โดยตัดคำแปลมาจากท้ายชื่อเต็ม)\n"
         + "\n".join(f"- {name} จาก {full} → {thai}" for name, (full, thai) in short.items()) + "\n\n" if short else "",

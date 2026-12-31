@@ -1,0 +1,210 @@
+# Against the Gods / 逆天邪神: the owner's word list of 2026-12-31, from the licensed Thai translation as the owner found it.
+# Loaded after against-the-gods.lc.csv, so it wins. scripts/build_atg_glossary.py does not write this file.
+# wording = name: put into every translation as it is.
+# wording = word: also an ordinary word (突破重围, 认真神色), so the AI is told about it and fits it to the sentence.
+original,thai,type,aliases,source,confidence,notes,wording
+云澈,หยุนเช่อ,character,,owner:atg-0001,owner,Yun Che,name
+萧澈,เซียวเช่อ,character,,owner:atg-0002,owner,Xiao Che,name
+夏倾月,เซี่ยชิงเยว่,character,,owner:atg-0003,owner,Xia Qingyue,name
+茉莉,จัสมิน,character,,owner:atg-0004,owner,Jasmine,name
+萧泠汐,เซียวหลิงซี,character,,owner:atg-0005,owner,Xiao Lingxi,name
+萧烈,เซียวเลี่ย,character,,owner:atg-0006,owner,Xiao Lie,name
+萧鹰,เซียวอิง,character,,owner:atg-0007,owner,Xiao Ying,name
+萧玉龙,เซียวอวี้หลง,character,,owner:atg-0008,owner,Xiao Yulong,name
+萧云海,เซียวหยุนไห่,character,,owner:atg-0009,owner,Xiao Yunhai,name
+萧洛城,เซียวลั่วเฉิง,character,,owner:atg-0010,owner,Xiao Luocheng,name
+夏元霸,เซี่ยหยวนป้า,character,,owner:atg-0011,owner,Xia Yuanba,name
+夏弘义,เซี่ยหงอี้,character,,owner:atg-0012,owner,Xia Hongyi,name
+云谷,หยุนกู่,character,,owner:atg-0013,owner,Yun Gu,name
+苍月,ชางเยว่,character,,owner:atg-0014,owner,Cang Yue,name
+蓝雪若,หลานเสวี่ยรั่ว,character,,owner:atg-0015,owner,Lan Xueruo,name
+楚月婵,ฉู่เยว่ฉาน,character,,owner:atg-0016,owner,Chu Yuechan,name
+楚月璃,ฉู่เยว่หลี,character,楚月梨,owner:atg-0017,owner,Chu Yueli,name
+凤雪儿,เฟิงเสวี่ยเอ๋อร์,character,,owner:atg-0018,owner,Feng Xue'er,name
+苏苓儿,ซูหลิงเอ๋อร์,character,,owner:atg-0019,owner,Su Ling'er,name
+云轻鸿,หยุนชิงหง,character,,owner:atg-0020,owner,Yun Qinghong,name
+慕雨柔,มู่อวี่โหรว,character,,owner:atg-0021,owner,Mu Yurou,name
+云沧海,หยุนชางไห่,character,,owner:atg-0022,owner,Yun Canghai,name
+幻彩衣,ฮ่วนไฉอี,character,幻彩依,owner:atg-0023,owner,Huan Caiyi,name
+彩脂,ไฉจือ,character,,owner:atg-0024,owner,Caizhi,name
+沐玄音,มู่เสวียนอิน,character,,owner:atg-0025,owner,Mu Xuanyin,name
+沐冰云,มู่ปิงหยุน,character,,owner:atg-0026,owner,Mu Bingyun,name
+沐小蓝,มู่เสี่ยวหลาน,character,,owner:atg-0027,owner,Mu Xiaolan,name
+神曦,เสินซี,character,,owner:atg-0028,owner,Shen Xi,name
+千叶影儿,เชียนเย่อิ่งเอ๋อร์,character,千叶莹儿,owner:atg-0029,owner,Qianye Ying'er,name
+池妩仸,ฉืออู๋เหยา,character,赤无妖,owner:atg-0030,owner,Chi Wuyao,name
+水媚音,สุ่ยเม่ยอิน,character,,owner:atg-0031,owner,Shui Meiyin,name
+水映月,สุ่ยอิ่งเยว่,character,,owner:atg-0032,owner,Shui Yingyue,name
+洛长生,ลั่วฉางเซิง,character,,owner:atg-0033,owner,Luo Changsheng,name
+君惜泪,จวินซีเล่ย,character,,owner:atg-0034,owner,Jun Xilei,name
+君无名,จวินอู๋หมิง,character,,owner:atg-0035,owner,Jun Wuming,name
+火破云,หั่วพั่วหยุน,character,,owner:atg-0036,owner,Huo Poyun,name
+火如烈,หั่วหรูเลี่ย,character,,owner:atg-0037,owner,Huo Rulie,name
+炎绝海,เหยียนเจวี๋ยไห่,character,,owner:atg-0038,owner,Yan Juehai,name
+焱万苍,เหยี่ยนว่านชาง,character,,owner:atg-0039,owner,Yan Wancang,name
+夜星寒,เย่ซิงหาน,character,,owner:atg-0040,owner,Ye Xinghan,name
+凌天逆,หลิงเทียนนี่,character,,owner:atg-0041,owner,Ling Tianni,name
+凌杰,หลิงเจี๋ย,character,,owner:atg-0042,owner,Ling Jie,name
+红儿,หงเอ๋อร์,character,,owner:atg-0043,owner,Hong'er,name
+幽儿,โยวเอ๋อร์,character,,owner:atg-0044,owner,You'er,name
+禾菱,เหอหลิง,character,,owner:atg-0045,owner,He Ling,name
+劫渊,เจี๋ยหยวน,character,,owner:atg-0046,owner,Jie Yuan,name
+龙白,หลงไป๋,character,,owner:atg-0047,owner,Long Bai,name
+南万生,หนานว่านเซิง,character,,owner:atg-0048,owner,Nan Wansheng,name
+宙虚子,โจวซวีจื่อ,character,,owner:atg-0049,owner,Zhou Xuzi,name
+千叶梵天,เชียนเย่ฝานเทียน,character,,owner:atg-0050,owner,Qianye Fantian,name
+初玄境,ปราณเริ่มต้น,cultivation,,owner:atg-0051,owner,Elementary Profound Realm,name
+入玄境,ปราณก่อตั้ง,cultivation,,owner:atg-0052,owner,Nascent Profound Realm,name
+真玄境,ปราณแท้จริง,cultivation,,owner:atg-0053,owner,True Profound Realm,name
+灵玄境,ปราณจิต,cultivation,,owner:atg-0054,owner,Spirit Profound Realm,name
+地玄境,ปราณปฐพี,cultivation,,owner:atg-0055,owner,Earth Profound Realm,name
+天玄境,ปราณฟ้า,cultivation,,owner:atg-0056,owner,Sky Profound Realm,name
+王玄境,ปราณจักรพรรดิ,cultivation,,owner:atg-0057,owner,Emperor Profound Realm,name
+霸玄境,ปราณทรราชย์,cultivation,,owner:atg-0058,owner,Tyrant Profound Realm,name
+君玄境,ปราณราชันจักรพรรดิ,cultivation,,owner:atg-0059,owner,Sovereign Profound Realm,name
+神元境,ปราณกำเนิดเทวะ,cultivation,,owner:atg-0060,owner,Divine Origin Realm,name
+神魂境,ปราณวิญญาณเทวะ,cultivation,,owner:atg-0061,owner,Divine Soul Realm,name
+神劫境,ปราณเทวะวิบัติ,cultivation,,owner:atg-0062,owner,Divine Tribulation Realm,name
+神灵境,ปราณจิตเทวะ,cultivation,,owner:atg-0063,owner,Divine Spirit Realm,name
+神王境,ปราณราชันเทวะ,cultivation,,owner:atg-0064,owner,Divine King Realm,name
+神君境,ปราณราชันจักรพรรดิเทวะ,cultivation,,owner:atg-0065,owner,Divine Sovereign Realm,name
+神主境,ปราณจ้าวเทวะ,cultivation,,owner:atg-0066,owner,Divine Master Realm,name
+神灭境,ปราณพิฆาตเทวะ,cultivation,,owner:atg-0067,owner,Divine Extinction Realm,name
+半神,ครึ่งเทวะ,cultivation,,owner:atg-0068,owner,Half-God,word
+真神,เทพแท้จริง,cultivation,,owner:atg-0069,owner,True God,word
+创世神,เทพสร้างโลก,cultivation,,owner:atg-0070,owner,Creation God,name
+魔帝,จักรพรรดิมาร,cultivation,,owner:atg-0071,owner,Devil Emperor,name
+苍云大陆,ทวีปเมฆคราม,location,沧云大陆,owner:atg-0072,owner,Azure Cloud Continent,name
+天玄大陆,ทวีปลมปราณฟ้า,location,,owner:atg-0073,owner,Profound Sky Continent,name
+幻妖界,แดนปีศาจมายา,location,,owner:atg-0074,owner,Illusory Demon Realm,name
+流云城,เมืองเมฆาล่อง,location,,owner:atg-0075,owner,Floating Cloud City,name
+新月城,เมืองจันทร์เสี้ยว,location,,owner:atg-0076,owner,New Moon City,name
+苍风帝国,อาณาจักรวายุคราม,location,,owner:atg-0077,owner,Blue Wind Empire,name
+神凰帝国,อาณาจักรเทพหงสา,location,,owner:atg-0078,owner,Divine Phoenix Empire,name
+神界,แดนเทพ,location,,owner:atg-0079,owner,Realm of the Gods,name
+东神域,เขตแดนเทพตะวันออก,location,,owner:atg-0080,owner,Eastern Divine Region,name
+西神域,เขตแดนเทพตะวันตก,location,,owner:atg-0081,owner,Western Divine Region,name
+南神域,เขตแดนเทพใต้,location,,owner:atg-0082,owner,Southern Divine Region,name
+北神域,เขตแดนเทพเหนือ,location,,owner:atg-0083,owner,Northern Divine Region,name
+吟雪界,แดนเหมันต์ขับขาน,location,,owner:atg-0084,owner,Snow Song Realm,name
+炎神界,แดนเทพอัคคี,location,,owner:atg-0085,owner,Flame God Realm,name
+宙天神界,แดนเทพสวรรค์นิรันดร์,location,,owner:atg-0086,owner,Eternal Heaven God Realm,name
+星神界,แดนเทพดารา,location,,owner:atg-0087,owner,Star God Realm,name
+月神界,แดนเทพจันทรา,location,,owner:atg-0088,owner,Moon God Realm,name
+梵帝神界,แดนเทพจักรพรรดิพรหม,location,,owner:atg-0089,owner,Brahma Monarch God Realm,name
+龙神界,แดนเทพมังกร,location,,owner:atg-0090,owner,Dragon God Realm,name
+南溟神界,แดนเทพสมุทรใต้,location,,owner:atg-0091,owner,Southern Sea God Realm,name
+琉光界,แดนแสงแก้ว,location,,owner:atg-0092,owner,Glazed Light Realm,name
+阎魔界,แดนยมมาร,location,,owner:atg-0093,owner,Yama Realm,name
+焚月界,แดนจันทราเพลิง,location,,owner:atg-0094,owner,Burning Moon Realm,name
+深渊,ห้วงลึก,location,,owner:atg-0095,owner,Abyss,name
+绝云崖,ผาบรรจบเมฆ,location,,owner:atg-0096,owner,Cloud's End Cliff,name
+萧门,ตระกูลเซียว,organization,,owner:atg-0097,owner,Xiao Clan,name
+萧宗,พรรคเซียว,organization,,owner:atg-0098,owner,Xiao Sect,name
+冰云仙宫,ตำหนักเมฆาเยือกแข็ง,organization,,owner:atg-0099,owner,Frozen Cloud Asgard,name
+冰凰神宗,พรรคเทพหงส์น้ำแข็ง,organization,,owner:atg-0100,owner,Ice Phoenix God Sect,name
+神凰宗,พรรคเทพหงสา,organization,凤凰神宗,owner:atg-0101,owner,Divine Phoenix Sect,name
+天剑山庄,หมู่ตึกกระบี่สวรรค์,organization,,owner:atg-0102,owner,Heavenly Sword Villa,name
+焚天门,พรรคผลาญฟ้า,organization,,owner:atg-0103,owner,Burning Heaven Clan,name
+新月玄府,วังยุทธ์จันทร์เสี้ยว,organization,,owner:atg-0104,owner,New Moon Profound Palace,name
+苍风玄府,วังยุทธ์วายุคราม,organization,,owner:atg-0105,owner,Blue Wind Profound Palace,name
+皇极圣域,แดนศักดิ์สิทธิ์ราชันสัมบูรณ์,organization,,owner:atg-0106,owner,Absolute Monarch Sanctuary,name
+至尊海殿,ตำหนักมหาสมุทรสูงสุด,organization,,owner:atg-0107,owner,Supreme Ocean Palace,name
+日月神宫,ตำหนักเทพสุริยันจันทรา,organization,,owner:atg-0108,owner,Sun Moon Divine Hall,name
+天威剑域,แดนกระบี่อำนาจสวรรค์,organization,,owner:atg-0109,owner,Mighty Heavenly Sword Region,name
+天毒珠,ไข่มุกพิษสวรรค์,item,,owner:atg-0110,owner,Sky Poison Pearl,name
+轮回镜,กระจกสังสารวัฏ,item,,owner:atg-0111,owner,Mirror of Samsara,name
+宙天珠,ไข่มุกสวรรค์นิรันดร์,item,,owner:atg-0112,owner,Eternal Heaven Pearl,name
+乾坤刺,เข็มทะลวงมิติ,item,,owner:atg-0113,owner,World Piercer,name
+鸿蒙生死印,ตราชีวะมรณะบรรพกาล,item,,owner:atg-0114,owner,Primordial Seal of Life and Death,name
+诛天始祖剑,กระบี่บรรพชนพิฆาตสวรรค์,item,,owner:atg-0115,owner,Ancestral Sword,name
+邪婴万劫轮,วงจักรวิบัติหมื่นประการแห่งทารกอสูร,item,,owner:atg-0116,owner,Evil Infant's Wheel of Myriad Tribulations,name
+七大玄天至宝,เจ็ดมหาสมบัติปราณสวรรค์,item,,owner:atg-0117,owner,Seven Heavenly Profound Treasures,name
+劫天剑,กระบี่ทัณฑ์สวรรค์,item,,owner:atg-0118,owner,Heaven Smiting Sword,name
+龙阙,กระบี่หลงเชวี่ย,item,,owner:atg-0119,owner,Dragon Fault,name
+重剑,กระบี่หนัก,item,,owner:atg-0120,owner,Heavy sword,name
+太古玄舟,เรือปราณบรรพกาล,item,,owner:atg-0121,owner,Primordial Profound Ark,name
+邪神诀,เคล็ดวิชาเทพอสูร,technique,,owner:atg-0122,owner,Evil God Arts,name
+邪神七境,เจ็ดขอบเขตเทพอสูร,technique,,owner:atg-0123,owner,Seven Gates of the Evil God,name
+星神碎影,เทพดาราแยกเงา,technique,,owner:atg-0124,owner,Star God's Broken Shadow,name
+大道浮屠诀,มหาวิถีพุทธะ,technique,,owner:atg-0125,owner,Great Way of the Buddha,name
+凤凰颂世典,คัมภีร์หงสาสรรเสริญโลก,technique,,owner:atg-0126,owner,World Ode of the Phoenix,name
+金乌焚世录,คัมภีร์อีกาทองผลาญพิภพ,technique,,owner:atg-0127,owner,Golden Crow's Record of the Burning World,name
+冰夷神功,วิชาเทพเหมันต์,technique,,owner:atg-0128,owner,Frozen End Divine Arts,name
+龙神领域,เขตแดนเทพมังกร,technique,,owner:atg-0129,owner,Dragon God Domain,name
+黑暗永劫,หายนะทมิฬนิรันดร์,technique,,owner:atg-0130,owner,Eternal Calamity of Darkness,name
+生命神迹,ปาฏิหาริย์แห่งชีวิต,technique,,owner:atg-0131,owner,Miracle of Life,name
+逆世天书,คัมภีร์สวรรค์ย้อนโลก,technique,,owner:atg-0132,owner,Heavenly Manual Against the World,name
+邪神玄脉,เส้นลมปราณเทพอสูร,other,,owner:atg-0133,owner,Evil God's Profound Veins,name
+不灭之血,โลหิตมิรู้ดับ,other,,owner:atg-0134,owner,Indestructible Blood,name
+凤凰血脉,สายเลือดหงสา,other,,owner:atg-0135,owner,Phoenix Bloodline,name
+龙神血脉,สายเลือดเทพมังกร,other,,owner:atg-0136,owner,Dragon God Bloodline,name
+金乌血脉,สายเลือดอีกาทอง,other,,owner:atg-0137,owner,Golden Crow Bloodline,name
+九玄玲珑体,ร่างเก้าปราณวิจิตร,other,,owner:atg-0138,owner,Nine Profound Exquisite Body,name
+冰雪琉璃心,หัวใจแก้วเหมันต์,other,,owner:atg-0139,owner,Heart of Snow Glazed Glass,name
+人族,เผ่ามนุษย์,other,,owner:atg-0140,owner,Human race,name
+木灵族,เผ่าภูตพฤกษา,other,,owner:atg-0141,owner,Wood Spirit race,name
+龙族,เผ่ามังกร,other,,owner:atg-0142,owner,Dragon race,name
+玄兽,สัตว์อสูรลมปราณ,other,,owner:atg-0143,owner,Profound Beast,name
+神兽,สัตว์เทพ,other,,owner:atg-0144,owner,Divine Beast,name
+凤凰,หงสา,other,,owner:atg-0145,owner,Phoenix,name
+金乌,อีกาทอง,other,,owner:atg-0146,owner,Golden Crow,name
+水系玄力,พลังปราณธาตุน้ำ,power,,owner:atg-0147,owner,Water profound energy,name
+火系玄力,พลังปราณธาตุไฟ,power,,owner:atg-0148,owner,Fire profound energy,name
+风系玄力,พลังปราณธาตุลม,power,,owner:atg-0149,owner,Wind profound energy,name
+雷系玄力,พลังปราณสายอัสนี,power,,owner:atg-0150,owner,Lightning profound energy,name
+土系玄力,พลังปราณธาตุดิน,power,,owner:atg-0151,owner,Earth profound energy,name
+光明玄力,พลังปราณแสงสว่าง,power,,owner:atg-0152,owner,Light profound energy,name
+黑暗玄力,พลังปราณความมืด,power,,owner:atg-0153,owner,Dark profound energy,name
+丹药,โอสถ,item,,owner:atg-0154,owner,Medicinal Pill,word
+灵药,สมุนไพรวิญญาณ,item,,owner:atg-0155,owner,Spirit medicine,word
+天玄丹,โอสถปราณฟ้า,item,,owner:atg-0156,owner,Sky Profound Pill,name
+龙血,โลหิตมังกร,item,,owner:atg-0157,owner,Dragon blood,name
+凤凰血,โลหิตหงสา,item,,owner:atg-0158,owner,Phoenix blood,name
+玄力,พลังลมปราณ,other,,owner:atg-0159,owner,Profound strength,name
+玄气,พลังปราณ,other,,owner:atg-0160,owner,Profound energy,name
+玄脉,เส้นลมปราณ,other,,owner:atg-0161,owner,Profound veins,name
+玄关,ประตูลมปราณ,other,,owner:atg-0162,owner,Profound entrances,word
+玄功,วิชาลมปราณ,other,,owner:atg-0163,owner,Profound art,name
+玄者,ผู้ฝึกปราณ,other,,owner:atg-0164,owner,Profound practitioner,name
+修为,ระดับพลังฝึกปรือ,other,,owner:atg-0165,owner,Cultivation level,word
+境界,ขอบเขตพลัง,other,,owner:atg-0166,owner,Cultivation realm,word
+突破,ทะลวงระดับ,other,,owner:atg-0167,owner,Breakthrough,word
+巅峰,ขั้นสูงสุด,other,,owner:atg-0168,owner,Peak,word
+天劫,ทัณฑ์สวรรค์,other,,owner:atg-0169,owner,Heavenly tribulation,name
+天劫神雷,อัสนีทัณฑ์สวรรค์,other,,owner:atg-0170,owner,Heavenly Tribulation Lightning,name
+灵魂,ดวงวิญญาณ,other,,owner:atg-0171,owner,Soul,word
+神识,สัมผัสเทวะ,other,,owner:atg-0172,owner,Divine sense,name
+法则,กฎแห่งพลัง,other,,owner:atg-0173,owner,Laws,word
+领域,เขตแดน,other,,owner:atg-0174,owner,Domain,word
+玄阵,ค่ายกลลมปราณ,other,,owner:atg-0175,owner,Profound formation,name
+结界,เขตอาคม,other,,owner:atg-0176,owner,Barrier,word
+传承,การสืบทอด,other,,owner:atg-0177,owner,Inheritance,word
+玄石,ศิลาลมปราณ,other,,owner:atg-0178,owner,Profound stone,name
+玄晶,ผลึกลมปราณ,other,,owner:atg-0179,owner,Profound crystal,name
+灵气,พลังวิญญาณ,other,,owner:atg-0180,owner,Spiritual energy,word
+寿元,อายุขัย,other,,owner:atg-0181,owner,Lifespan,word
+宗主,ประมุขพรรค,title,,owner:atg-0182,owner,Sect master,word
+长老,ผู้อาวุโส,title,,owner:atg-0183,owner,Elder,word
+少主,ประมุขน้อย,title,,owner:atg-0184,owner,Young master,word
+师尊,ท่านอาจารย์,title,,owner:atg-0185,owner,Master,word
+师兄,ศิษย์พี่ชาย,title,,owner:atg-0186,owner,Senior martial brother,word
+师姐,ศิษย์พี่หญิง,title,,owner:atg-0187,owner,Senior martial sister,word
+师弟,ศิษย์น้องชาย,title,,owner:atg-0188,owner,Junior martial brother,word
+师妹,ศิษย์น้องหญิง,title,,owner:atg-0189,owner,Junior martial sister,word
+弟子,ศิษย์,title,,owner:atg-0190,owner,Disciple,word
+界王,ราชันแดน,title,,owner:atg-0191,owner,Realm King,word
+大界王,มหาราชันแดน,title,,owner:atg-0192,owner,Great Realm King,word
+神帝,จักรพรรดิเทพ,title,,owner:atg-0193,owner,God Emperor,name
+星神,เทพดารา,title,,owner:atg-0194,owner,Star God,name
+天杀星神,เทพดาราล้างสวรรค์,title,,owner:atg-0195,owner,Heavenly Slaughter Star God,name
+天狼星神,เทพดาราหมาป่าสวรรค์,title,,owner:atg-0196,owner,Heavenly Wolf Star God,name
+龙皇,ราชันมังกร,title,,owner:atg-0197,owner,Dragon Monarch,name
+魔主,จ้าวมาร,title,,owner:atg-0198,owner,Devil Master,name
+神女,เทพธิดา,title,,owner:atg-0199,owner,Divine Maiden,word
+邪神,เทพอสูร,title,,derived:atg-0122,owner,Evil God,name
+媚音,เม่ยอิน,character,,derived:atg-0031,owner,Shui Meiyin,name
+金乌传人,ผู้สืบทอดอีกาทอง,other,,derived:atg-0146,owner,,name
+金乌残灵,เศษวิญญาณอีกาทอง,other,,derived:atg-0146,owner,,name
+金乌神力,พลังเทพอีกาทอง,other,,derived:atg-0146,owner,,name
+金乌雷炎谷,หุบเขาอัสนีเพลิงอีกาทอง,other,,derived:atg-0146,owner,,name
