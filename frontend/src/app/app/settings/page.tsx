@@ -17,7 +17,8 @@ export default function SettingsPage() {
   const { darkMode, toggleDarkMode } = useTheme();
   const [defaultFontSize, setDefaultFontSize] = useState('medium');
   const [defaultViewMode, setDefaultViewMode] = useState('translated');
-  const [autoTranslate, setAutoTranslate] = useState(true);
+  const [autoTranslate, setAutoTranslate] = useState(false);
+  const [dailyReminder, setDailyReminder] = useState(false);
 
   // Translation settings
   const [translationProvider, setTranslationProvider] = useState<'openai' | 'gemini' | 'google'>('openai');
@@ -150,7 +151,8 @@ export default function SettingsPage() {
       const parsed = JSON.parse(settings);
       setDefaultFontSize(parsed.defaultFontSize || 'medium');
       setDefaultViewMode(parsed.defaultViewMode || 'translated');
-      setAutoTranslate(parsed.autoTranslate !== false);
+      setAutoTranslate(parsed.autoTranslateOnOpen === true);
+      setDailyReminder(parsed.dailyReminder === true);
       setTranslationProvider(parsed.translationProvider || 'openai');
       setTwoStepTranslation(parsed.twoStepTranslation !== false);
       setPronounStyle(parsed.pronounStyle || 'traditional');
@@ -161,19 +163,28 @@ export default function SettingsPage() {
     }
   }, []);
 
+  const askToNotify = async () => {
+    const { canNotify, requestNotificationPermission } = await import('@/lib/notifications');
+    if ((await requestNotificationPermission()) === 'granted') success('เบราว์เซอร์อนุญาตการแจ้งเตือนแล้ว อย่าลืมกดบันทึกการตั้งค่า');
+    else error(canNotify()
+      ? 'เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน จะแจ้งเป็นข้อความในหน้าเว็บแทน เปิดได้ในการตั้งค่าของเบราว์เซอร์'
+      : 'เบราว์เซอร์นี้แจ้งเตือนนอกหน้าเว็บไม่ได้ จะแจ้งเป็นข้อความในหน้าเว็บแทน');
+  };
+
   const handleSaveSettings = async () => {
     // The reader page and old keys share this entry
     localStorage.setItem('appSettings', JSON.stringify({
       ...JSON.parse(localStorage.getItem('appSettings') || '{}'),
       defaultFontSize,
       defaultViewMode,
-      autoTranslate,
+      autoTranslateOnOpen: autoTranslate, // `autoTranslate` was saved as on for everyone, and did nothing
       translationProvider,
       twoStepTranslation,
       pronounStyle,
       defaultGenre,
       defaultTone,
       autoUpdateNotifications,
+      dailyReminder,
       updateCheckInterval,
     }));
 
@@ -282,17 +293,17 @@ export default function SettingsPage() {
             </select>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900 dark:text-white">แปลอัตโนมัติ</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">แปลเนื้อหาโดยอัตโนมัติเมื่อเปิดนิยาย</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">เปิดบทที่ยังไม่มีคำแปลแล้วเริ่มแปลให้เลย ใช้โควตาจากคีย์ AI ของคุณทุกบทที่เปิด ถ้าไม่มีคีย์จะใช้ Google Translate</p>
             </div>
             <button
               onClick={() => setAutoTranslate(!autoTranslate)}
               role="switch"
               aria-checked={autoTranslate}
               aria-label="แปลอัตโนมัติ"
-              className={`w-12 h-6 rounded-full transition-colors ${autoTranslate ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
+              className={`w-12 h-6 flex-shrink-0 rounded-full transition-colors ${autoTranslate ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${autoTranslate ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
@@ -406,7 +417,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900 dark:text-white">แปลสองขั้นตอน</p>
               <p className="text-sm text-gray-500 dark:text-gray-400">แปลตรงตัว → ขัดเกลาสำนวน</p>
@@ -416,7 +427,7 @@ export default function SettingsPage() {
               role="switch"
               aria-checked={twoStepTranslation}
               aria-label="แปลสองขั้นตอน"
-              className={`w-12 h-6 rounded-full transition-colors ${twoStepTranslation ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
+              className={`w-12 h-6 flex-shrink-0 rounded-full transition-colors ${twoStepTranslation ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${twoStepTranslation ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
@@ -489,7 +500,7 @@ export default function SettingsPage() {
             role="switch"
             aria-checked={darkMode}
             aria-label="โหมดมืด"
-            className={`w-12 h-6 rounded-full transition-colors ${darkMode ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
+            className={`w-12 h-6 flex-shrink-0 rounded-full transition-colors ${darkMode ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
           >
             <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${darkMode ? 'translate-x-6' : 'translate-x-0.5'}`} />
           </button>
@@ -501,10 +512,10 @@ export default function SettingsPage() {
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4"><Bell size={20} className="inline" /> การแจ้งเตือนอัพเดทอัตโนมัติ</h2>
 
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900 dark:text-white">แจ้งเตือนอัพเดทนิยาย</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">แจ้งเตือนเมื่อนิยายที่ติดตามมีบทใหม่</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">แจ้งเมื่อนิยายที่ติดตามมีบทใหม่ ขณะเปิด BookReading ค้างไว้ หรือเมื่อกลับมาเปิดอีกครั้ง</p>
             </div>
             <button
               role="switch"
@@ -512,52 +523,39 @@ export default function SettingsPage() {
               aria-label="แจ้งเตือนอัพเดทนิยาย"
               onClick={() => {
                 setAutoUpdateNotifications(!autoUpdateNotifications);
-                if (!autoUpdateNotifications) {
-                  // Request notification permission when enabling
-                  import('@/lib/notifications').then(({ requestNotificationPermission }) => {
-                    requestNotificationPermission().then(perm => {
-                      if (perm === 'granted') {
-                        success('เปิดการแจ้งเตือนเรียบร้อย!');
-                      }
-                    });
-                  });
-                }
+                if (!autoUpdateNotifications) askToNotify();
               }}
-              className={`w-12 h-6 rounded-full transition-colors ${autoUpdateNotifications ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
+              className={`w-12 h-6 flex-shrink-0 rounded-full transition-colors ${autoUpdateNotifications ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${autoUpdateNotifications ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900 dark:text-white">แจ้งเตือนการอ่านประจำวัน</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">เตือนให้อ่านนิยายทุกวัน</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">วันละครั้ง เมื่อเปิด BookReading แล้ววันนั้นยังไม่ได้อ่าน</p>
             </div>
             <button
+              role="switch"
+              aria-checked={dailyReminder}
+              aria-label="แจ้งเตือนการอ่านประจำวัน"
               onClick={() => {
-                import('@/lib/notifications').then(({ requestNotificationPermission }) => {
-                  requestNotificationPermission().then(perm => {
-                    if (perm === 'granted') {
-                      success('เปิดการแจ้งเตือนเรียบร้อย!');
-                    } else {
-                      error('เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน เปิดได้ในการตั้งค่าของเบราว์เซอร์');
-                    }
-                  });
-                });
+                setDailyReminder(!dailyReminder);
+                if (!dailyReminder) askToNotify();
               }}
-              className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              className={`w-12 h-6 flex-shrink-0 rounded-full transition-colors ${dailyReminder ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
-              เปิดใช้งาน
+              <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform ${dailyReminder ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
           <div>
             <label className="block text-sm text-gray-600 dark:text-gray-300 mb-2">
-              ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)
+              ให้แอปดูบทใหม่ทุกกี่ชั่วโมง
             </label>
             <select
-              aria-label="ความถี่ในการตรวจสอบอัพเดท (ชั่วโมง)"
+              aria-label="ให้แอปดูบทใหม่ทุกกี่ชั่วโมง"
               value={updateCheckInterval}
               onChange={(e) => setUpdateCheckInterval(Number(e.target.value))}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
@@ -568,6 +566,7 @@ export default function SettingsPage() {
               <option value={12}>ทุก 12 ชั่วโมง</option>
               <option value={24}>ทุกวัน</option>
             </select>
+            <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">ระบบไปดูที่เว็บต้นทางทุก 12 ชั่วโมง บทใหม่จึงอาจมาช้ากว่าต้นทาง</p>
           </div>
         </div>
       </div>

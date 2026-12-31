@@ -7,6 +7,7 @@ import { useTheme } from '@/providers/ThemeProvider';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
 import { currentUserId, signOut } from '@/lib/session';
 import { useToast } from '@/providers/ToastProvider';
+import Notices from '@/components/Notices';
 import {
   BookOpen,
   Library,
@@ -291,6 +292,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex">
+      <Notices />
+
       {/* Skip Navigation */}
       <a
         href="#main-content"
@@ -403,6 +406,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar - Desktop */}
       <motion.aside
+        data-shell
         initial={false}
         animate={{ width: sidebarCollapsed ? 72 : 260 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
@@ -706,7 +710,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar - Mobile */}
-        <header className="lg:hidden h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 sticky top-0 z-30">
+        <header data-shell className="lg:hidden h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 sticky top-0 z-30">
           <button onClick={() => setMobileMenuOpen(true)} className="p-2 -ml-2" aria-label="เปิดเมนูนำทาง">
             <Menu size={24} className="text-gray-600 dark:text-gray-400" />
           </button>
@@ -724,7 +728,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <main id="main-content" className="flex-1 overflow-y-auto" role="main">
+        {/* The reading room keeps its chapter bar on the screen, which a scroll container here would prevent */}
+        <main id="main-content" className={`flex-1 ${pathname === '/app/reader' ? '' : 'overflow-y-auto'}`} role="main">
           <AnimatePresence mode="wait">
             <motion.div
               key={pathname}
@@ -740,7 +745,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="lg:hidden bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 sticky bottom-0 z-30">
+        <nav data-shell className="lg:hidden bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 sticky bottom-0 z-30">
           <div className="flex items-center justify-around py-2">
             {[
               { icon: <Home size={20} />, label: 'หน้าแรก', href: '/app' },

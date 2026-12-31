@@ -26,6 +26,7 @@ type ReadingDay struct {
 type ReadingStats struct {
 	StreakDays     int     `json:"streak_days"`
 	ChaptersPerDay float64 `json:"chapters_per_day"`
+	ChaptersRead   int     `json:"chapters_read"` // Different chapters opened, over every novel
 }
 
 // Bookmark represents a user's bookmark in a novel
@@ -72,6 +73,8 @@ type ReadingProgressRepository interface {
 	ReadingDays(ctx context.Context, userID string) ([]ReadingDay, error)
 	// ReadChapters lists the numbers of the chapters of a novel that the user has opened, the lowest first
 	ReadChapters(ctx context.Context, userID, novelID string) ([]int, error)
+	// CountReadChapters counts the chapters that ReadChapters lists, over every novel
+	CountReadChapters(ctx context.Context, userID string) (int, error)
 	Delete(ctx context.Context, id string) error
 }
 

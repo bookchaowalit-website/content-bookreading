@@ -57,3 +57,6 @@ export async function lastPlace(novelId: string): Promise<number | undefined> {
   }
   return here?.chapterNumber;
 }
+
+/** The chapter this browser remembers by itself, for reading without a network. */
+export const placeInBrowser = (novelId: string) => placeHere(novelId, currentUserId())?.chapterNumber;

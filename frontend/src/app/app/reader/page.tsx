@@ -2,15 +2,13 @@
 
 import TranslationWait, { type TranslationStage } from '@/components/TranslationWait';
 import { currentUserId } from '@/lib/session';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
-import { BookOpen, Bookmark as BookmarkIcon, Globe, MessageSquare } from 'lucide-react';
+import { ALargeSmall, BookOpen, Bookmark as BookmarkIcon, ChevronLeft, ChevronRight, Globe, Maximize2, MessageSquare, Minimize2, Trash2, WifiOff, X } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import api, { AI_PROXY_PATH, authHeader, aiApi, myTranslationApi, novelApi, chapterApi, storyApi, ChapterStory, GlossaryTerm, Chapter as DbChapter, Novel, libraryApi } from '@/lib/api';
-import { findNovel, FeaturedNovel } from '@/lib/novels';
+import { findNovel, fromStored, getNovelById, FeaturedNovel } from '@/lib/novels';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
-import ReadingProgressBar from '@/components/ReadingProgressBar';
 import Skeleton from '@/components/Skeleton';
 import { useTranslationFeedback } from '@/hooks/useTranslationFeedback';
 import { chapterGlossary } from '@/lib/glossary';
@@ -18,32 +16,17 @@ import { storyBefore, storyForTranslating } from '@/lib/story';
 import { getErrorDisplay } from '@/lib/translationErrors';
 import { usableKeys } from '@/lib/aiKeys';
 import { fallbackWarning, providerWithKey, toReport, toTranslationStats, type AgenticReport, type AIProvider } from '@/lib/translationResult';
-import { keepPlace, lastPlace } from '@/lib/readingPlace';
-import { useCurrentReadingSession, useBookmarks } from '@/hooks/useReadingProgress';
+import { keepPlace, lastPlace, placeInBrowser } from '@/lib/readingPlace';
+import { chapterProgress, distanceToPlace, fromPosition, keepSpot, keptSpot, placeInText, positionLabel, toPosition, type Spot } from '@/lib/readingSpot';
+import { keepReaderSettings, openingView, preferredProvider, readerSettings, translatesOnOpen, type FontFamily, type FontSize, type LineSpacing, type ViewMode } from '@/lib/readerSettings';
+import { offlineStorage, runAround } from '@/lib/offline-storage';
+import { useBookmarks } from '@/hooks/useReadingProgress';
+import ReadingProgressTracker from '@/components/ReadingProgressTracker';
+import AddBookmarkButton from '@/components/AddBookmarkButton';
+import TranslationFeedbackForm from '@/components/TranslationFeedbackForm';
+import StarRating from '@/components/StarRating';
 import { Bookmark } from '@/lib/types/features';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
-
-// Dynamic imports for heavy/secondary components
-const ReadingProgressTracker = dynamic(() => import('@/components/ReadingProgressTracker'), {
-  ssr: false,
-  loading: () => <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded animate-pulse" />,
-});
-const AddBookmarkButton = dynamic(() => import('@/components/AddBookmarkButton'), {
-  ssr: false,
-  loading: () => <div className="w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse" />,
-});
-const TranslationFeedbackForm = dynamic(() => import('@/components/TranslationFeedbackForm'), {
-  ssr: false,
-});
-const StarRating = dynamic(() => import('@/components/StarRating'), {
-  ssr: false,
-  loading: () => <div className="w-32 h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse" />,
-});
-
-type ViewMode = 'original' | 'translated' | 'sideBySide';
-type FontSize = 'small' | 'medium' | 'large' | 'xlarge';
-type FontFamily = 'sarabun' | 'noto' | 'inter' | 'system';
-type LineSpacing = 'tight' | 'normal' | 'relaxed' | 'loose';
 
 interface Chapter {
   chapter_number: number;
@@ -85,6 +68,7 @@ const fromDb = (ch: DbChapter): Chapter => ({
 // Reloading the page is the way on after the first, and loses the translation after the second.
 const OTHER_ACCOUNT = 'มีการเข้าสู่ระบบด้วยบัญชีอื่นในเบราว์เซอร์นี้ กรุณาโหลดหน้าใหม่';
 const NOT_IN_CATALOG = 'แปลเสร็จแล้ว แต่บทนี้ยังไม่อยู่ในคลัง จึงบันทึกไม่ได้ คำแปลนี้จะหายเมื่อปิดหรือโหลดหน้าใหม่';
+const NOT_KEPT = 'ไม่มีอินเทอร์เน็ต และบทนี้ไม่ได้เก็บไว้ในเครื่อง เปิดบทที่เก็บไว้ได้จากหน้าออฟไลน์';
 const CHAPTER_FAILED = 'โหลดบทนี้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
 
 /** For another reader: the chapter in the address is where the one before was. */
@@ -210,8 +194,19 @@ export default function ReaderPage() {
   const [lineSpacing, setLineSpacing] = useState<LineSpacing>('normal');
   const [textWidth, setTextWidth] = useState<number>(768); // max-width in pixels
   const [showChapterList, setShowChapterList] = useState(false);
-  const [readingProgress, setReadingProgress] = useState(0);
-  const [currentChapterForNav, setCurrentChapterForNav] = useState(1);
+  const [settingsRead, setSettingsRead] = useState(false);
+  const [readingProgress, setReadingProgress] = useState(0); // Of the open chapter, 0-100
+  const [markPercent, setMarkPercent] = useState(0); // Where a bookmark made now would be
+  const spot = useRef<Spot | undefined>(undefined); // Where the reader is, or is to be put once the text is there
+  const arriving = useRef(false); // Another place was asked for: the window has to go there
+  const [arrivals, setArrivals] = useState(0);
+  const [textEl, setTextEl] = useState<HTMLDivElement | null>(null);
+  const navEl = useRef<HTMLDivElement>(null);
+  const [showBookmarks, setShowBookmarks] = useState(false);
+  const [showTextTools, setShowTextTools] = useState(false); // Phones: they are always there on a wide screen
+  const [onlyText, setOnlyText] = useState(false);
+  const [fromDevice, setFromDevice] = useState(false); // Reading the chapters kept in this browser
+  const autoTranslated = useRef(new Set<string>()); // Each chapter once: a failure is not tried for ever
   // Every chapter of the open novel: novelData holds only the parts loaded so far
   const [chapterCount, setChapterCount] = useState(0);
   const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
@@ -250,8 +245,6 @@ export default function ReaderPage() {
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
 
-  const contentRef = useRef<HTMLDivElement>(null);
-
   const inAddress = useRef(''); // The chapter that this page itself wrote into the address
   const asked = useRef<number | undefined>(undefined); // The chapter to try again after a failure
   const failedTurn = useRef<1 | -1 | undefined>(undefined); // Or the turn, when the list beyond did not load
@@ -267,6 +260,18 @@ export default function ReaderPage() {
     setSelectedNovel(null);
     setNovelData(null);
     setError('');
+    const asNumber = parseInt(chapterParam ?? '', 10);
+    const fromBrowser = () => openKept(novelIdParam, Number.isNaN(asNumber) ? undefined : asNumber);
+    if (!navigator.onLine) {
+      fromBrowser().then(opened => {
+        if (opened || stale) return;
+        setIsLoading(false);
+        setError(NOT_KEPT);
+      });
+      return () => {
+        stale = true;
+      };
+    }
     findNovel(novelIdParam)
       .then(async novel => {
         // Without a chapter in the address: on from where the reader was
@@ -288,7 +293,10 @@ export default function ReaderPage() {
         setSelectedNovel(novel);
         loadNovel(novel, chapter);
       })
-      .catch(err => {
+      .catch(async err => {
+        if (stale) return;
+        // No answer at all: the network is gone, whatever the browser says
+        if (!err?.response && (await fromBrowser())) return;
         if (stale) return;
         setIsLoading(false);
         setError(err?.response?.status === 401
@@ -302,46 +310,62 @@ export default function ReaderPage() {
 
   // Load settings
   useEffect(() => {
-    const settings = localStorage.getItem('readerSettings');
-    if (settings) {
-      const parsed = JSON.parse(settings);
-      setFontSize(parsed.fontSize || 'medium');
-      setFontFamily(parsed.fontFamily || 'sarabun');
-      setLineSpacing(parsed.lineSpacing || 'normal');
-      setTextWidth(parsed.textWidth || 768);
-    }
-    // Start with the provider that has a key; after that the reader's choice counts.
-    usableKeys().then(keys => setSelectedProvider(chosen => providerWithKey(chosen, keys))).catch(() => {});
+    const settings = readerSettings();
+    setFontSize(settings.fontSize);
+    setFontFamily(settings.fontFamily);
+    setLineSpacing(settings.lineSpacing);
+    setTextWidth(settings.textWidth);
+    setSettingsRead(true);
+    // Start with the provider of the settings page, or the one that has a key; after that the reader's choice counts.
+    usableKeys().then(keys => setSelectedProvider(chosen => providerWithKey(preferredProvider() ?? chosen, keys))).catch(() => {});
   }, []);
 
   // Save settings
   useEffect(() => {
-    localStorage.setItem('readerSettings', JSON.stringify({
-      fontSize,
-      fontFamily,
-      lineSpacing,
-      textWidth,
-    }));
-  }, [fontSize, fontFamily, lineSpacing, textWidth]);
+    if (settingsRead) keepReaderSettings({ fontSize, fontFamily, lineSpacing, textWidth });
+  }, [settingsRead, fontSize, fontFamily, lineSpacing, textWidth]);
 
-  // Track reading progress
-  useEffect(() => {
-    const handleScroll = () => {
-      if (contentRef.current) {
-        const { scrollTop, scrollHeight, clientHeight } = contentRef.current;
-        const progress = (scrollTop / (scrollHeight - clientHeight)) * 100;
-        setReadingProgress(Math.round(progress));
-      }
-    };
+  /** Opens the chapters kept in this browser. False when the one asked for is not among them. */
+  const openKept = async (novelId: string, number?: number): Promise<boolean> => {
+    moves.current++;
+    const load = ++loads.current;
+    const kept = await offlineStorage.getNovelChapters(novelId).catch(() => []);
+    if (load !== loads.current) return true; // Something else was opened meanwhile
+    const isKept = (chapter?: number) => kept.some(ch => ch.chapterNumber === chapter);
+    if (kept.length === 0 || (number !== undefined && !isKept(number))) return false;
+    const last = [placeInBrowser(novelId), keptSpot(novelId)?.chapter].find(isKept);
+    const { run, index } = runAround(kept, number ?? last);
+    const first = run[0];
+    setSelectedNovel(getNovelById(novelId) ?? fromStored({ id: novelId, title: first.novelTitle, author: first.novelAuthor } as Novel));
+    setChapterCount(first.chapterCount);
+    setListStart(first.place - 1);
+    spot.current = keptSpot(novelId);
+    setViewMode(openingView(!!run[index].translatedContent));
+    setNovelData({
+      title: first.novelTitle,
+      original_title: '',
+      author: first.novelAuthor,
+      description: '',
+      cover_image_url: '',
+      chapters: run.map(ch => ({
+        chapter_number: ch.chapterNumber,
+        title: ch.title,
+        original_title: ch.originalTitle,
+        url: `kept:${ch.chapterNumber}`,
+        content: ch.content,
+        translated: ch.translatedContent || undefined,
+        isTranslated: !!ch.translatedContent,
+      })),
+      currentChapterIndex: index,
+      novelId,
+    });
+    setFromDevice(true);
+    setError('');
+    setIsLoading(false);
+    return true;
+  };
 
-    const contentEl = contentRef.current;
-    if (contentEl) {
-      contentEl.addEventListener('scroll', handleScroll);
-      return () => contentEl.removeEventListener('scroll', handleScroll);
-    }
-  }, [novelData]);
-
-  const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
+  const loadNovel = async (novel: FeaturedNovel, startChapter?: number, at?: number) => {
     moves.current++;
     const load = ++loads.current;
     asked.current = startChapter;
@@ -354,6 +378,8 @@ export default function ReaderPage() {
     ownChecked.current = new Set();
     ownRead.current = new Set();
     madeHere.current = new Set();
+    setFromDevice(false);
+    spot.current = at !== undefined && startChapter !== undefined ? { chapter: startChapter, at, block: 0 } : keptSpot(novel.id);
 
     try {
       // Try to load from database first
@@ -398,6 +424,7 @@ export default function ReaderPage() {
 
           setChapterCount(Math.max(total, offset + allChapters.length));
           setListStart(offset);
+          setViewMode(openingView(!!allChapters[initialChapterIndex].content));
           setNovelData({
             title: novelFromDb.title || novel.titleTh,
             original_title: novelFromDb.original_title || novel.titleZh,
@@ -464,7 +491,10 @@ export default function ReaderPage() {
         }
       }
     } catch (err: any) {
-      if (!replaced()) setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (replaced()) return;
+      if (!err?.response && (await openKept(novel.id, startChapter))) return;
+      setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      setIsLoading(false);
     } finally {
       if (!replaced()) setIsLoading(false);
     }
@@ -595,7 +625,7 @@ export default function ReaderPage() {
       if (!own || asked !== ownChecked.current || madeHere.current.has(id)) return;
       if (openChapter.translated && byGoogle(own.translation_report) && !byGoogle(openChapter.report)) return;
       showTranslation(openChapter, own.content, own.translation_report);
-      if (openId.current === id && pickedView.current !== id) setViewMode('translated');
+      if (openId.current === id && pickedView.current !== id) setViewMode(openingView(true));
     }).catch(() => asked.delete(id)); // Asked again the next time the chapter opens
   }, [openChapter?.id, roleLoading, isAdmin]);
 
@@ -794,18 +824,14 @@ export default function ReaderPage() {
     }
   };
 
-  const handleChapterChange = async (index: number, data: NovelData | null = novelData) => {
+  const handleChapterChange = async (index: number, data: NovelData | null = novelData, at = 0) => {
     if (!data || index < 0 || index >= data.chapters.length) return;
 
     const move = ++moves.current;
     const targetChapter = data.chapters[index];
 
-    // Smart: if already translated, show Thai; otherwise show original
-    if (targetChapter.translated || targetChapter.isTranslated) {
-      setViewMode('translated');
-    } else {
-      setViewMode('original');
-    }
+    // The view chosen in the settings when there is a translation, otherwise the original
+    setViewMode(openingView(!!(targetChapter.translated || targetChapter.isTranslated)));
 
     // If chapter content is empty, fetch it on-demand
     if (!targetChapter.content) {
@@ -846,10 +872,9 @@ export default function ReaderPage() {
     setNovelData(prev => prev ? { ...prev, currentChapterIndex: index } : null);
 
     setShowChapterList(false);
-
-    if (contentRef.current) {
-      contentRef.current.scrollTop = 0;
-    }
+    spot.current = { chapter: targetChapter.chapter_number, at, block: 0 };
+    arriving.current = true;
+    setArrivals(count => count + 1);
   };
 
   // To the chapter before or after. Only a part of a long novel is loaded; at its edge the next part is fetched.
@@ -901,14 +926,14 @@ export default function ReaderPage() {
   const handlePreviousChapter = () => turnPage(-1);
   const handleNextChapter = () => turnPage(1);
 
-  const jumpToChapter = (number: number) => {
+  const jumpToChapter = (number: number, at = 0) => {
     if (!novelData || !(number >= 1)) return;
     const index = novelData.chapters.findIndex(ch => ch.chapter_number === number);
     if (index >= 0) {
-      handleChapterChange(index);
+      handleChapterChange(index, novelData, at);
     } else if (selectedNovel && novelData.chapters.length < chapterCount) {
       setShowChapterList(false);
-      loadNovel(selectedNovel, number);
+      loadNovel(selectedNovel, number, at);
     }
   };
 
@@ -916,9 +941,13 @@ export default function ReaderPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't trigger if user is typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
 
       switch (e.key) {
+        case 'Escape':
+          if (onlyText) showOnlyText(false);
+          setShowBookmarks(false);
+          break;
         case 'ArrowLeft':
           e.preventDefault();
           handlePreviousChapter();
@@ -979,8 +1008,7 @@ export default function ReaderPage() {
     novelData?.novelId || '',
     currentChapter?.chapter_number
   );
-  const { currentProgress, saveCurrentProgress } = useCurrentReadingSession(novelData?.novelId || '');
-  const { bookmarks, addBookmark, getBookmarksForNovel } = useBookmarks(userId);
+  const { addBookmark, removeBookmark, getBookmarksForNovel } = useBookmarks(userId);
 
   // The open chapter goes into the address, so that loading the page again does not go back to an earlier one.
   const openNumber = currentChapter?.chapter_number;
@@ -1004,6 +1032,97 @@ export default function ReaderPage() {
     if (novelData?.novelId && openNumber !== undefined && hasText) keepPlace(novelData.novelId, openNumber);
   }, [novelData?.novelId, openNumber, hasText]);
 
+  // The height of the window where the reader's eye is: under the bar with the chapter buttons, while it shows
+  const readingLine = () => {
+    const bar = navEl.current;
+    return bar && bar.offsetHeight > 0 ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + 8 : 16;
+  };
+
+  // Keeps the spot while the reader scrolls, and the reader at the spot when the text changes its size: the text
+  // arrives or is replaced by the translation, a font loads, the phone turns, another font size is chosen.
+  useLayoutEffect(() => {
+    const novelId = novelData?.novelId;
+    if (!textEl || !novelId || openNumber === undefined) return;
+    let frame = 0;
+    let saving: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+      clearTimeout(saving);
+      saving = undefined;
+      if (spot.current?.chapter === openNumber) keepSpot(novelId, spot.current);
+    };
+    const measure = () => {
+      frame = 0;
+      const line = readingLine();
+      setReadingProgress(chapterProgress(textEl, line));
+      const found = placeInText(textEl, line);
+      if (!found) return;
+      spot.current = { chapter: openNumber, ...found };
+      setMarkPercent(Math.round(found.at * 100));
+      saving ??= setTimeout(save, 400);
+    };
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
+    const settle = () => {
+      const line = readingLine();
+      const kept = spot.current?.chapter === openNumber ? spot.current : undefined;
+      const distance = kept && kept.at > 0 ? distanceToPlace(textEl, kept, line) : undefined;
+      if (distance !== undefined && Math.abs(distance) > 1) window.scrollBy(0, distance);
+      setReadingProgress(chapterProgress(textEl, line));
+      setMarkPercent(Math.round((kept?.at ?? 0) * 100));
+    };
+    const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(settle);
+    sizes?.observe(textEl); // Also tells the first size
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', save);
+    return () => {
+      if (saving) save();
+      cancelAnimationFrame(frame);
+      sizes?.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [textEl, novelData?.novelId, openNumber]);
+
+  // Another chapter or a bookmark: to its place, or to the start of the text
+  useLayoutEffect(() => {
+    if (!arriving.current || !textEl) return;
+    arriving.current = false;
+    const line = readingLine();
+    const kept = spot.current;
+    const distance = kept && kept.at > 0 ? distanceToPlace(textEl, kept, line) : undefined;
+    window.scrollBy(0, distance ?? textEl.getBoundingClientRect().top - line);
+    if (novelData?.novelId && kept) keepSpot(novelData.novelId, kept);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivals, textEl]);
+
+  // Only the text: the menus around the page go as well (globals.css)
+  const showOnlyText = (only: boolean) => {
+    setShowBookmarks(false);
+    setOnlyText(only);
+    arriving.current = true; // What is above the text changes its height
+    setArrivals(count => count + 1);
+  };
+  const pureReading = onlyText && !!currentChapter;
+  useLayoutEffect(() => {
+    if (!pureReading) return;
+    document.documentElement.dataset.reading = 'text';
+    return () => {
+      delete document.documentElement.dataset.reading;
+    };
+  }, [pureReading]);
+
+  // Asked for on the settings page: a chapter without a translation is translated when it opens.
+  useEffect(() => {
+    const id = currentChapter?.id;
+    if (!id || !originalContent || translatedContent || currentChapter.isTranslated) return;
+    if (roleLoading || isLoading || isLoadingChapter || isTranslating || fromDevice || !translatesOnOpen()) return;
+    if (autoTranslated.current.has(id)) return;
+    autoTranslated.current.add(id);
+    handleTranslate(); // Looks for a saved one first
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentChapter?.id, originalContent, translatedContent, roleLoading, isLoading, isLoadingChapter, isTranslating, fromDevice]);
+
   // A novel that is opened goes to the reader's library, on the server.
   const openedNovel = novelData && novelData.chapters.length > 0 ? novelData.novelId : undefined;
   useEffect(() => {
@@ -1018,15 +1137,28 @@ export default function ReaderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedNovel, hasText]);
 
-  const novelBookmarks = novelData?.novelId ? getBookmarksForNovel(novelData.novelId) : [];
+  const novelBookmarks = novelData?.novelId
+    ? getBookmarksForNovel(novelData.novelId).sort((a, b) => a.chapter_number - b.chapter_number || a.position - b.position)
+    : [];
 
   const handleAddBookmark = async (
     _novelId: string,
     chapterNumber: number,
-    position: number,
+    _position: number, // Only to the percent, for showing it
     note?: string
   ) => {
-    return addBookmark(_novelId, chapterNumber, position, note);
+    const here = spot.current?.chapter === chapterNumber ? spot.current.at : 0;
+    return addBookmark(_novelId, chapterNumber, toPosition(here), note);
+  };
+
+  const handleGoToBookmark = (bookmark: Bookmark) => {
+    setShowBookmarks(false);
+    jumpToChapter(bookmark.chapter_number, fromPosition(bookmark.position));
+  };
+
+  const handleRemoveBookmark = async (bookmark: Bookmark) => {
+    if (!confirm('ลบที่คั่นนี้?')) return;
+    if (!(await removeBookmark(bookmark.id))) setError('ลบที่คั่นไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
   };
 
   const handleFeedbackSubmit = async (data: {
@@ -1054,18 +1186,6 @@ export default function ReaderPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      {/* Reading Progress Bar */}
-      {readingProgress > 0 && (
-        <div className="sticky top-0 z-20 bg-white/80 dark:bg-gray-900/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-800 px-4 py-2 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-3">
-            <div className="h-1.5 w-32 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-blue-600 to-purple-600 transition-all" style={{ width: `${readingProgress}%` }} />
-            </div>
-            <span className="text-gray-500 dark:text-gray-400">{Math.round(readingProgress)}% ของบทนี้</span>
-          </div>
-        </div>
-      )}
-
       {/* Novel Selector */}
       {!novelData && !isLoading && (
         <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-6">
@@ -1153,7 +1273,8 @@ export default function ReaderPage() {
       {error && !isLoading && (
         <div className="bg-red-50 dark:bg-red-900/30 rounded-xl p-4 border border-red-200 dark:border-red-800">
           <p className="whitespace-pre-line text-red-600 dark:text-red-400">{error}</p>
-          {error !== NOT_IN_CATALOG && <button
+          {error === NOT_KEPT && <Link href="/app/offline" className="mt-2 inline-flex min-h-11 items-center underline text-red-700 dark:text-red-300">ไปหน้าออฟไลน์</Link>}
+          {error !== NOT_IN_CATALOG && error !== NOT_KEPT && <button
             onClick={() => (error === OTHER_ACCOUNT ? reloadForReader() : unsaved ? saveTranslation(unsaved.chapter, unsaved.translated, unsaved.report) : tryAgain())}
             className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
@@ -1165,31 +1286,37 @@ export default function ReaderPage() {
       {/* Novel Content */}
       {novelData && currentChapter && !isLoading && (
         <div className="space-y-4">
-          {/* Novel Header */}
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex flex-wrap sm:flex-nowrap items-start gap-4">
+          {fromDevice && !pureReading && (
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-100">
+              <WifiOff size={16} className="flex-shrink-0" /> กำลังอ่านบทที่เก็บไว้ในเครื่อง
+            </p>
+          )}
+
+          {/* Novel Header: one line on a phone, so that the story starts on the first screen */}
+          <div className={`${pureReading ? 'hidden' : ''} sm:bg-white sm:dark:bg-gray-900 sm:rounded-2xl sm:shadow-lg sm:border border-gray-200 dark:border-gray-700 sm:p-4`}>
+            <div className="flex items-center sm:items-start gap-3 sm:gap-4">
               <img
-                src={novelData.cover_image_url || selectedNovel?.coverUrl}
+                src={novelData.cover_image_url || selectedNovel?.coverUrl || undefined}
                 alt={novelData.title}
-                className="w-20 h-28 object-cover rounded-lg shadow"
+                className="hidden sm:block w-20 h-28 object-cover rounded-lg shadow"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
               />
               <div className="flex-1 min-w-0">
-                <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                <h2 className="truncate sm:whitespace-normal text-base sm:text-xl font-bold text-gray-900 dark:text-white">
                   {novelData.title}
                 </h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <p className="hidden sm:block text-sm text-gray-500 dark:text-gray-400">
                   {novelData.author && `ผู้แต่ง: ${novelData.author}`}
                 </p>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                <p className="hidden sm:block text-sm text-gray-500 dark:text-gray-400 mt-1">
                   {chapterCount} บท • {selectedNovel?.status === 'ongoing' ? 'กำลังเขียน' : 'จบ'}
                 </p>
                 {currentChapter.id && (
                   <Link
                     href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
-                    className="inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+                    className="hidden sm:inline-flex items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
                   >
                     คลังคำของเรื่องนี้
                   </Link>
@@ -1200,111 +1327,133 @@ export default function ReaderPage() {
                   setSelectedNovel(null);
                   setNovelData(null);
                 }}
-                className="w-full sm:w-auto min-h-11 sm:min-h-0 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="flex-shrink-0 min-h-11 sm:min-h-0 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 เปลี่ยนนิยาย
               </button>
             </div>
           </div>
 
-          {/* Chapter Navigation Bar */}
-          <div className="bg-white dark:bg-gray-900 rounded-xl shadow border border-gray-200 dark:border-gray-700 p-3 sticky top-4 z-10">
-            <div className="flex items-center justify-between gap-4">
+          {/* Chapter Navigation Bar: stays under the top bar of a phone (h-16) while the text scrolls */}
+          <div
+            ref={navEl}
+            className={`${pureReading ? 'hidden' : ''} sticky top-16 lg:top-0 z-10 bg-white dark:bg-gray-900 rounded-xl shadow border border-gray-200 dark:border-gray-700`}
+          >
+            <div className="flex items-center justify-between gap-1 p-1.5 sm:gap-4 sm:p-2">
               {/* Previous */}
               <button
                 onClick={handlePreviousChapter}
                 disabled={place === 1}
-                className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="บทก่อน"
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1 sm:px-3 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span className="text-lg">←</span>
-                <span>บทก่อน</span>
+                <ChevronLeft size={20} />
+                <span className="hidden sm:inline">บทก่อน</span>
               </button>
 
               {/* Chapter Info */}
               <button
                 onClick={() => setShowChapterList(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 px-3 py-1 bg-blue-50 dark:bg-blue-900/30 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
               >
-                <BookOpen size={18} className="text-blue-600 dark:text-blue-400" />
-                <div className="text-left">
-                  <div className="text-sm font-semibold text-blue-600 dark:text-blue-300">
-                    บท {currentChapter.chapter_number}
-                  </div>
-                  <div className="text-xs text-blue-700 dark:text-blue-300 truncate max-w-[200px]">
+                <BookOpen size={18} className="hidden sm:block flex-shrink-0 text-blue-600 dark:text-blue-400" />
+                <span className="min-w-0 text-left">
+                  <span className="block text-sm font-semibold text-blue-700 dark:text-blue-300">
+                    บท {currentChapter.chapter_number} · {readingProgress}%
+                  </span>
+                  <span className="block max-w-[300px] truncate text-xs text-blue-700 dark:text-blue-300">
                     {currentChapter.original_title}
-                  </div>
-                </div>
+                  </span>
+                </span>
               </button>
 
-              {/* Progress */}
-              <div className="hidden sm:flex items-center gap-2">
-                <div className="w-32 h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
-                    style={{ width: `${readingProgress}%` }}
-                  />
-                </div>
-                <span className="text-xs text-gray-500 dark:text-gray-400">{readingProgress}%</span>
-              </div>
+              <button
+                onClick={() => setShowBookmarks(shown => !shown)}
+                aria-expanded={showBookmarks}
+                aria-label="ที่คั่นหนังสือ"
+                className="relative flex min-h-11 min-w-11 items-center justify-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+              >
+                <BookmarkIcon size={20} />
+                {novelBookmarks.length > 0 && (
+                  <span className="absolute right-0 top-0 min-w-5 rounded-full bg-blue-600 px-1 text-center text-xs text-white">{novelBookmarks.length}</span>
+                )}
+              </button>
 
               {/* Next */}
               <button
                 onClick={handleNextChapter}
                 disabled={place >= chapterCount}
-                className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="บทถัดไป"
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1 sm:px-3 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>บทถัดไป</span>
-                <span className="text-lg">→</span>
+                <span className="hidden sm:inline">บทถัดไป</span>
+                <ChevronRight size={20} />
               </button>
             </div>
-          </div>
-
-          {/* New: Reading Progress Tracker & Bookmark */}
-          <div className="grid sm:grid-cols-2 gap-4">
-            <ReadingProgressTracker
-              novelId={novelData.novelId || ''}
-              chapterNumber={currentChapter.chapter_number}
-              place={place}
-              totalChapters={chapterCount}
-              hasText={hasText}
-              scrollProgress={readingProgress}
-            />
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                <BookmarkIcon size={16} /> ที่คั่นหนังสือ</h3>
-              <AddBookmarkButton
-                novelId={novelData.novelId || ''}
-                chapterNumber={currentChapter.chapter_number}
-                position={readingProgress}
-                onAddBookmark={handleAddBookmark}
-              />
-              {novelBookmarks.length > 0 && (
-                <div className="mt-3 space-y-2">
-                  {novelBookmarks.slice(0, 3).map((bm: Bookmark) => (
-                    <div key={bm.id} className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2">
-                      <BookmarkIcon size={12} className="flex-shrink-0" />
-                      <span>บทที่ {bm.chapter_number}</span>
-                      {bm.note && <span className="truncate">- {bm.note}</span>}
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className="mx-2 h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+              <div className="h-full bg-gradient-to-r from-blue-600 to-purple-600" style={{ width: `${readingProgress}%` }} />
             </div>
+
+            {/* Bookmarks: over the text, so that opening them moves nothing */}
+            {showBookmarks && (
+              <div className="absolute inset-x-0 top-full mt-1 max-h-[60vh] overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                <div className="flex items-start justify-between gap-2">
+                  <AddBookmarkButton
+                    key={currentChapter.chapter_number}
+                    novelId={novelData.novelId || ''}
+                    chapterNumber={currentChapter.chapter_number}
+                    position={markPercent * 100}
+                    onAddBookmark={handleAddBookmark}
+                  />
+                  <button
+                    onClick={() => setShowBookmarks(false)}
+                    aria-label="ปิดที่คั่นหนังสือ"
+                    className="flex min-h-11 min-w-11 items-center justify-center text-gray-600 dark:text-gray-300"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                {novelBookmarks.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-gray-600 dark:text-gray-400">ยังไม่มีที่คั่นในเรื่องนี้</p>
+                ) : (
+                  <ul aria-label="ที่คั่นของเรื่องนี้">
+                    {novelBookmarks.map(bookmark => (
+                      <li key={bookmark.id} className="flex items-center border-t border-gray-100 dark:border-gray-800">
+                        <button
+                          onClick={() => handleGoToBookmark(bookmark)}
+                          className="min-h-11 min-w-0 flex-1 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                        >
+                          <span className="font-medium">บทที่ {bookmark.chapter_number}</span> · {positionLabel(bookmark.position)}
+                          {bookmark.note && <span className="block truncate text-xs text-gray-600 dark:text-gray-400">{bookmark.note}</span>}
+                        </button>
+                        <button
+                          onClick={() => handleRemoveBookmark(bookmark)}
+                          aria-label={`ลบที่คั่นบทที่ ${bookmark.chapter_number}`}
+                          className="flex min-h-11 min-w-11 items-center justify-center text-gray-600 hover:text-red-600 dark:text-gray-400"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Reader Controls */}
-          <div className="flex items-center justify-between bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3">
+          <div className={`${pureReading ? 'hidden' : 'flex'} flex-wrap items-center justify-between gap-2 sm:gap-x-4 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-1.5 sm:p-3`}>
             {/* View Mode */}
             <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
               <button
                 onClick={() => pickView('original')}
                 aria-label="ดูต้นฉบับ"
-                className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'original'
+                className={`min-h-9 px-2 sm:px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'original'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
                   : 'text-gray-600 dark:text-gray-400'
                   }`}
               >
-                🇨🇳 ต้นฉบับ
+                <span className="hidden sm:inline">🇨🇳 </span>ต้นฉบับ
               </button>
               <button
                 aria-label="ดูคำแปลไทย"
@@ -1312,12 +1461,12 @@ export default function ReaderPage() {
                   if (!translatedContent && !isTranslating) handleTranslate();
                   setViewMode('translated');
                 }}
-                className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'translated'
+                className={`min-h-9 px-2 sm:px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'translated'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
                   : 'text-gray-600 dark:text-gray-400'
                   }`}
               >
-                🇹🇭 แปลไทย
+                <span className="hidden sm:inline">🇹🇭 </span>แปลไทย
               </button>
               <button
                 aria-label="ดูเทียบเคียง"
@@ -1325,14 +1474,35 @@ export default function ReaderPage() {
                   if (!translatedContent && !isTranslating) handleTranslate();
                   pickView('sideBySide');
                 }}
-                className={`px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'sideBySide'
+                className={`min-h-9 px-2 sm:px-3 py-1 text-sm rounded-md transition-colors ${viewMode === 'sideBySide'
                   ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
                   : 'text-gray-600 dark:text-gray-400'
                   }`}
               >
-                ⚖️ เทียบ
+                <span className="hidden sm:inline">⚖️ </span>เทียบ
               </button>
             </div>
+
+            <div className="flex items-center lg:order-last">
+              <button
+                onClick={() => setShowTextTools(shown => !shown)}
+                aria-expanded={showTextTools}
+                aria-label="ปรับตัวอักษร"
+                className="flex min-h-11 min-w-11 items-center justify-center text-gray-600 dark:text-gray-300 lg:hidden"
+              >
+                <ALargeSmall size={22} />
+              </button>
+              <button
+                onClick={() => showOnlyText(true)}
+                aria-label="อ่านเต็มจอ"
+                title="อ่านเต็มจอ"
+                className="flex min-h-11 min-w-11 items-center justify-center text-gray-600 dark:text-gray-300"
+              >
+                <Maximize2 size={18} />
+              </button>
+            </div>
+
+            <div className={`${showTextTools ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-x-4 gap-y-2 px-1 pb-1 lg:flex lg:w-auto lg:p-0`}>
 
             {/* Font Size */}
             <div className="flex items-center gap-2">
@@ -1341,7 +1511,7 @@ export default function ReaderPage() {
                 aria-label="ขนาดตัวอักษร"
                 value={fontSize}
                 onChange={(e) => setFontSize(e.target.value as FontSize)}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
+                className="min-h-9 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
               >
                 <option value="small">เล็ก</option>
                 <option value="medium">กลาง</option>
@@ -1357,7 +1527,7 @@ export default function ReaderPage() {
                 aria-label="ฟอนต์"
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value as FontFamily)}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
+                className="min-h-9 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
               >
                 <option value="sarabun">Sarabun</option>
                 <option value="noto">Noto Sans</option>
@@ -1373,7 +1543,7 @@ export default function ReaderPage() {
                 aria-label="ระยะบรรทัด"
                 value={lineSpacing}
                 onChange={(e) => setLineSpacing(e.target.value as LineSpacing)}
-                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
+                className="min-h-9 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white"
               >
                 <option value="tight">ชิด</option>
                 <option value="normal">ปกติ</option>
@@ -1397,6 +1567,7 @@ export default function ReaderPage() {
               />
               <span className="text-xs text-gray-500 dark:text-gray-400 w-10">{textWidth}px</span>
             </div>
+            </div>
           </div>
 
           {/* Content */}
@@ -1409,10 +1580,10 @@ export default function ReaderPage() {
 
             {/* Content Display */}
             {!isTranslating && !isLoadingChapter && (
-              <div ref={contentRef} className="p-6 md:p-8">
+              <div ref={setTextEl} className="px-4 py-5 md:p-8">
                 {viewMode === 'sideBySide' && translatedContent ? (
                   <div className="grid md:grid-cols-2 gap-8">
-                    <div className="border-r border-gray-200 dark:border-gray-600 pr-6">
+                    <div className="md:border-r border-gray-200 dark:border-gray-600 md:pr-6">
                       <div className="sticky top-0 bg-gray-50 dark:bg-gray-700 py-2 mb-4 font-semibold text-gray-700 dark:text-gray-200 rounded px-3 text-sm">
                         🇨🇳 ต้นฉบับ
                       </div>
@@ -1426,7 +1597,7 @@ export default function ReaderPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="px-6 md:px-8" style={{ maxWidth: `${textWidth}px`, margin: '0 auto' }}>
+                  <div className="md:px-8" style={{ maxWidth: `${textWidth}px`, margin: '0 auto' }}>
                     <ContentRenderer
                       content={viewMode === 'original' ? originalContent : translatedContent || originalContent}
                       fontSize={fontSize}
@@ -1587,6 +1758,35 @@ export default function ReaderPage() {
               </div>
             </div>
           </div>
+
+          <div className={pureReading ? 'hidden' : ''}>
+            <ReadingProgressTracker
+              novelId={novelData.novelId || ''}
+              chapterNumber={currentChapter.chapter_number}
+              place={place}
+              totalChapters={chapterCount}
+              hasText={hasText}
+              scrollProgress={readingProgress}
+            />
+          </div>
+
+          {currentChapter.id && !pureReading && (
+            <Link
+              href={`/app/terminology?novel=${encodeURIComponent(novelData.novelId || '')}`}
+              className="inline-flex sm:hidden items-center min-h-11 text-sm text-blue-700 dark:text-blue-300 underline"
+            >
+              คลังคำของเรื่องนี้
+            </Link>
+          )}
+
+          {pureReading && (
+            <button
+              onClick={() => showOnlyText(false)}
+              className="fixed bottom-3 right-3 z-20 flex min-h-11 items-center gap-2 rounded-full border border-gray-300 bg-white/95 px-4 text-sm text-gray-800 shadow-lg dark:border-gray-600 dark:bg-gray-900/95 dark:text-gray-100"
+            >
+              {readingProgress}% <Minimize2 size={16} /> ออกจากเต็มจอ
+            </button>
+          )}
         </div>
       )}
 

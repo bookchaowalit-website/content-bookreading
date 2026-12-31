@@ -49,51 +49,40 @@ export default function LandingPage() {
     },
   ];
 
+  // Only what the app does today. No paid plan is on sale yet (GET /api/payments/plans: billing_enabled).
   const pricingPlans = [
     {
       name: 'ฟรี',
       price: '฿0',
       period: '/เดือน',
-      description: 'สำหรับผู้เริ่มต้น',
+      description: 'ใช้ได้ครบทุกอย่างที่เปิดให้ใช้ตอนนี้',
       features: [
-        'แปลนิยายไม่จำกัด',
-        'บันทึกนิยายได้ 5 เรื่อง',
-        'จัดการคำศัพท์พื้นฐาน',
-        'รองรับโฆษณา',
+        'แปลด้วยคีย์ AI ของคุณเอง หรือ Google Translate',
+        'เก็บนิยายในไลบรารีได้ไม่จำกัด',
+        'อ่านต่อจากบทเดิมได้ทุกอุปกรณ์',
+        'เก็บไว้อ่านออฟไลน์ และส่งออก EPUB',
+        'ไม่มีโฆษณา',
       ],
       cta: 'เริ่มต้นฟรี',
       href: '/register',
-      popular: false,
+      popular: true,
     },
     {
       name: 'โปร',
       price: '฿99',
       period: '/เดือน',
-      description: 'สำหรับนักอ่านตัวยง',
-      features: [
-        'แปลนิยายไม่จำกัด',
-        'บันทึกนิยายไม่จำกัด',
-        'จัดการคำศัพท์ขั้นสูง',
-        'ไม่มีโฆษณา',
-        'ส่งออกไฟล์ PDF/EPUB',
-        'ซิงค์ข้ามอุปกรณ์',
-      ],
-      cta: 'เริ่มทดลองฟรี 7 วัน',
+      description: 'ยังไม่เปิดขาย',
+      features: ['ทุกอย่างในแผนฟรี', 'จะแจ้งสิ่งที่เพิ่มให้ทราบก่อนเปิดขาย'],
+      cta: 'ใช้แผนฟรีก่อน',
       href: '/register',
-      popular: true,
+      popular: false,
     },
     {
       name: 'ทีม',
       price: '฿299',
       period: '/เดือน',
-      description: 'สำหรับทีมแปล',
-      features: [
-        'ทุกอย่างในแผนโปร',
-        'แชร์คำศัพท์ร่วมกัน',
-        'ร่วมแปลนิยายได้',
-        'API access',
-        'รองรับลูกค้าพิเศษ',
-      ],
+      description: 'ยังไม่เปิดขาย',
+      features: ['สำหรับทีมแปล', 'บอกเราได้ว่าทีมของคุณต้องการอะไร'],
       cta: 'ติดต่อเรา',
       href: '/contact',
       popular: false,
@@ -324,7 +313,7 @@ export default function LandingPage() {
               >
                 {plan.popular && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1 bg-gradient-to-r from-brand-from to-brand-to text-white text-sm font-semibold rounded-full">
-                    ยอดนิยม
+                    ใช้ได้เลย
                   </div>
                 )}
 

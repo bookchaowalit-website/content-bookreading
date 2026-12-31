@@ -63,7 +63,7 @@ func (uc *ReadingProgressUseCase) SaveProgress(ctx context.Context, userID, nove
 	return progress, nil
 }
 
-// GetStats returns the user's reading streak and daily average
+// GetStats returns the user's reading streak, daily average and number of chapters read
 func (uc *ReadingProgressUseCase) GetStats(ctx context.Context, userID string) (domain.ReadingStats, error) {
 	if userID == "" {
 		return domain.ReadingStats{}, errors.New("user_id is required")
@@ -72,7 +72,12 @@ func (uc *ReadingProgressUseCase) GetStats(ctx context.Context, userID string) (
 	if err != nil {
 		return domain.ReadingStats{}, err
 	}
-	return readingStats(days, dayInThailand(time.Now())), nil
+	stats := readingStats(days, dayInThailand(time.Now()))
+	stats.ChaptersRead, err = uc.repo.CountReadChapters(ctx, userID)
+	if err != nil {
+		return domain.ReadingStats{}, err
+	}
+	return stats, nil
 }
 
 // readingStats takes days with the newest first. A streak lasts through today: it ends only when a whole day passed

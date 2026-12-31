@@ -23,6 +23,13 @@ describe('landing page', () => {
     expect(screen.getByRole('link', { name: 'เริ่มต้นฟรี' })).toHaveAttribute('href', '/register')
   })
 
+  it('promises only what the app does', () => {
+    const { container } = render(<LandingPage />)
+    const text = container.textContent ?? ''
+    for (const claim of ['PDF', 'ทดลองฟรี', 'API access', 'ร่วมแปล', 'แชร์คำศัพท์', '5 เรื่อง', 'ยอดนิยม']) expect(text).not.toContain(claim)
+    expect(screen.getAllByText('ยังไม่เปิดขาย')).toHaveLength(2)
+  })
+
   it('links back to the hub and shows the current year', () => {
     const { container } = render(<LandingPage />)
     const hub = screen.getAllByRole('link', { name: 'bookchaowalit.com' })

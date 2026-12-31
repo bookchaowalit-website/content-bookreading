@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { User, Mail, Edit2, Save, X, LogOut, Calendar, BookOpen, Trophy } from 'lucide-react';
 import { useToast } from '@/providers/ToastProvider';
 import { useLibrary } from '@/hooks/useLibrary';
+import { useReadingStats } from '@/hooks/useReadingProgress';
 import { authApi } from '@/lib/api';
 import { currentUser, signOut } from '@/lib/session';
 
@@ -15,7 +16,7 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const { novels: library } = useLibrary();
-  const stats = { novelsRead: library.length, chaptersRead: library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0) };
+  const stats = { novelsRead: library.length, chaptersRead: useReadingStats()?.chapters_read ?? '-' };
 
   useEffect(() => {
     // Load user profile from backend API

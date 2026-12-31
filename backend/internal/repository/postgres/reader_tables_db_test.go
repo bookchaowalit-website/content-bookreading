@@ -52,6 +52,10 @@ func TestReaderTablesOnBothSchemas(t *testing.T) {
 			if chapters, err := progress.ReadChapters(ctx, user.ID, novelID); err != nil || len(chapters) != 2 || chapters[0] != 1 || chapters[1] != 2 {
 				t.Fatalf("read chapters: %v %v", chapters, err)
 			}
+			// Three rows in two days: one chapter was read on both
+			if count, err := progress.CountReadChapters(ctx, user.ID); err != nil || count != 2 {
+				t.Fatalf("count of read chapters: %d %v", count, err)
+			}
 			db.MustExec(`DELETE FROM reading_days WHERE user_id = $1`, user.ID) // As for a place from before that table
 			if chapters, err := progress.ReadChapters(ctx, user.ID, novelID); err != nil || len(chapters) != 1 || chapters[0] != 2 {
 				t.Fatalf("read chapters without days: %v %v", chapters, err)
