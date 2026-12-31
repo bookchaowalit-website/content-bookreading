@@ -6,7 +6,8 @@ import {
   addBookmark,
   removeBookmark,
   getUserBookmarks,
-  getNovelBookmarks,
+  getReadingStats,
+  type ReadingStats,
 } from '@/lib/new-api';
 import { currentUserId } from '@/lib/session';
 import { placeSaved } from '@/lib/readingPlace';
@@ -72,6 +73,21 @@ export function useReadingProgress(userId?: string) {
     getProgressForNovel,
     refresh: fetchProgress,
   };
+}
+
+// ============================================
+// Reading Stats Hook
+// ============================================
+
+/** Null until the server answers, and when it does not: a made-up 0 would look like a lost streak. */
+export function useReadingStats(): ReadingStats | null {
+  const [stats, setStats] = useState<ReadingStats | null>(null);
+  useEffect(() => {
+    getReadingStats()
+      .then(setStats)
+      .catch(err => console.error('Failed to load the reading stats:', err));
+  }, []);
+  return stats;
 }
 
 // ============================================

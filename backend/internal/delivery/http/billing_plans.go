@@ -32,9 +32,9 @@ var planCatalog = []struct {
 	envVar string
 }{
 	{BillingPlan{ID: "pro", Name: "Pro", Amount: 9900, Currency: "thb", Interval: "month",
-		Description: "Pro plan - Unlimited novels, no ads, export features"}, "STRIPE_PRICE_PRO"},
+		Description: "Pro plan"}, "STRIPE_PRICE_PRO"},
 	{BillingPlan{ID: "team", Name: "Team", Amount: 29900, Currency: "thb", Interval: "month",
-		Description: "Team plan - Everything in Pro + team features"}, "STRIPE_PRICE_TEAM"},
+		Description: "Team plan"}, "STRIPE_PRICE_TEAM"},
 }
 
 // stripePriceIDPattern matches Stripe Price IDs (for example price_1PqR2sT3uV4w).

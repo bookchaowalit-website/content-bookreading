@@ -106,6 +106,14 @@ func (r *readingProgressRepository) ReadChapters(ctx context.Context, userID, no
 	return chapters, err
 }
 
+func (r *readingProgressRepository) CountReadChapters(ctx context.Context, userID string) (int, error) {
+	var count int
+	err := r.db.GetContext(ctx, &count, `SELECT COUNT(*) FROM (
+	          SELECT novel_id, chapter_number FROM reading_days WHERE user_id = $1
+	          UNION SELECT novel_id, chapter_number FROM reading_progress WHERE user_id = $1) AS opened`, userID)
+	return count, err
+}
+
 func (r *readingProgressRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM reading_progress WHERE id = $1", id)
 	return err

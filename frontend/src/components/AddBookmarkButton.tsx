@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { positionLabel } from '@/lib/readingSpot';
 
 interface AddBookmarkButtonProps {
   novelId: string;
@@ -24,9 +25,11 @@ export default function AddBookmarkButton({
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleSubmit = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const result = await onAddBookmark(novelId, chapterNumber, position, note || undefined);
       if (result) {
@@ -34,9 +37,12 @@ export default function AddBookmarkButton({
         setShowForm(false);
         setNote('');
         setTimeout(() => setSuccess(false), 2000);
+      } else {
+        setFailed(true);
       }
     } catch (error) {
       console.error('Failed to add bookmark:', error);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -55,28 +61,31 @@ export default function AddBookmarkButton({
 
   if (showForm) {
     return (
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-3 space-y-3">
+      <div className="min-w-0 flex-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-3 space-y-3">
         <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
           เพิ่มที่คั่นหนังสือ
         </h4>
         
         <div className="text-xs text-gray-500 dark:text-gray-400">
-          บทที่ {chapterNumber} • ตำแหน่ง {position}
+          บทที่ {chapterNumber} • {positionLabel(position)}
         </div>
 
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="บันทึก (ไม่บังคับ)..."
+          aria-label="บันทึกของที่คั่น"
           rows={2}
           className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-800 dark:text-white text-sm resize-none"
         />
+
+        {failed && <p role="alert" className="text-sm text-red-700 dark:text-red-300">บันทึกที่คั่นไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</p>}
 
         <div className="flex gap-2">
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className="flex-1 py-2 px-3 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="flex-1 min-h-11 py-2 px-3 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
           >
             {loading ? 'กำลังบันทึก...' : 'บันทึก'}
           </button>
@@ -85,7 +94,7 @@ export default function AddBookmarkButton({
               setShowForm(false);
               setNote('');
             }}
-            className="flex-1 py-2 px-3 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+            className="flex-1 min-h-11 py-2 px-3 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
           >
             ยกเลิก
           </button>
@@ -97,7 +106,7 @@ export default function AddBookmarkButton({
   return (
     <button
       onClick={() => setShowForm(true)}
-      className="flex items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+      className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
     >
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />

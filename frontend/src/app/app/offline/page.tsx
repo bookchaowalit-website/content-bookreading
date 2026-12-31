@@ -1,18 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { keptSpot } from '@/lib/readingSpot';
 import { useToast } from '@/providers/ToastProvider';
 import { offlineStorage, OfflineNovel } from '@/lib/offline-storage';
 import { epubGenerator } from '@/lib/epub-generator';
-import { WifiOff, BookOpen, Trash2 } from 'lucide-react';
-
-interface OfflineChapterData {
-  chapterNumber: number;
-  title: string;
-  originalTitle: string;
-  content: string;
-  translatedContent: string;
-}
+import { WifiOff, BookOpen, Download, Trash2 } from 'lucide-react';
 
 export default function OfflinePage() {
   const { success, error: showError, info } = useToast();
@@ -46,6 +40,15 @@ export default function OfflinePage() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  // With a network the reading room knows the newest place, from every device. Without one: the last chapter here.
+  const readHref = (novel: OfflineNovel): string => {
+    const page = `/app/reader?novel=${encodeURIComponent(novel.novelId)}`;
+    if (navigator.onLine) return page;
+    const last = keptSpot(novel.novelId)?.chapter;
+    const kept = novel.chapters.find(ch => ch.chapterNumber === last) ?? novel.chapters[0];
+    return `${page}&chapter=${kept.chapterNumber}`;
+  };
+
   const handleDeleteNovel = async (novelId: string) => {
     if (!confirm('ลบนิยายออฟไลน์นี้?')) return;
     try {
@@ -60,7 +63,7 @@ export default function OfflinePage() {
   const handleExportEpub = async (novel: OfflineNovel) => {
     info('กำลังสร้าง EPUB...');
     try {
-      const chapters: any[] = novel.chapters.map(ch => ({
+      const chapters = novel.chapters.map(ch => ({
         chapterNumber: ch.chapterNumber,
         title: ch.title,
         originalTitle: ch.originalTitle,
@@ -87,7 +90,7 @@ export default function OfflinePage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <div className="max-w-4xl mx-auto sm:p-6 space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white"><WifiOff size={24} className="inline" /> นิยายออฟไลน์</h1>
@@ -121,8 +124,11 @@ export default function OfflinePage() {
           <div className="text-6xl mb-4"><WifiOff size={48} className="mx-auto text-gray-400" /></div>
           <p className="text-gray-500 dark:text-gray-400 font-medium">ยังไม่มีนิยายออฟไลน์</p>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-            ไปที่หน้าไลบรารีเพื่อดาวน์โหลดนิยายสำหรับอ่านออฟไลน์
+            กด “เก็บไว้อ่านออฟไลน์” ที่นิยายในหน้าไลบรารี
           </p>
+          <Link href="/app/library" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-6 text-white hover:bg-blue-700">
+            ไปที่ไลบรารี
+          </Link>
         </div>
       ) : (
         /* Novels List */
@@ -132,7 +138,7 @@ export default function OfflinePage() {
               key={novel.novelId}
               className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4"
             >
-              <div className="flex items-start justify-between">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1">
                   <h3 className="font-semibold text-gray-900 dark:text-white">
                     {novel.title}
@@ -144,16 +150,23 @@ export default function OfflinePage() {
                     ดาวน์โหลดเมื่อ {new Date(novel.downloadedAt).toLocaleDateString('th-TH')}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {/* A full page load: without a network the router has no page to go to */}
+                  <a
+                    href={readHref(novel)}
+                    className="min-h-11 px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors flex items-center gap-2"
+                  >
+                    <BookOpen size={16} /> อ่าน
+                  </a>
                   <button
                     onClick={() => handleExportEpub(novel)}
-                    className="px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition-colors flex items-center gap-2"
+                    className="min-h-11 px-3 py-2 bg-green-700 text-white rounded-lg text-sm hover:bg-green-800 transition-colors flex items-center gap-2"
                   >
-                    <BookOpen size={16} /> Export EPUB
+                    <Download size={16} /> ส่งออก EPUB
                   </button>
                   <button
                     onClick={() => handleDeleteNovel(novel.novelId)}
-                    className="px-3 py-2 bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg text-sm hover:bg-red-200 dark:hover:bg-red-900/30 transition-colors"
+                    className="flex min-h-11 items-center gap-2 px-3 py-2 bg-red-100 dark:bg-red-900/20 text-red-700 dark:text-red-300 rounded-lg text-sm hover:bg-red-200 dark:hover:bg-red-900/30 transition-colors"
                   >
                     <Trash2 size={16} /> ลบ
                   </button>

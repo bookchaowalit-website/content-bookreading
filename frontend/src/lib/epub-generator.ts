@@ -1,8 +1,8 @@
 /**
  * EPUB Export Service
- * Generates valid EPUB3 files from novel chapters.
- * No external dependencies - uses JSZip via CDN or bundled.
+ * Generates valid EPUB3 files from novel chapters. JSZip comes with the page: this also has to work offline.
  */
+import JSZip from 'jszip';
 
 interface ChapterData {
   chapterNumber: number;
@@ -39,8 +39,6 @@ class EpubGenerator {
       sideBySide = false,
     } = options;
 
-    // Load JSZip dynamically
-    const JSZip = await this.loadJSZip();
     const zip = new JSZip();
 
     // EPUB structure
@@ -101,18 +99,6 @@ class EpubGenerator {
     URL.revokeObjectURL(url);
   }
 
-  private async loadJSZip(): Promise<any> {
-    if ((window as any).JSZip) return (window as any).JSZip;
-
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
-      script.onload = () => resolve((window as any).JSZip);
-      script.onerror = () => reject(new Error('Failed to load JSZip'));
-      document.head.appendChild(script);
-    });
-  }
-
   private generateContainerXml(): string {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -125,7 +111,7 @@ class EpubGenerator {
   private generatePackageFile(metadata: NovelMetadata, chapters: ChapterData[]): string {
     const manifestItems = [
       '<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>',
-      '<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml"/>',
+      '<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
       '<item id="styles" href="styles.css" media-type="text/css"/>',
       ...chapters.map(ch =>
         `<item id="chapter_${ch.chapterNumber}" href="chapter_${ch.chapterNumber}.xhtml" media-type="application/xhtml+xml"/>`
@@ -149,7 +135,7 @@ class EpubGenerator {
   <manifest>
     ${manifestItems}
   </manifest>
-  <spine toc="toc">
+  <spine>
     <itemref idref="cover" linear="no"/>
     ${spineItems}
   </spine>
@@ -189,7 +175,8 @@ class EpubGenerator {
     const formatParagraphs = (text: string) => {
       if (!text) return '';
       return text
-        .split(/\n\n+/)
+        .split(/\n+/)
+        .filter(p => p.trim())
         .map(p => `<p>${this.escapeHtml(p.trim())}</p>`)
         .join('\n    ');
     };

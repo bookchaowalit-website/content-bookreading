@@ -174,6 +174,10 @@ func (r *fakeProgressRepo) ReadChapters(ctx context.Context, userID, novelID str
 	}
 	return []int{p.ChapterNumber}, nil
 }
+func (r *fakeProgressRepo) CountReadChapters(ctx context.Context, userID string) (int, error) {
+	rows, err := r.GetByUserID(ctx, userID)
+	return len(rows), err
+}
 func (r *fakeProgressRepo) Upsert(_ context.Context, p *domain.ReadingProgress, on time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

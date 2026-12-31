@@ -81,6 +81,7 @@ export async function getReadingProgress(userId: string) {
 export interface ReadingStats {
   streak_days: number;
   chapters_per_day: number;
+  chapters_read: number; // Different chapters opened, over every novel
 }
 
 /** Counted by the server from the days with reading (days of Thailand). */

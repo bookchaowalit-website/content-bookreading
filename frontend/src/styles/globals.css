@@ -105,3 +105,8 @@ body {
     border-radius: inherit;
   }
 }
+
+/* The reading room with only the text (src/app/app/reader/page.tsx) */
+html[data-reading='text'] [data-shell] {
+  display: none;
+}

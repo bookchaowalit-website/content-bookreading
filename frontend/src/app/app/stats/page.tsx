@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import { useLibrary } from '@/hooks/useLibrary';
 import { BookOpen, Clock, Trophy, TrendingUp, Award, Calendar, Share2, ExternalLink, Flame, Gem, Star, Crown, Zap } from 'lucide-react';
 import { shareReadingProgress, shareAchievement } from '@/lib/sharing';
-import { getReadingStats, type ReadingStats } from '@/lib/new-api';
+import { useReadingStats } from '@/hooks/useReadingProgress';
 
 interface ReadingSession {
   novelId: string;
   title: string;
-  chaptersRead: number;
+  chapterNumber: number;
   lastReadAt: number;
   totalProgress: number;
 }
@@ -17,24 +16,18 @@ interface ReadingSession {
 export default function StatsPage() {
   const { novels: library } = useLibrary();
 
-  // null until the server answers, and when it does not: a made-up 0 would look like a lost streak
-  const [days, setDays] = useState<ReadingStats | null>(null);
-  useEffect(() => {
-    getReadingStats()
-      .then(setDays)
-      .catch(err => console.error('Failed to load the reading stats:', err));
-  }, []);
+  const days = useReadingStats();
 
   const stats = {
     totalNovels: library.length,
-    totalChapters: library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0),
+    totalChapters: days?.chapters_read ?? 0,
     readingStreak: days?.streak_days ?? 0,
   };
 
   const sessions: ReadingSession[] = library.slice(0, 10).map(n => ({
     novelId: n.novel_id,
     title: n.title,
-    chaptersRead: n.last_chapter_read || 0,
+    chapterNumber: n.last_chapter_read || 1,
     lastReadAt: new Date(n.last_read_at).getTime(),
     totalProgress: Math.round((n.reading_progress || 0) * 10) / 10,
   }));
@@ -69,7 +62,7 @@ export default function StatsPage() {
               <TrendingUp size={20} className="text-green-600 dark:text-green-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{stats.totalChapters}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{days?.chapters_read ?? '-'}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">บทที่อ่าน</p>
             </div>
           </div>
@@ -155,7 +148,7 @@ export default function StatsPage() {
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-900 dark:text-white truncate">{session.title}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    บทที่ {session.chaptersRead} • อ่านล่าสุด {new Date(session.lastReadAt).toLocaleDateString('th-TH')}
+                    บทที่ {session.chapterNumber} • อ่านล่าสุด {new Date(session.lastReadAt).toLocaleDateString('th-TH')}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 ml-4">
@@ -190,7 +183,7 @@ export default function StatsPage() {
                 if (firstNovel) {
                   shareReadingProgress({
                     novelTitle: firstNovel.title,
-                    chapterNumber: firstNovel.chaptersRead,
+                    chapterNumber: firstNovel.chapterNumber,
                     readingStreak: stats.readingStreak,
                     totalChaptersRead: stats.totalChapters,
                   });

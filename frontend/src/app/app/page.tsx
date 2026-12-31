@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useLibrary } from '@/hooks/useLibrary';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
-import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useReadingProgress, useReadingStats } from '@/hooks/useReadingProgress';
 import { useNovelSubscriptions } from '@/hooks/useSubscriptions';
 import Skeleton from '@/components/Skeleton';
 import { BookOpen, Library, FileText, Bell, Settings, Lightbulb, Inbox } from 'lucide-react';
@@ -17,7 +17,7 @@ export default function DashboardPage() {
   const catalog = useNovelCatalog();
   const { novels: library, loading: isLoading, failed: libraryFailed } = useLibrary();
   const recentNovels = library.slice(0, 5); // the server sends the last read first
-  const chaptersRead = library.reduce((sum, n) => sum + (n.last_chapter_read || 0), 0);
+  const chaptersRead = useReadingStats()?.chapters_read ?? '-';
   const { progressList } = useReadingProgress(userId);
   const { subscriptions } = useNovelSubscriptions(userId);
 
