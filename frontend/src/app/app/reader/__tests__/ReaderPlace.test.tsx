@@ -123,3 +123,31 @@ it('keeps the place in the browser for a reader who is not signed in', async () 
   render(<ReaderPage />);
   await screen.findByText('正文5。');
 });
+
+it.each([
+  ['their own', { chapterNumber: 5 }, '正文5。'],
+  ["not another reader's", { chapterNumber: 5, userId: 'u2' }, '正文1。'],
+])('takes the place in this browser when the account has none: %s', async (_, kept, text) => {
+  signIn();
+  localStorage.setItem('progress_against-the-gods', JSON.stringify(kept));
+  mocks.place.mockResolvedValue({ data: null });
+  render(<ReaderPage />);
+  await screen.findByText(text);
+});
+
+it('does not let a slow chapter replace the one asked for after it', async () => {
+  signIn();
+  mocks.place.mockResolvedValue({ data: { chapter_number: 7 } });
+  const page = await mocks.listChapters();
+  mocks.listChapters.mockClear();
+  let arrive = (_: object) => {};
+  mocks.listChapters.mockReturnValueOnce(new Promise(done => (arrive = done)));
+  render(<ReaderPage />);
+  await waitFor(() => expect(mocks.listChapters).toHaveBeenCalledTimes(1));
+  window.history.pushState(null, '', '/app/reader?novel=against-the-gods&chapter=3');
+  await screen.findByText('正文3。');
+  arrive(page);
+  await new Promise(done => setTimeout(done, 50));
+  expect(screen.getByText('正文3。')).toBeTruthy();
+  expect(window.location.search).toContain('chapter=3');
+});

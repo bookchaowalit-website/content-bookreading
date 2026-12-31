@@ -205,6 +205,7 @@ export default function ReaderPage() {
   const [chapterCount, setChapterCount] = useState(0);
   const [listStart, setListStart] = useState(0); // Chapters of the novel before the first one loaded
   const moves = useRef(0); // Counts every way to another chapter: only the latest one may change the page
+  const loads = useRef(0); // Only the latest load of a novel may fill the page
   const turning = useRef(0); // The move that fetches the next part of the list
   const [showNovelSelector, setShowNovelSelector] = useState(false);
   const [customNovelUrl, setCustomNovelUrl] = useState('');
@@ -247,6 +248,7 @@ export default function ReaderPage() {
     if (!novelIdParam) return;
     if (chapterParam && inAddress.current === `${novelIdParam} ${chapterParam}`) return; // Already open
     inAddress.current = '';
+    loads.current++;
     let stale = false;
     setIsLoading(true);
     setSelectedNovel(null);
@@ -318,6 +320,8 @@ export default function ReaderPage() {
 
   const loadNovel = async (novel: FeaturedNovel, startChapter?: number) => {
     moves.current++;
+    const load = ++loads.current;
+    const replaced = () => load !== loads.current;
     setIsLoadingChapter(false);
     setIsLoading(true);
     setError('');
@@ -346,6 +350,7 @@ export default function ReaderPage() {
         const guess = Math.floor(((startChapter || 1) - 1) / CHAPTERS_PER_LOAD) * CHAPTERS_PER_LOAD;
         const { chapters: dbChapters, total, offset } = await chapterApi.listChapters(novel.id, CHAPTERS_PER_LOAD, guess, startChapter);
 
+        if (replaced()) return;
         if (dbChapters.length > 0 || targetChapter) {
           // Combine target chapter with surrounding chapters if needed
           let allChapters = dbChapters;
@@ -394,9 +399,11 @@ export default function ReaderPage() {
         console.log('Novel not in database, will scrape from source');
       }
 
+      if (replaced()) return;
       // If not in database, scrape from source
       const result = await aiApi.scrapeNovel(novel.chapterListUrl, novel.sourceType === 'korean' ? 'ko' : 'zh');
 
+      if (replaced()) return;
       // Find the chapter by chapter_number (in case there are gaps in chapter numbers)
       let initialChapterIndex = 0;
       if (startChapter) {
@@ -433,9 +440,9 @@ export default function ReaderPage() {
         }
       }
     } catch (err: any) {
-      setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      if (!replaced()) setError('ดึงนิยายจากเว็บต้นทางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
-      setIsLoading(false);
+      if (!replaced()) setIsLoading(false);
     }
   };
 

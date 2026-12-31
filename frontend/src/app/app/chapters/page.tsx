@@ -39,6 +39,7 @@ export default function ChaptersPage() {
   const chaptersPerPage = 50;
   const [readChapters, setReadChapters] = useState<ReadonlySet<number>>(new Set());
   const [latest, setLatest] = useState<number | undefined>(undefined); // The chapter the reader was at last
+  const [placeUnknown, setPlaceUnknown] = useState(false); // The server did not say
 
   // New: Subscription hooks
   const userId = currentUserId();
@@ -56,18 +57,23 @@ export default function ChaptersPage() {
     setError('');
     setReadChapters(new Set());
     setLatest(undefined);
+    setPlaceUnknown(false);
     if (currentUserId()) {
       getReadChapters(novelIdParam)
         .then(numbers => !stale && setReadChapters(new Set(numbers)))
         .catch(err => console.error('Failed to load the chapters read:', err));
     }
-    // The list is of use without it
-    const place = lastPlace(novelIdParam).catch(() => undefined);
+    const place = lastPlace(novelIdParam).catch(() => {
+      if (!stale) setPlaceUnknown(true);
+      return undefined;
+    });
+    place.then(last => !stale && setLatest(last));
+    // The list opens at that chapter, but does not wait long to know it
+    const soon = Promise.race([place, new Promise<undefined>(done => setTimeout(done, 1500, undefined))]);
     findNovel(novelIdParam)
       .then(async novel => {
-        const last = await place;
+        const last = await soon;
         if (stale) return;
-        setLatest(last);
         if (!novel) {
           setIsLoading(false);
           setError('ไม่พบนิยายเรื่องนี้');
@@ -557,10 +563,10 @@ export default function ChaptersPage() {
                 ← กลับไป Library
               </Link>
               <button
-                onClick={() => router.push(`/app/reader?novel=${novelIdParam}`)} // The reader page finds the place
+                onClick={() => router.push(`/app/reader?novel=${novelIdParam}${latest ? `&chapter=${latest}` : ''}`)}
                 className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold hover:opacity-90 transition-opacity"
               >
-                <Rocket size={16} className="inline" /> {latest ? `อ่านต่อ บทที่ ${latest}` : 'เริ่มอ่าน'}
+                <Rocket size={16} className="inline" /> {latest ? `อ่านต่อ บทที่ ${latest}` : placeUnknown ? 'เปิดอ่าน' : 'เริ่มอ่าน'}
               </button>
             </div>
           </div>

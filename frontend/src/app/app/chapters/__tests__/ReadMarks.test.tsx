@@ -63,14 +63,24 @@ it('marks the chapters read and the last one, and goes on from there', async () 
   expect(card(53).textContent).toContain('อ่านล่าสุด');
   expect(card(54).textContent).not.toContain('อ่าน');
   fireEvent.click(resume);
-  expect(mocks.push).toHaveBeenCalledWith('/app/reader?novel=against-the-gods');
+  expect(mocks.push).toHaveBeenCalledWith('/app/reader?novel=against-the-gods&chapter=53');
 });
 
 it('still lists the chapters when the marks cannot be read', async () => {
   mocks.read.mockRejectedValue(new Error('offline'));
   mocks.place.mockRejectedValue(new Error('offline'));
   render(<ChaptersPage />);
-  await screen.findByRole('button', { name: /เริ่มอ่าน/ });
+  await screen.findByRole('button', { name: /เปิดอ่าน/ });
   expect(card(51)).toBeTruthy();
   expect(screen.queryByText('อ่านแล้ว')).toBeNull();
 });
+
+it('lists the chapters while the place is still on its way', async () => {
+  mocks.read.mockResolvedValue([]);
+  let arrive = (_: object) => {};
+  mocks.place.mockReturnValue(new Promise(done => (arrive = done)));
+  render(<ChaptersPage />);
+  await screen.findByRole('button', { name: /เริ่มอ่าน/ }, { timeout: 5000 });
+  arrive({ data: { chapter_number: 60 } });
+  await screen.findByRole('button', { name: /อ่านต่อ บทที่ 60/ });
+}, 10000);
