@@ -46,6 +46,7 @@ type ServerDependencies struct {
 	BookmarkUseCase            *usecase.BookmarkUseCase
 	TranslationFeedbackUseCase *usecase.TranslationFeedbackUseCase
 	APIKeyUseCase              *usecase.APIKeyUseCase
+	TranslateAhead             *usecase.TranslateAhead
 	BillingPlans               BillingPlans
 }
 
@@ -126,6 +127,10 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		log.Println("[INFO] users' AI keys are stored encrypted")
 	}
 
+	terminologyUseCase := usecase.NewTerminologyUseCase(terminologyRepo, novelRepo)
+	translateAhead := usecase.NewTranslateAhead(postgres.NewTranslationQueueRepository(db), chapterUsecase, terminologyUseCase,
+		userRepo, apiKeyUseCase.GetAPIKeys, aiClient)
+
 	return &ServerDependencies{
 		DB:                         db,
 		UserRepo:                   userRepo,
@@ -146,12 +151,13 @@ func NewServerDependencies(db *sqlx.DB) *ServerDependencies {
 		UserUsecase:                userUsecase,
 		NovelUsecase:               novelUsecase,
 		ChapterUsecase:             chapterUsecase,
-		TerminologyUseCase:         usecase.NewTerminologyUseCase(terminologyRepo, novelRepo),
+		TerminologyUseCase:         terminologyUseCase,
 		NovelUpdateUseCase:         novelUpdateUseCase,
 		ReadingProgressUseCase:     readingProgressUseCase,
 		BookmarkUseCase:            bookmarkUseCase,
 		TranslationFeedbackUseCase: translationFeedbackUseCase,
 		APIKeyUseCase:              apiKeyUseCase,
+		TranslateAhead:             translateAhead,
 		BillingPlans:               billingPlans,
 	}
 }
@@ -327,6 +333,18 @@ func NewServerWithDeps(deps *ServerDependencies, port string) *Server {
 			h.GetMyTranslation(w, r)
 		case http.MethodPost:
 			h.SaveMyTranslation(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
+	// The queue that translates ahead writes the text every reader sees, so it is admin-only.
+	mux.HandleFunc("/api/translation-queue", h.AdminMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.GetTranslationQueue(w, r)
+		case http.MethodPost:
+			h.ChangeTranslationQueue(w, r)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

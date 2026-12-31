@@ -7,7 +7,9 @@ import Link from 'next/link';
 import { novelApi, chapterApi, aiApi, Chapter, Novel } from '@/lib/api';
 import { findNovel, FeaturedNovel } from '@/lib/novels';
 import { useNovelCatalog } from '@/hooks/useNovelCatalog';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import SubscribeButton from '@/components/SubscribeButton';
+import TranslateAhead from '@/components/TranslateAhead';
 import Skeleton from '@/components/Skeleton';
 import { useNovelSubscriptions, useNovelSubscriptionStatus } from '@/hooks/useSubscriptions';
 import { Library, BookOpen, Check, Rocket, Loader2 } from 'lucide-react';
@@ -43,6 +45,7 @@ export default function ChaptersPage() {
 
   // New: Subscription hooks
   const userId = currentUserId();
+  const { isAdmin } = useIsAdmin();
   const catalog = useNovelCatalog();
   const { subscribe, unsubscribe } = useNovelSubscriptions(userId);
   const { isSubscribed, subscription, loading: subLoading } = useNovelSubscriptionStatus(novelIdParam || '', userId);
@@ -413,6 +416,8 @@ export default function ChaptersPage() {
               </div>
             </div>
           </div>
+
+          {isAdmin && novelFromDb && !unstored && <TranslateAhead key={novelFromDb.id} novel={novelFromDb} readAt={latest ?? 1} />}
 
           {/* Chapter Grid */}
           <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-6">

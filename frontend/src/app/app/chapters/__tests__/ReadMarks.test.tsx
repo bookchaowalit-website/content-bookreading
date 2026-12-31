@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), push: vi.fn(), listChapters: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), place: vi.fn(), push: vi.fn(), listChapters: vi.fn(), getMe: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('novel=against-the-gods'),
@@ -12,6 +12,8 @@ vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
   return {
     ...actual,
+    authApi: { ...actual.authApi, getMe: mocks.getMe },
+    translationQueueApi: { get: vi.fn().mockResolvedValue({ queue: null, next_chapter: 60, remaining: 9, allowance: 1 }) },
     novelApi: { ...actual.novelApi, getNovel: vi.fn().mockResolvedValue({ id: 'against-the-gods', title: 'นิยายทดสอบ' }) },
     chapterApi: { ...actual.chapterApi, listChapters: mocks.listChapters },
   };
@@ -41,6 +43,7 @@ const card = (number: number) => screen.getByText(`บท ${number}`).closest('b
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getMe.mockResolvedValue({ id: 'u1', role: 'user' });
   localStorage.setItem('user', JSON.stringify({ id: 'u1' }));
   mocks.listChapters.mockResolvedValue({
     chapters: Array.from({ length: 50 }, (_, i) => ({ id: `c${i + 51}`, chapter_number: i + 51, title: '', content: '' })),
@@ -84,3 +87,15 @@ it('lists the chapters while the place is still on its way', async () => {
   arrive({ data: { chapter_number: 60 } });
   await screen.findByRole('button', { name: /อ่านต่อ บทที่ 60/ });
 }, 10000);
+
+it('offers translating ahead to an admin only', async () => {
+  mocks.read.mockResolvedValue([]);
+  mocks.place.mockResolvedValue({ data: null });
+  render(<ChaptersPage />);
+  await screen.findByRole('button', { name: /เริ่มอ่าน/ });
+  expect(screen.queryByText('แปลล่วงหน้า')).toBeNull();
+  cleanup();
+  mocks.getMe.mockResolvedValue({ id: 'u1', role: 'admin' });
+  render(<ChaptersPage />);
+  expect(await screen.findByText('แปลล่วงหน้า')).toBeTruthy();
+});

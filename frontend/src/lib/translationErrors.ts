@@ -107,11 +107,11 @@ export const translationErrors: Record<string, TranslationError> = {
 
 // Parse error from API response or exception
 export function parseTranslationError(error: any): TranslationError {
-  // Check for specific error codes
-  const code = error?.code || error?.response?.data?.code || error?.response?.data?.error;
-
-  if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(translationErrors, code)) {
-    return translationErrors[code];
+  // Check for specific error codes. An axios error has a code of its own (ERR_BAD_REQUEST) beside the one in the answer.
+  for (const code of [error?.code, error?.response?.data?.code, error?.response?.data?.error]) {
+    if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(translationErrors, code)) {
+      return translationErrors[code];
+    }
   }
 
   // Axios transport codes (no HTTP response at all)
